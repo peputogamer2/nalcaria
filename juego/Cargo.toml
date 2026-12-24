@@ -1,0 +1,8 @@
+[package]
+name = "nalcaria"
+version = "0.1.0"
+edition = "2021"
+description = "Mundo de cubos original inspirado en los paisajes de Chile, hecho con el motor Puelche"
+
+[dependencies]
+puelche = { path = "../motor" }

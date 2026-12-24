@@ -1,0 +1,4 @@
+/target
+/partidas
+*.png
+!/docs/*.png
