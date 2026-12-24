@@ -1,0 +1,206 @@
+//! Convierte bloques en triángulos: propaga la luz, oculta lo que no se ve y comprime cada vértice en 8 bytes.
+use crate::bloques::*;
+use crate::genera::{ALTO, ANCHO};
+use std::cell::RefCell;
+use std::sync::Arc;
+
+pub const SECCIONES: usize = ALTO / 16;
+const L: usize = 48; // la columna y sus 8 vecinas
+const CAPA: usize = L * L;
+
+pub type Vertice = [u32; 2];
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Tramo { pub desde: u32, pub cuads: u32 }
+#[derive(Default)]
+pub struct Triangulos {
+    pub solido: Vec<Vertice>, pub agua: Vec<Vertice>,
+    pub t_solido: [Tramo; SECCIONES], pub t_agua: [Tramo; SECCIONES],
+    /// Secciones sin nada de luz del cielo: cuevas que no hace falta dibujar desde la superficie.
+    pub oscura: [bool; SECCIONES],
+}
+/// Bloques y tintes de las 9 columnas, ordenadas por z y luego x.
+pub struct Vecindad { pub b: [Arc<Vec<Bloque>>; 9], pub tinte: Arc<[u16; 256]> }
+
+const CARAS: [([i32; 3], [[i32; 3]; 4]); 6] = [
+    ([1, 0, 0], [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]]), ([-1, 0, 0], [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]]),
+    ([0, 1, 0], [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]]), ([0, -1, 0], [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]),
+    ([0, 0, 1], [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]), ([0, 0, -1], [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]]),
+];
+
+#[derive(Default)]
+struct Mesa { b: Vec<Bloque>, cielo: Vec<u8>, luz: Vec<u8>, cola: Vec<u32>, cola2: Vec<u32> }
+thread_local! { static MESA: RefCell<Mesa> = RefCell::default(); } // memoria reutilizada por cada hilo
+
+/// Reparte luz a los vecinos, nivel por nivel, hasta que se apaga.
+fn propagar(b: &[Bloque], luz: &mut [u8], cola: &mut Vec<u32>, otra: &mut Vec<u32>, alto: usize, tapa: &[bool; 256]) {
+    while !cola.is_empty() {
+        otra.clear();
+        for &i in cola.iter() {
+            let i = i as usize;
+            let v = luz[i];
+            if v < 2 { continue; }
+            let (x, z, y) = (i % L, i / L % L, i / CAPA);
+            let mut ir = |j: usize| if !tapa[b[j] as usize] {
+                let n = if b[j] == AGUA { v.saturating_sub(2) } else { v - 1 };
+                if luz[j] < n { luz[j] = n; otra.push(j as u32); }
+            };
+            if x > 0 { ir(i - 1); } if x < L - 1 { ir(i + 1); }
+            if z > 0 { ir(i - L); } if z < L - 1 { ir(i + L); }
+            if y > 0 { ir(i - CAPA); } if y + 1 < alto { ir(i + CAPA); }
+        }
+        std::mem::swap(cola, otra);
+    }
+}
+
+pub fn construir(v: &Vecindad) -> Triangulos { MESA.with(|m| hacer(v, &mut m.borrow_mut())) }
+
+fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
+    // tablas rápidas por tipo de bloque
+    let tapa: [bool; 256] = std::array::from_fn(|i| opaco(i as u8));
+    let brilla: [u8; 256] = std::array::from_fn(|i| def(i as u8).luz);
+    // solo se trabaja hasta la altura ocupada
+    let tope = v.b.iter().map(|b| b.iter().rposition(|q| *q != AIRE).map_or(0, |i| i / 256)).max().unwrap();
+    let alto = (tope + 2).min(ALTO);
+    m.b.clear(); m.b.resize(CAPA * alto, AIRE);
+    for y in 0..alto { for z in 0..L { for c in 0..3 {
+        let o = y * 256 + (z % ANCHO) * 16;
+        let d = y * CAPA + z * L + c * 16;
+        m.b[d..d + 16].copy_from_slice(&v.b[z / ANCHO * 3 + c][o..o + 16]);
+    } } }
+    m.cielo.clear(); m.cielo.resize(CAPA * alto, 0);
+    m.luz.clear(); m.luz.resize(CAPA * alto, 0);
+    m.cola.clear();
+    // Luz del cielo: baja derecho por cada columna…
+    let mut piso = [0u16; CAPA];
+    for (c, piso) in piso.iter_mut().enumerate() {
+        let (mut n, mut y) = (15u8, alto);
+        while y > 0 {
+            let i = (y - 1) * CAPA + c;
+            let q = m.b[i];
+            if tapa[q as usize] { break; }
+            if q == AGUA { n = n.saturating_sub(2); } else if def(q).forma == Figura::Hoja { n = n.saturating_sub(1); }
+            if n == 0 { break; }
+            m.cielo[i] = n;
+            y -= 1;
+        }
+        *piso = y as u16;
+    }
+    // …y luego se cuela por los costados. Solo parten las celdas que tienen algo oscuro al lado.
+    for z in 0..L { for x in 0..L {
+        let c = z * L + x;
+        let mut hasta = piso[c] as usize;
+        for (dx, dz) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+            let (a, b) = (x as i32 + dx, z as i32 + dz);
+            if (0..L as i32).contains(&a) && (0..L as i32).contains(&b) { hasta = hasta.max(piso[b as usize * L + a as usize] as usize); }
+        }
+        for y in piso[c] as usize..alto { let i = y * CAPA + c; if y < hasta || m.cielo[i] < 15 { m.cola.push(i as u32); } else { break; } }
+        // bajo hojas la luz es distinta entre vecinos aunque ambos vean el cielo
+    } }
+    propagar(&m.b, &mut m.cielo, &mut m.cola, &mut m.cola2, alto, &tapa);
+    m.cola.clear();
+    for (i, q) in m.b.iter().enumerate() { let n = brilla[*q as usize]; if n > 0 { m.luz[i] = n; m.cola.push(i as u32); } }
+    propagar(&m.b, &mut m.luz, &mut m.cola, &mut m.cola2, alto, &tapa);
+
+    let mut s = Triangulos { solido: Vec::with_capacity(8192), ..Default::default() };
+    let (b, cielo, luz) = (&m.b, &m.cielo, &m.luz);
+    // fuera por arriba hay cielo abierto; por abajo, nada
+    let leer = |i: isize| -> (Bloque, u32, u32) { if i < 0 { (CIMIENTO, 0, 0) } else if i as usize >= b.len() { (AIRE, 15, 0) } else { let i = i as usize; (b[i], cielo[i] as u32, luz[i] as u32) } };
+    let paso = |d: [i32; 3]| d[1] as isize * CAPA as isize + d[2] as isize * L as isize + d[0] as isize;
+    // Desplazamientos ya calculados: por cara y esquina, los tres vecinos que dan sombra suave.
+    let esquinas: [[[isize; 3]; 4]; 6] = std::array::from_fn(|c| std::array::from_fn(|k| {
+        let (n, q) = (CARAS[c].0, CARAS[c].1[k]);
+        let ejes: Vec<usize> = (0..3).filter(|e| n[*e] == 0).collect();
+        let lado = |e: usize| { let mut d = n; d[e] = q[e] * 2 - 1; d };
+        let mut dd = lado(ejes[0]); dd[ejes[1]] = q[ejes[1]] * 2 - 1;
+        [paso(lado(ejes[0])), paso(lado(ejes[1])), paso(dd)]
+    }));
+    for sec in 0..SECCIONES {
+        let (i0, a0) = (s.solido.len(), s.agua.len());
+        let mut max_cielo = 0;
+        for y in sec * 16..((sec + 1) * 16).min(alto) { for z in 0..16usize { for x in 0..16usize {
+            let i = (y * CAPA + (z + 16) * L + x + 16) as isize;
+            let q = b[i as usize];
+            if q == AIRE { continue; }
+            let d = def(q);
+            let tinte = if d.tinte { v.tinte[z * 16 + x] } else { 0xffff } as u32;
+            let vert = |p: [i32; 3], n: u32, ao: u32, uv: u32, f: u32, t: u32, c: u32, l: u32| -> Vertice {
+                [p[0] as u32 | (p[1] as u32) << 5 | (p[2] as u32) << 13 | n << 18 | ao << 21 | uv << 23 | f << 25 | (t & 15) << 27, t >> 4 | c << 4 | l << 10 | tinte << 16]
+            };
+            let p0 = [x as i32, y as i32, z as i32];
+            if d.forma == Figura::Planta {
+                let (_, c, l) = leer(i);
+                max_cielo = max_cielo.max(c);
+                let t = d.lado as u32;
+                for (a, e) in [([0, 0], [1, 1]), ([1, 1], [0, 0]), ([1, 0], [0, 1]), ([0, 1], [1, 0])] {
+                    for (uv, (h, yy)) in [(a, 0), (e, 0), (e, 1), (a, 1)].into_iter().enumerate() {
+                        s.solido.push(vert([p0[0] + h[0], p0[1] + yy, p0[2] + h[1]], 6, 3, uv as u32, yy as u32, t, c * 4, l * 4));
+                    }
+                }
+                continue;
+            }
+            let arriba_agua = q == AGUA && leer(i + CAPA as isize).0 == AGUA;
+            for (n, (dir, pts)) in CARAS.iter().enumerate() {
+                let j = i + paso(*dir);
+                let (r, c, l) = leer(j);
+                // caras tapadas o entre bloques iguales transparentes no se dibujan
+                if tapa[r as usize] || (r == q && d.forma != Figura::Cubo) { continue; }
+                if q == AGUA && (r == HUIRO || (r != AIRE && n != 2 && def(r).forma != Figura::Planta)) { continue; }
+                max_cielo = max_cielo.max(c);
+                let t = [d.lado, d.lado, d.arriba, d.abajo, d.lado, d.lado][n] as u32;
+                let mut vs = [[0u32; 2]; 4];
+                let mut aos = [0u32; 4];
+                for k in 0..4 {
+                    let e = &esquinas[n][k];
+                    let (r1, r2, r3) = (leer(i + e[0]), leer(i + e[1]), leer(i + e[2]));
+                    let (o1, o2) = (tapa[r1.0 as usize], tapa[r2.0 as usize]);
+                    let o3 = tapa[r3.0 as usize] || (o1 && o2);
+                    let ao = if o1 && o2 { 0 } else { 3 - o1 as u32 - o2 as u32 - o3 as u32 };
+                    let sum = |a: u32, f: fn(&(Bloque, u32, u32)) -> u32| a + if o1 { a } else { f(&r1) } + if o2 { a } else { f(&r2) } + if o3 { a } else { f(&r3) };
+                    let p = [p0[0] + pts[k][0], p0[1] + pts[k][1], p0[2] + pts[k][2]];
+                    let f = if q == AGUA { if pts[k][1] == 1 && !arriba_agua { 3 } else { 0 } } else if d.forma == Figura::Hoja { 2 } else { 0 };
+                    aos[k] = if q == AGUA { 3 } else { ao } + sum(c, |r| r.1) / 20;
+                    vs[k] = vert(p, n as u32, if q == AGUA { 3 } else { ao }, k as u32, f, t, sum(c, |r| r.1), sum(l, |r| r.2));
+                }
+                // elegir la diagonal correcta evita un quiebre feo en las sombras de esquina
+                if aos[0] + aos[2] < aos[1] + aos[3] { vs.rotate_left(1); }
+                if matches!(q, AGUA | HIELO) && q == AGUA { s.agua.extend(vs); } else { s.solido.extend(vs); }
+            }
+        } } }
+        s.t_solido[sec] = Tramo { desde: i0 as u32 / 4, cuads: (s.solido.len() - i0) as u32 / 4 };
+        s.t_agua[sec] = Tramo { desde: a0 as u32 / 4, cuads: (s.agua.len() - a0) as u32 / 4 };
+        s.oscura[sec] = max_cielo == 0;
+    }
+    s
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::genera::*;
+    fn vecindad(f: impl Fn(i32, i32) -> Vec<Bloque>) -> Vecindad { Vecindad { b: std::array::from_fn(|i| Arc::new(f(i as i32 % 3 - 1, i as i32 / 3 - 1))), tinte: Arc::new([0; 256]) } }
+    #[test]
+    fn un_cubo_solo_tiene_seis_caras() {
+        let v = vecindad(|x, z| { let mut b = vec![AIRE; 256 * ALTO]; if (x, z) == (0, 0) { b[indice(5, 40, 5)] = ROCA; b[indice(6, 40, 5)] = ROCA; } b });
+        assert_eq!(construir(&v).solido.len(), 10 * 4); // dos cubos pegados: 12 caras menos las 2 ocultas
+    }
+    #[test]
+    fn el_farol_ilumina_a_traves_del_borde_de_columna() {
+        let v = vecindad(|x, _| { let mut b = vec![AIRE; 256 * ALTO]; for i in 0..256 { for y in 0..60 { b[y * 256 + i] = ROCA; } } for i in 0..256 { for y in 20..23 { b[y * 256 + i] = AIRE; } } if x == 1 { b[indice(0, 21, 8)] = FAROL; } b });
+        let t = construir(&v);
+        assert!(t.solido.iter().any(|v| v[1] >> 10 & 63 >= 52));
+        assert!(t.oscura[1]);
+    }
+    #[test]
+    fn medir_velocidad() {
+        let g = Generador::nuevo(11);
+        let n = 12;
+        let t = std::time::Instant::now();
+        let c: Vec<_> = (0..n * n).map(|i| Arc::new(g.columna(i % n, i / n).b)).collect();
+        let a = t.elapsed().as_secs_f32() * 1000.0 / (n * n) as f32;
+        let t = std::time::Instant::now();
+        let mut q = 0;
+        for z in 1..n - 1 { for x in 1..n - 1 { let v = Vecindad { b: std::array::from_fn(|i| c[((z + i as i32 / 3 - 1) * n + x + i as i32 % 3 - 1) as usize].clone()), tinte: Arc::new([0; 256]) }; let r = construir(&v); q += r.solido.len() / 4; } }
+        let m = ((n - 2) * (n - 2)) as f32;
+        println!("generar {a:.2} ms/columna, malla {:.2} ms/columna, {:.0} caras", t.elapsed().as_secs_f32() * 1000.0 / m, q as f32 / m);
+    }
+}

@@ -1,0 +1,64 @@
+//! Bolsa del jugador: 9 espacios a mano y 27 guardados.
+use crate::bloques::*;
+pub const MAX: u16 = 99;
+pub type Pila = Option<(Bloque, u16)>;
+#[derive(Clone)]
+pub struct Bolsa { pub p: [Pila; 36], pub mano: usize, pub cursor: Pila }
+impl Bolsa {
+    pub fn vacia() -> Bolsa { Bolsa { p: [None; 36], mano: 0, cursor: None } }
+    pub fn libre() -> Bolsa { let mut b = Self::vacia(); for (i, q) in [PASTO, ROCA, TABLAS_ALERCE, TEJUELA, ZINC_AMARILLO, VIDRIO, FAROL, TRONCO_ARAUCARIA, SUSPIRO].into_iter().enumerate() { b.p[i] = Some((q, MAX)); } b }
+    pub fn actual(&self) -> Option<Bloque> { self.p[self.mano].map(|p| p.0) }
+    /// Suma a pilas existentes y luego a espacios vacíos. Devuelve lo que no cupo.
+    pub fn agregar(&mut self, b: Bloque, mut n: u16) -> u16 {
+        for q in self.p.iter_mut().flatten() { if q.0 == b { let k = n.min(MAX - q.1.min(MAX)); q.1 += k; n -= k; } }
+        for q in &mut self.p { if n > 0 && q.is_none() { let k = n.min(MAX); *q = Some((b, k)); n -= k; } }
+        n
+    }
+    pub fn cuantos(&self, b: Bloque) -> u32 { self.p.iter().flatten().filter(|q| q.0 == b).map(|q| q.1 as u32).sum() }
+    pub fn quitar(&mut self, b: Bloque, mut n: u16) -> bool {
+        if self.cuantos(b) < n as u32 { return false; }
+        for q in &mut self.p { if let Some(v) = q { if v.0 == b { let k = n.min(v.1); v.1 -= k; n -= k; if v.1 == 0 { *q = None; } } } }
+        true
+    }
+    pub fn gastar(&mut self) { if let Some(v) = &mut self.p[self.mano] { v.1 -= 1; if v.1 == 0 { self.p[self.mano] = None; } } }
+    /// Clic en un espacio: tomar, dejar, juntar o intercambiar. Con `una` se deja o toma de a poco.
+    pub fn clic(&mut self, i: usize, una: bool) {
+        match (&mut self.cursor, &mut self.p[i]) {
+            (c @ None, s @ Some(_)) => if una { let v = s.as_mut().unwrap(); let k = v.1.div_ceil(2); *c = Some((v.0, k)); v.1 -= k; if v.1 == 0 { *s = None; } } else { *c = s.take(); },
+            (Some(c), s) if una && s.is_none_or(|v| v.0 == c.0 && v.1 < MAX) => { let v = s.get_or_insert((c.0, 0)); v.1 += 1; c.1 -= 1; if c.1 == 0 { self.cursor = None; } }
+            (Some(c), Some(v)) if v.0 == c.0 => { let k = c.1.min(MAX - v.1); v.1 += k; c.1 -= k; if c.1 == 0 { self.cursor = None; } }
+            (c, s) => std::mem::swap(c, s),
+        }
+    }
+    /// Pone un bloque a mano: si ya está lo selecciona, si no usa un espacio libre o el actual.
+    pub fn traer(&mut self, b: Bloque, n: u16) {
+        if let Some(i) = self.p[..9].iter().position(|p| p.is_some_and(|q| q.0 == b)) { self.mano = i; return; }
+        if self.p[self.mano].is_some() { if let Some(i) = self.p[..9].iter().position(|p| p.is_none()) { self.mano = i; } }
+        self.p[self.mano] = Some((b, n));
+    }
+    pub fn a_texto(&self) -> String { self.p.iter().map(|p| p.map_or("-".into(), |q| format!("{}:{}", q.0, q.1))).collect::<Vec<_>>().join(",") }
+    pub fn de_texto(s: &str) -> Bolsa { let mut b = Self::vacia(); for (i, t) in s.split(',').take(36).enumerate() { b.p[i] = t.split_once(':').and_then(|(a, n)| Some((a.parse::<u8>().ok()?, n.parse::<u16>().ok()?))).filter(|q| q.0 > 0 && (q.0 as usize) < DEFS.len() && (1..=MAX).contains(&q.1)); } b }
+}
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    #[test]
+    fn agrega_junta_y_quita() {
+        let mut b = Bolsa::vacia();
+        assert_eq!(b.agregar(ROCA, 150), 0);
+        assert_eq!((b.p[0], b.p[1]), (Some((ROCA, 99)), Some((ROCA, 51))));
+        assert!(b.quitar(ROCA, 120) && !b.quitar(ROCA, 31) && b.cuantos(ROCA) == 30);
+        assert_eq!(b.agregar(ARENA, 5000), 5000 - 35 * 99);
+    }
+    #[test]
+    fn clics_no_crean_ni_pierden_bloques() {
+        let mut b = Bolsa::vacia(); b.agregar(ROCA, 80); b.agregar(ARENA, 40);
+        let mut z = puelche::azar::Azar::nuevo(4);
+        for _ in 0..20000 {
+            b.clic(z.entero(0, 36) as usize, z.suerte(0.5));
+            let c = |q| b.cuantos(q) + b.cursor.filter(|p| p.0 == q).map_or(0, |p| p.1 as u32);
+            assert_eq!((c(ROCA), c(ARENA)), (80, 40));
+        }
+        assert_eq!(Bolsa::de_texto(&b.a_texto()).p, b.p);
+    }
+}

@@ -1,0 +1,102 @@
+//! Catálogo de bloques: nombre, texturas, luz, dureza y sonido.
+use crate::texturas::T;
+
+pub type Bloque = u8;
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Figura { Nada, Cubo, Hoja, Vidrio, Agua, Planta }
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Material { Tierra, Piedra, Madera, Hojas, Arena, Nieve, Vidrio, Metal }
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Grupo { Terreno, Madera, Construccion, Naturaleza, Oculto }
+
+pub struct Def { pub nombre: &'static str, pub arriba: T, pub lado: T, pub abajo: T, pub forma: Figura, pub luz: u8, pub dureza: f32, pub mat: Material, pub grupo: Grupo, pub tinte: bool }
+
+macro_rules! bloques { ($($c:ident $nombre:literal $a:ident $l:ident $b:ident $f:ident $luz:literal $dur:literal $m:ident $g:ident $t:literal;)+) => {
+    #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+    #[repr(u8)] enum Orden { $($c),+ }
+    $(pub const $c: Bloque = Orden::$c as u8;)+
+    pub static DEFS: &[Def] = &[$(Def { nombre: $nombre, arriba: T::$a, lado: T::$l, abajo: T::$b, forma: Figura::$f, luz: $luz, dureza: $dur, mat: Material::$m, grupo: Grupo::$g, tinte: $t }),+];
+} }
+bloques! {
+    AIRE "Aire" Tierra Tierra Tierra Nada 0 0.0 Tierra Oculto false;
+    PASTO "Pradera" PastoArriba PastoLado Tierra Cubo 0 0.5 Tierra Terreno true;
+    TIERRA "Tierra" Tierra Tierra Tierra Cubo 0 0.45 Tierra Terreno false;
+    ROCA "Roca andina" Roca Roca Roca Cubo 0 1.4 Piedra Terreno false;
+    BOLONES "Bolones de río" Bolones Bolones Bolones Cubo 0 1.3 Piedra Terreno false;
+    ARENA "Arena" Arena Arena Arena Cubo 0 0.4 Arena Terreno false;
+    RIPIO "Ripio" Ripio Ripio Ripio Cubo 0 0.5 Arena Terreno false;
+    NIEVE "Nieve" Nieve Nieve Nieve Cubo 0 0.3 Nieve Terreno false;
+    HIELO "Hielo glaciar" Hielo Hielo Hielo Cubo 0 0.5 Vidrio Terreno false;
+    AGUA "Agua" Agua Agua Agua Agua 0 0.0 Tierra Oculto false;
+    SAL "Costra de sal" Sal Sal Sal Cubo 0 0.6 Arena Terreno false;
+    BASALTO "Basalto" BasaltoArriba BasaltoLado BasaltoArriba Cubo 0 1.6 Piedra Terreno false;
+    CENIZA "Ceniza volcánica" Ceniza Ceniza Ceniza Cubo 0 0.4 Arena Terreno false;
+    GREDA "Greda roja" Greda Greda Greda Cubo 0 0.8 Piedra Terreno false;
+    GREDA_CLARA "Greda clara" GredaClara GredaClara GredaClara Cubo 0 0.8 Piedra Terreno false;
+    ARDIENTE "Roca ardiente" Ardiente Ardiente Ardiente Cubo 14 1.6 Piedra Terreno false;
+    CIMIENTO "Raíz del mundo" Cimiento Cimiento Cimiento Cubo 0 -1.0 Piedra Oculto false;
+    MUSGO "Musgo" Musgo Musgo Musgo Cubo 0 0.3 Hojas Terreno false;
+    VETA_CARBON "Veta de carbón" VetaCarbon VetaCarbon VetaCarbon Cubo 0 1.6 Piedra Terreno false;
+    VETA_COBRE "Veta de cobre" VetaCobre VetaCobre VetaCobre Cubo 0 1.8 Piedra Terreno false;
+    VETA_LAPIS "Veta de lapislázuli" VetaLapis VetaLapis VetaLapis Cubo 0 2.0 Piedra Terreno false;
+    CRISTAL "Cristal de litio" Cristal Cristal Cristal Cubo 11 1.0 Vidrio Naturaleza false;
+    TRONCO_ARAUCARIA "Tronco de araucaria" CorteAraucaria TroncoAraucaria CorteAraucaria Cubo 0 1.0 Madera Madera false;
+    TRONCO_LENGA "Tronco de lenga" CorteLenga TroncoLenga CorteLenga Cubo 0 1.0 Madera Madera false;
+    TRONCO_ULMO "Tronco de ulmo" CorteUlmo TroncoUlmo CorteUlmo Cubo 0 1.0 Madera Madera false;
+    TRONCO_ALERCE "Tronco de alerce" CorteAlerce TroncoAlerce CorteAlerce Cubo 0 1.1 Madera Madera false;
+    HOJAS_ARAUCARIA "Ramas de araucaria" HojasAraucaria HojasAraucaria HojasAraucaria Hoja 0 0.2 Hojas Naturaleza false;
+    HOJAS_LENGA "Hojas de lenga" HojasLenga HojasLenga HojasLenga Hoja 0 0.2 Hojas Naturaleza false;
+    HOJAS_COIHUE "Hojas de lenga dorada" HojasDoradas HojasDoradas HojasDoradas Hoja 0 0.2 Hojas Naturaleza false;
+    HOJAS_ULMO "Hojas de ulmo" HojasUlmo HojasUlmo HojasUlmo Hoja 0 0.2 Hojas Naturaleza false;
+    HOJAS_FLOR "Ulmo florido" HojasFlor HojasFlor HojasFlor Hoja 0 0.2 Hojas Naturaleza false;
+    HOJAS_ALERCE "Hojas de alerce" HojasAlerce HojasAlerce HojasAlerce Hoja 0 0.2 Hojas Naturaleza false;
+    TABLAS_ARAUCARIA "Tablas de araucaria" TablasAraucaria TablasAraucaria TablasAraucaria Cubo 0 0.8 Madera Madera false;
+    TABLAS_LENGA "Tablas de lenga" TablasLenga TablasLenga TablasLenga Cubo 0 0.8 Madera Madera false;
+    TABLAS_ULMO "Tablas de ulmo" TablasUlmo TablasUlmo TablasUlmo Cubo 0 0.8 Madera Madera false;
+    TABLAS_ALERCE "Tablas de alerce" TablasAlerce TablasAlerce TablasAlerce Cubo 0 0.8 Madera Madera false;
+    TEJUELA "Tejuela chilota" Tejuela Tejuela Tejuela Cubo 0 0.8 Madera Construccion false;
+    TEJUELA_AZUL "Tejuela azul" TejuelaAzul TejuelaAzul TejuelaAzul Cubo 0 0.8 Madera Construccion false;
+    ADOBE "Adobe" Adobe Adobe Adobe Cubo 0 0.9 Tierra Construccion false;
+    LADRILLO "Ladrillo" Ladrillo Ladrillo Ladrillo Cubo 0 1.3 Piedra Construccion false;
+    SILLAR "Piedra labrada" Sillar Sillar Sillar Cubo 0 1.4 Piedra Construccion false;
+    BALDOSA "Baldosa" Baldosa Baldosa Baldosa Cubo 0 1.2 Piedra Construccion false;
+    VIDRIO "Vidrio" Vidrio Vidrio Vidrio Vidrio 0 0.3 Vidrio Construccion false;
+    COBRE "Plancha de cobre" Cobre Cobre Cobre Cubo 0 1.5 Metal Construccion false;
+    COBRE_VERDE "Cobre envejecido" CobreVerde CobreVerde CobreVerde Cubo 0 1.5 Metal Construccion false;
+    LAPIS "Lapislázuli pulido" Lapis Lapis Lapis Cubo 0 1.4 Piedra Construccion false;
+    FAROL "Farol de puerto" Farol Farol Farol Cubo 15 0.4 Metal Construccion false;
+    ZINC_ROJO "Zinc rojo" ZincRojo ZincRojo ZincRojo Cubo 0 1.0 Metal Construccion false;
+    ZINC_AMARILLO "Zinc amarillo" ZincAmarillo ZincAmarillo ZincAmarillo Cubo 0 1.0 Metal Construccion false;
+    ZINC_CELESTE "Zinc celeste" ZincCeleste ZincCeleste ZincCeleste Cubo 0 1.0 Metal Construccion false;
+    ZINC_VERDE "Zinc verde" ZincVerde ZincVerde ZincVerde Cubo 0 1.0 Metal Construccion false;
+    ZINC_ROSA "Zinc rosado" ZincRosa ZincRosa ZincRosa Cubo 0 1.0 Metal Construccion false;
+    ZINC_BLANCO "Zinc blanco" ZincBlanco ZincBlanco ZincBlanco Cubo 0 1.0 Metal Construccion false;
+    TELAR_ROJO "Telar rojo" TelarRojo TelarRojo TelarRojo Cubo 0 0.4 Hojas Construccion false;
+    TELAR_GRIS "Telar gris" TelarGris TelarGris TelarGris Cubo 0 0.4 Hojas Construccion false;
+    COPAO "Cactus copao" CopaoArriba Copao CopaoArriba Cubo 0 0.4 Hojas Naturaleza false;
+    HIERBA "Hierba" Hierba Hierba Hierba Planta 0 0.0 Hojas Naturaleza true;
+    HELECHO "Helecho" Helecho Helecho Helecho Planta 0 0.0 Hojas Naturaleza true;
+    COIRON "Coirón" Coiron Coiron Coiron Planta 0 0.0 Hojas Naturaleza false;
+    NALCA "Nalca" Nalca Nalca Nalca Planta 0 0.0 Hojas Naturaleza false;
+    ANANUCA "Añañuca" Ananuca Ananuca Ananuca Planta 0 0.0 Hojas Naturaleza false;
+    SUSPIRO "Suspiro" Suspiro Suspiro Suspiro Planta 0 0.0 Hojas Naturaleza false;
+    TOPA "Topa-topa" Topa Topa Topa Planta 0 0.0 Hojas Naturaleza false;
+    HONGO "Hongo de luz" Hongo Hongo Hongo Planta 9 0.0 Hojas Naturaleza false;
+    HUIRO "Huiro" Huiro Huiro Huiro Planta 0 0.0 Hojas Naturaleza false;
+}
+pub fn def(b: Bloque) -> &'static Def { DEFS.get(b as usize).unwrap_or(&DEFS[0]) }
+/// Tapa por completo la vista y la luz.
+pub fn opaco(b: Bloque) -> bool { def(b).forma == Figura::Cubo }
+pub fn solido(b: Bloque) -> bool { matches!(def(b).forma, Figura::Cubo | Figura::Hoja | Figura::Vidrio) }
+/// Se puede apuntar y romper.
+pub fn tocable(b: Bloque) -> bool { !matches!(b, AIRE | AGUA) }
+pub fn reemplazable(b: Bloque) -> bool { matches!(def(b).forma, Figura::Nada | Figura::Agua | Figura::Planta) }
+
+/// Taller del modo Exploración: qué se entrega y qué se obtiene.
+pub const RECETAS: &[(Bloque, u16, Bloque, u16)] = &[
+    (TRONCO_ARAUCARIA, 1, TABLAS_ARAUCARIA, 4), (TRONCO_LENGA, 1, TABLAS_LENGA, 4), (TRONCO_ULMO, 1, TABLAS_ULMO, 4), (TRONCO_ALERCE, 1, TABLAS_ALERCE, 4),
+    (TABLAS_ALERCE, 2, TEJUELA, 2), (TABLAS_LENGA, 2, TEJUELA_AZUL, 2), (ARENA, 1, VIDRIO, 1), (TIERRA, 2, ADOBE, 2), (GREDA, 2, LADRILLO, 2), (ROCA, 2, SILLAR, 2), (RIPIO, 2, BOLONES, 2), (SAL, 2, BALDOSA, 2),
+    (VETA_COBRE, 1, COBRE, 2), (COBRE, 1, COBRE_VERDE, 1), (VETA_LAPIS, 1, LAPIS, 2), (VETA_CARBON, 1, FAROL, 2), (CRISTAL, 1, FAROL, 1),
+    (COBRE, 1, ZINC_ROJO, 2), (COBRE, 1, ZINC_AMARILLO, 2), (COBRE, 1, ZINC_CELESTE, 2), (COBRE, 1, ZINC_VERDE, 2), (COBRE, 1, ZINC_ROSA, 2), (COBRE, 1, ZINC_BLANCO, 2),
+    (COIRON, 2, TELAR_GRIS, 1), (ANANUCA, 1, TELAR_ROJO, 1),
+];
