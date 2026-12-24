@@ -170,11 +170,12 @@ impl Mundo {
     pub fn guardar(&mut self) {
         for (c, q) in &self.cols { if q.modificada { self.guardar_col(*c, &q.b); } }
     }
-    /// Avance de la carga inicial, de 0 a 1.
+    /// Avance de la carga inicial, de 0 a 1, en un círculo de `r` columnas (`r` no mayor que `radio`).
     pub fn avance(&self, p: Vec3, r: i32) -> f32 {
         let c = ((p.x / 16.0).floor() as i32, (p.z / 16.0).floor() as i32);
         let (mut n, mut t) = (0, 0);
-        for z in -r..=r { for x in -r..=r { t += 1; n += self.cols.get(&(c.0 + x, c.1 + z)).is_some_and(|q| q.malla.is_some()) as i32; } }
+        for z in -r..=r { for x in -r..=r { if x * x + z * z > r * r { continue; } t += 1; // en círculo, igual que la carga
+            n += self.cols.get(&(c.0 + x, c.1 + z)).is_some_and(|q| q.malla.is_some()) as i32; } }
         n as f32 / t as f32
     }
     pub fn mallas(&self) -> impl Iterator<Item = (Col, &MallaCol, f32)> { self.cols.iter().filter_map(|(c, q)| q.malla.as_ref().map(|m| (*c, m, self.tiempo - q.nacio))) }

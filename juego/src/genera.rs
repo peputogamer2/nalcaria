@@ -314,6 +314,9 @@ mod pruebas {
         let g = Generador::nuevo(2026);
         let mut m: std::collections::HashMap<&str, (i32, i32, i32)> = Default::default();
         for z in -60..60 { for x in -60..60 { let (x, z) = (x * 40, z * 40); let b = g.punto(x, z).bioma; let n = (0..60).filter(|k| { let a = *k as f32 * 0.5236; let r = 12.0 * (1 + k / 12) as f32; g.punto(x + (a.cos() * r) as i32, z + (a.sin() * r) as i32).bioma == b }).count() as i32; let e = m.entry(b.nombre()).or_insert((0, 0, 0)); if n > e.0 { *e = (n, x, z); } } }
+        let mut mejor = (0, 0, 0, 0);
+        for cz in -20..20 { for cx in -20..20 { let c = g.columna(cx, cz); for y in 12..45 { let n = (0..5).map(|k| (0..256).filter(|i| c.b[(y + k) * 256 + i] == AIRE).count()).sum::<usize>() + 40 * (0..256).filter(|i| c.b[y * 256 + i] == HONGO).count(); if n > mejor.0 && c.b[indice(8, y + 1, 8)] == AIRE { mejor = (n, cx * 16 + 8, y, cz * 16 + 8); } } } }
+        println!("LUGAR cueva: {} {} {}", mejor.1, mejor.2, mejor.3);
         for (k, v) in m { println!("LUGAR {k}: {} {} ({}) h{}", v.1, v.2, v.0, g.punto(v.1, v.2).alto); }
     }
 }

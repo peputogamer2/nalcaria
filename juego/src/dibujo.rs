@@ -45,7 +45,7 @@ void main(){
   float s=nl>0.?sombra(smoothstep(.45,.95,dato.x)):0.;
   float ao=.42+.58*dato.z;
   vec3 amb=c_amb*(.72+.28*n.y+.06*abs(n.x))*dl;
-  vec3 luz=(amb+vec3(1.25,.86,.5)*bl*(1.15-.5*dl*dia)+vec3(.028,.032,.042))*ao+c_luz*nl*s*(.6+.4*dato.z);
+  vec3 luz=(amb+vec3(1.02,.70,.40)*bl*(1.1-.55*dl*dia)+vec3(.028,.032,.042))*ao+c_luz*nl*s*(.6+.4*dato.z);
   if(es_agua==1){
     vec2 w=p.xz-origen.xz+mundo;
     vec3 m=vec3(0.); if(n.y>.5) m=normalize(vec3(.05*cos(w.x*1.9+tiempo*1.4+sin(w.y*.8))+.035*cos(w.x*.7-w.y*1.6+tiempo),1.,.05*cos(w.y*2.1-tiempo*1.2+sin(w.x*.9))+.03*sin(w.x*1.3+w.y*.9+tiempo*1.3))); else m=n;
@@ -61,7 +61,8 @@ void main(){
     float mk=tipo==6?1.:smoothstep(.55,.95,t.a);
     col=t.rgb*mix(vec3(1.),tinte*1.12,mk);
     // lo que brilla no recibe sombra propia
-    col*=luz; o=vec4(col,1.);
+    col*=luz; col=mix(col,.68+.32*(1.-exp(-(col-.68)/.32)),step(.68,col)); // comprime lo muy brillante sin quemarlo
+    o=vec4(col,1.);
   }
   if(bajo_agua>.5){ float f=1.-exp(-d*.062); o.rgb=mix(o.rgb*vec3(.55,.85,.95),niebla_agua,f); }
   else { float f=smoothstep(lejos*.5,lejos*.97,length(p.xz)); f=max(f,1.-exp(-d*.0011)); o.rgb=mix(o.rgb,cielo(vec3(v.x,max(v.y,0.)*.6,v.z)),f); o.a=mix(o.a,1.,f); }

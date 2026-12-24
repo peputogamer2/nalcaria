@@ -41,7 +41,7 @@ fn propagar(b: &[Bloque], luz: &mut [u8], cola: &mut Vec<u32>, otra: &mut Vec<u3
             if v < 2 { continue; }
             let (x, z, y) = (i % L, i / L % L, i / CAPA);
             let mut ir = |j: usize| if !tapa[b[j] as usize] {
-                let n = if b[j] == AGUA { v.saturating_sub(2) } else { v - 1 };
+                let n = v - 1;
                 if luz[j] < n { luz[j] = n; otra.push(j as u32); }
             };
             if x > 0 { ir(i - 1); } if x < L - 1 { ir(i + 1); }
@@ -78,7 +78,7 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
             let i = (y - 1) * CAPA + c;
             let q = m.b[i];
             if tapa[q as usize] { break; }
-            if q == AGUA { n = n.saturating_sub(2); } else if def(q).forma == Figura::Hoja { n = n.saturating_sub(1); }
+            if q == AGUA || def(q).forma == Figura::Hoja { n = n.saturating_sub(1); }
             if n == 0 { break; }
             m.cielo[i] = n;
             y -= 1;
