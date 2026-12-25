@@ -1,3 +1,7 @@
+# 0.7.2
+- Celular: romper es más cómodo. El dedo puede temblar sin cortar el golpe, parte más rápido y puedes arrastrar para seguir con el bloque de al lado
+- Celular: si giras la cámara y te detienes, un anillo avisa antes de empezar a romper; un barrido rápido lo corta
+
 # 0.7.1
 - Celular: fuera los botones de romper y colocar. Un toque usa, coloca o pega; mantener el dedo quieto rompe
 - Celular: girar la cámara ya no rompe bloques, aunque dejes el dedo quieto a mitad de camino
