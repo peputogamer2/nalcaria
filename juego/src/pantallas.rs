@@ -5,8 +5,8 @@ use puelche::prelude::*;
 const COBRE: Color = Color::hex(0xe08a4c);
 const CREMA: Color = Color::hex(0xf4ecdc);
 
-pub struct Formulario { pub nombre: String, pub semilla: String, pub modo: Modo, pub busca: String, pub baja: f32, pub grupo: usize, pub mundos: Vec<(std::path::PathBuf, guardado::Ficha)>, pub borrar: Option<usize>, pub espera: u32, pub una: bool }
-impl Default for Formulario { fn default() -> Self { Formulario { nombre: "Mi mundo".into(), semilla: String::new(), modo: Modo::Libre, busca: String::new(), baja: 0.0, grupo: 0, mundos: vec![], borrar: None, espera: 0, una: false } } }
+pub struct Formulario { pub nombre: String, pub semilla: String, pub modo: Modo, pub busca: String, pub baja: f32, pub grupo: usize, pub mundos: Vec<(std::path::PathBuf, guardado::Ficha)>, pub borrar: Option<usize>, pub espera: u32, pub una: bool, pub posible: bool }
+impl Default for Formulario { fn default() -> Self { Formulario { nombre: "Mi mundo".into(), semilla: String::new(), modo: Modo::Libre, busca: String::new(), baja: 0.0, grupo: 0, mundos: vec![], borrar: None, espera: 0, una: false, posible: true } } }
 
 fn logo(p: &mut Pintor, c: Vec2, k: f32) {
     // cerros y sol dentro de un sello
@@ -241,6 +241,7 @@ pub fn hud(a: &mut App, m: &mut Motor) {
     if let Some((v, n)) = p.rumbo { let d = (v.x.atan2(-v.y).to_degrees() - grados + 540.0).rem_euclid(360.0) - 180.0; let x = c.x + (d * 1.5).clamp(-118.0, 118.0); g.triangulo(v2(x - 6.0, r.y - 1.0), v2(x + 6.0, r.y - 1.0), v2(x, r.y + 7.0), COBRE); if d.abs() < 25.0 { g.texto(&format!("{n} · {:.0} m", v.largo()), v2(c.x, r.abajo() + 7.0), 8.2, COBRE, Alinear::Centro); } }
     let h = (p.hora * 24.0) as i32;
     g.texto(&format!("{} · {:02}:{:02}", p.lugar, h, (p.hora * 1440.0) as i32 % 60), v2(c.x, r.y + 27.0), 8.2, CREMA.alfa(0.85), Alinear::Centro);
+    if p.dormir > 0.0 { let k = (p.dormir / 1.2).min((3.0 - p.dormir) / 1.2).clamp(0.0, 1.0); g.caja(rect(0.0, 0.0, t.x, t.y), Color::hex(0x05080c).alfa(k)); }
     // Bloques a mano
     if a.pantalla == Pantalla::Jugando {
         let tac = m.entrada.tactil;
@@ -279,22 +280,41 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
     const L: f32 = 46.0;
     const E: f32 = 6.0;
     let libre = a.partida.libre;
+    let cofre = a.partida.cofre;
     let mut globo: Option<String> = None;
     let der = m.entrada.boton_pulsado(Boton::Derecho);
     let mayus = m.entrada.baja(Tecla::Mayus);
     // Izquierda: catálogo (Libre) o taller (Exploración)
     let zona = rect(o.x + 20.0, o.y + 108.0, 384.0, h - 128.0);
-    m.ui().titulo(if libre { "Bloques" } else { "Taller" }, o + v2(22.0, 22.0), 14.0, Alinear::Izquierda);
-    if libre {
+    let titulo = cofre.map(|c| def(a.partida.mundo.leer(c[0], c[1], c[2])).nombre).unwrap_or(if libre { "Bloques" } else { "Taller" });
+    m.ui().titulo(titulo, o + v2(22.0, 22.0), 14.0, Alinear::Izquierda);
+    if let Some(c) = cofre {
+        let bota = crate::muebles::es(a.partida.mundo.leer(c[0], c[1], c[2]), crate::muebles::F::Basurero);
+        m.ui().etiqueta(if bota { "Lo que dejes aquí se bota al cerrar" } else { "Lo que guardes queda aquí" }, o + v2(22.0, 52.0), 9.0, Alinear::Izquierda);
+        for i in 0..COFRE {
+            let r = rect(o.x + 20.0 + (i % 7) as f32 * (L + E), o.y + 108.0 + (i / 7) as f32 * (L + E), L, L);
+            let u = &mut m.ui();
+            let (s, k) = u.zona(&format!("cofre{i}"), r);
+            let q = a.partida.mundo.cofres.get(&c).and_then(|p| p[i]);
+            casilla(a, u.p, r, q, s, false, true);
+            if s { if let Some(q) = q { globo = Some(def(q.0).nombre.into()); } }
+            if s && (k || der) {
+                let p = &mut a.partida;
+                let casa = p.mundo.cofres.entry(c).or_insert([None; COFRE]);
+                if k && mayus { if let Some((b, n)) = casa[i].take() { let r = p.bolsa.agregar(b, n); if r > 0 { casa[i] = Some((b, r)); } } }
+                else { Bolsa::clic_en(&mut p.bolsa.cursor, &mut casa[i], if k { a.form.una } else { true }); }
+            }
+        }
+    } else if libre {
         m.ui().campo("buscar", rect(o.x + 204.0, o.y + 14.0, 200.0, 34.0), &mut a.form.busca, "Buscar…", 20);
-        for (i, n) in ["Todo", "Terreno", "Madera", "Obra", "Natural"].iter().enumerate() {
+        for (i, n) in ["Todo", "Tierra", "Madera", "Obra", "Verde", "Muebles", "Comida"].iter().enumerate() {
             let si = a.form.grupo == i;
-            if m.ui().boton(n, rect(o.x + 20.0 + i as f32 * 77.6, o.y + 62.0, 73.0, 30.0), if si { Estilo::Principal } else { Estilo::Normal }) { a.form.grupo = i; a.form.baja = 0.0; }
+            if m.ui().boton(n, rect(o.x + 20.0 + i as f32 * 55.4, o.y + 62.0, 52.6, 30.0), if si { Estilo::Principal } else { Estilo::Normal }) { a.form.grupo = i; a.form.baja = 0.0; }
         }
         let sin = |s: &str| s.to_lowercase().replace('á', "a").replace('é', "e").replace('í', "i").replace('ó', "o").replace('ú', "u");
         let f = sin(&a.form.busca);
-        let g = [None, Some(Grupo::Terreno), Some(Grupo::Madera), Some(Grupo::Construccion), Some(Grupo::Naturaleza)][a.form.grupo];
-        let v: Vec<Bloque> = (1..DEFS.len() as u8).filter(|b| { let d = def(*b); d.grupo != Grupo::Oculto && g.is_none_or(|g| g == d.grupo) && sin(d.nombre).contains(&f) }).collect();
+        let g = [None, Some(Grupo::Terreno), Some(Grupo::Madera), Some(Grupo::Construccion), Some(Grupo::Naturaleza), Some(Grupo::Muebles), Some(Grupo::Comida)][a.form.grupo];
+        let v: Vec<Bloque> = catalogo().filter(|b| { let d = def(*b); g.is_none_or(|g| g == d.grupo) && sin(d.nombre).contains(&f) }).collect();
         let filas = v.len().div_ceil(7) as f32;
         a.form.baja -= desliza(m, zona);
         a.form.baja = a.form.baja.clamp(0.0, (filas * (L + E) - zona.h).max(0.0));
@@ -315,12 +335,17 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
         let total = filas * (L + E);
         if total > zona.h { m.pintor.caja_redonda(rect(zona.derecha() - 5.0, zona.y + zona.h * a.form.baja / total, 4.0, zona.h * zona.h / total), 2.0, CREMA.alfa(0.3)); }
     } else {
-        m.ui().etiqueta("Transforma lo que juntaste", o + v2(22.0, 52.0), 9.0, Alinear::Izquierda);
-        let zona = rect(zona.x, o.y + 78.0, zona.w, h - 98.0);
+        m.ui().campo("buscar", rect(o.x + 204.0, o.y + 14.0, 200.0, 34.0), &mut a.form.busca, "Buscar…", 20);
+        m.ui().interruptor("Solo lo que puedo hacer", rect(o.x + 22.0, o.y + 58.0, 380.0, 26.0), &mut a.form.posible);
+        let sin = |s: &str| s.to_lowercase().replace('á', "a").replace('é', "e").replace('í', "i").replace('ó', "o").replace('ú', "u");
+        let f = sin(&a.form.busca);
+        let lista: Vec<_> = RECETAS.iter().filter(|r| (!a.form.posible || a.partida.bolsa.cuantos(r.0) >= r.1 as u32) && sin(def(r.2).nombre).contains(&f)).copied().collect();
+        let zona = rect(zona.x, o.y + 96.0, zona.w, h - 116.0);
+        if lista.is_empty() { m.ui().etiqueta(if a.form.posible { "Junta materiales para fabricar cosas" } else { "Nada se llama así" }, zona.centro(), 10.0, Alinear::Centro); }
         a.form.baja -= desliza(m, zona);
-        a.form.baja = a.form.baja.clamp(0.0, (RECETAS.len() as f32 * 52.0 - zona.h).max(0.0));
+        a.form.baja = a.form.baja.clamp(0.0, (lista.len() as f32 * 52.0 - zona.h).max(0.0));
         m.pintor.recortar(Some(zona));
-        for (i, (de, n, a_, k)) in RECETAS.iter().enumerate() {
+        for (i, (de, n, a_, k)) in lista.iter().enumerate() {
             let r = rect(zona.x, zona.y + i as f32 * 52.0 - a.form.baja, zona.w - 10.0, 46.0);
             if !r.toca(&zona) { continue; }
             let hay = a.partida.bolsa.cuantos(*de) >= *n as u32;
@@ -355,7 +380,8 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
         if s {
             if let Some(q) = a.partida.bolsa.p[i] { globo = Some(def(q.0).nombre.into()); }
             let bo = &mut a.partida.bolsa;
-            if c && mayus { if let Some(q) = bo.p[i].take() { let d = if i < 9 { 9..36 } else { 0..9 }; match d.clone().find(|k| bo.p[*k].is_none()) { Some(k) => bo.p[k] = Some(q), None => bo.p[i] = Some(q) } } }
+            if c && mayus && cofre.is_some() { if let Some((q, n)) = bo.p[i].take() { let mut n = n; let casa = a.partida.mundo.cofres.entry(cofre.unwrap()).or_insert([None; COFRE]); for p in casa.iter_mut().flatten() { if p.0 == q { let k = n.min(MAX - p.1.min(MAX)); p.1 += k; n -= k; } } if n > 0 { if let Some(p) = casa.iter_mut().find(|p| p.is_none()) { *p = Some((q, n)); n = 0; } } if n > 0 { bo.p[i] = Some((q, n)); } } }
+            else if c && mayus { if let Some(q) = bo.p[i].take() { let d = if i < 9 { 9..36 } else { 0..9 }; match d.clone().find(|k| bo.p[*k].is_none()) { Some(k) => bo.p[k] = Some(q), None => bo.p[i] = Some(q) } } }
             else if c { if tac && i < 9 { bo.mano = i; } bo.clic(i, a.form.una); } else if der { bo.clic(i, true); }
         }
     }
@@ -374,6 +400,7 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
     if cerrar || m.entrada.pulsada(Tecla::Escape) || (!escribe && (m.entrada.pulsada(Tecla::E) || m.entrada.pulsada(Tecla::I))) {
         if let Some((q, n)) = a.partida.bolsa.cursor.take() { if !libre { let r = a.partida.bolsa.agregar(q, n); if r > 0 { a.partida.bolsa.cursor = Some((q, r)); } } }
         m.interfaz.soltar_foco();
+        a.partida.cerrar_cofre();
         a.pantalla = Pantalla::Jugando;
     }
 }

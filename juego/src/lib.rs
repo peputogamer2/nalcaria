@@ -1,6 +1,6 @@
 //! Nalcaria: un mundo de cubos original inspirado en los paisajes de Chile, sobre el motor Puelche.
 #![allow(clippy::too_many_arguments)]
-mod aldeas; mod bloques; mod dibujo; mod fauna; mod genera; mod guardado; mod inventario; mod jugador; mod malla; mod mundo; mod partida; mod pantallas; mod sonidos; mod tactil; mod texturas; mod actualiza; mod vida;
+mod aldeas; mod bloques; mod dibujo; mod fauna; mod genera; mod guardado; mod inventario; mod jugador; mod malla; mod mundo; mod partida; mod pantallas; mod sonidos; mod tactil; mod muebles; mod texturas; mod usar; mod actualiza; mod vida;
 
 use dibujo::*;
 use guardado::Ficha;
@@ -55,7 +55,7 @@ impl Opciones {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Pantalla { Muerte, Novedades, Inicio, Mundos, Nuevo, Opciones, Jugando, Pausa, Inventario }
+pub enum Pantalla { Cofre, Muerte, Novedades, Inicio, Mundos, Nuevo, Opciones, Jugando, Pausa, Inventario }
 
 pub struct Vista { semilla: u64, x: f32, z: f32, hora: f32, giro: f32, inc: f32, alto: f32, archivo: String }
 pub struct App { pub dib: Dibujante, pub son: sonidos::Sonidos, pub op: Opciones, pub pantalla: Pantalla, pub vuelve: Pantalla, pub partida: Partida, pub form: pantallas::Formulario, pub info: bool, pub aviso: (String, f32), vista: Option<Vista>, pub medir: Option<(f32, u32)>, pub tactil: tactil::Tactil, reloj: Option<std::time::Instant>, pub act: actualiza::Actualizador }
@@ -75,6 +75,7 @@ impl App {
     /// Va al menú principal guardando lo que haya abierto.
     pub fn al_menu(&mut self, m: &mut Motor) {
         self.partida.guardar();
+        if let Some((v, _)) = self.partida.radio.take() { m.audio.detener(v); }
         self.son.callar(&m.audio);
         self.partida = Partida::de_menu();
         self.pantalla = Pantalla::Inicio;
@@ -93,10 +94,12 @@ impl Juego for App {
         let (radio, cal) = self.op.calidad(m);
         self.partida.mundo.cambiar_radio(if self.partida.menu { radio.min(12) } else { radio });
         if lista && jugando && m.rendimiento.cuadro(m.dt) { self.op.nivel = m.rendimiento.nivel; }
-        let activa = self.pantalla == Pantalla::Jugando || self.pantalla == Pantalla::Inventario;
+        let activa = self.pantalla == Pantalla::Jugando || self.pantalla == Pantalla::Inventario || self.pantalla == Pantalla::Cofre;
         let mando = if self.pantalla == Pantalla::Jugando && lista { self.mando(m) } else { self.tactil.soltar(); Default::default() };
         self.partida.actualizar(m, &self.dib, &mut self.son, &self.op, mando, activa);
         if self.pantalla == Pantalla::Jugando && self.partida.lista && !self.partida.vida.viva() { self.pantalla = Pantalla::Muerte; }
+        for t in std::mem::take(&mut self.partida.avisos) { self.avisar(t); }
+        if self.partida.cofre.is_some() && self.pantalla == Pantalla::Jugando { self.pantalla = Pantalla::Cofre; self.form.una = false; }
         if mando.pausa { self.pantalla = Pantalla::Pausa; self.partida.guardar(); }
         if mando.inventario { self.abrir_inventario(); }
         if let Some(v) = &self.vista { let p = &mut self.partida; p.hora = v.hora; let y = p.mundo.superficie(v.x as i32, v.z as i32).max(65) as f32; p.jug.caja.pies = v3(v.x + 0.5, y + v.alto, v.z + 0.5); p.jug.vuela = true; p.jug.v = Vec3::CERO; p.jug.giro = v.giro.to_radians(); p.jug.inc = v.inc.to_radians(); }
@@ -105,6 +108,7 @@ impl Juego for App {
             Pantalla::Jugando if !lista => pantallas::cargando(self, m),
             Pantalla::Jugando => { if self.vista.is_none() { pantallas::hud(self, m); if m.entrada.tactil { self.tactil.dibujar(&mut m.pintor, &self.op, self.partida.jug.vuela, self.partida.libre); } } self.controles(m); }
             Pantalla::Inventario => { pantallas::hud(self, m); pantallas::inventario(self, m); }
+            Pantalla::Cofre => { pantallas::hud(self, m); pantallas::inventario(self, m); }
             Pantalla::Pausa => pantallas::pausa(self, m),
             Pantalla::Muerte => pantallas::muerte(self, m),
             Pantalla::Opciones => pantallas::opciones(self, m),

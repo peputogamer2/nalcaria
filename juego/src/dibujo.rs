@@ -27,6 +27,20 @@ void main(){
   p=q+origen; p.y-=nace*nace*14.;
   vs=luz*vec4(p+n*.06,1.); gl_Position=vp*vec4(p,1.);
 }";
+/// Muebles: posición en dieciseisavos; el resto sale igual que en los bloques.
+const VS_M: &str = "
+layout(location=0) in uvec3 a; uniform mat4 vp, luz; uniform vec3 origen; uniform vec2 mundo; uniform float tiempo, nace;
+out vec3 p; out vec3 uv; out vec4 vs; out vec4 dato; flat out vec3 n; flat out vec3 tinte; flat out int tipo;
+const vec3 N[6]=vec3[6](vec3(1,0,0),vec3(-1,0,0),vec3(0,1,0),vec3(0,-1,0),vec3(0,0,1),vec3(0,0,-1));
+void main(){
+  vec3 q=vec3(a.x&511u,a.x>>18,(a.x>>9)&511u)/16.; int k=int(a.y&7u); n=N[k]; tipo=k;
+  uv=vec3(float((a.y>>3)&31u)/16.,float((a.y>>8)&31u)/16.,float((a.y>>13)&511u));
+  dato=vec4(float(a.z&63u)/60.,float((a.z>>6)&63u)/60.+float((a.y>>22)&1u)*.35,float((a.z>>12)&3u)/3.,0.); tinte=vec3(1.);
+  p=q+origen; p.y-=nace*nace*14.; vs=luz*vec4(p+n*.06,1.); gl_Position=vp*vec4(p,1.);
+}";
+const VS_M_SOMBRA: &str = "
+layout(location=0) in uvec3 a; uniform mat4 vp; uniform vec3 origen; out vec3 uv;
+void main(){ uv=vec3(float((a.y>>3)&31u)/16.,float((a.y>>8)&31u)/16.,float((a.y>>13)&511u)); gl_Position=vp*vec4(vec3(a.x&511u,a.x>>18,(a.x>>9)&511u)/16.+origen,1.); }";
 const FS: &str = "
 in vec3 p; in vec3 uv; in vec4 vs; in vec4 dato; flat in vec3 n; flat in vec3 tinte; flat in int tipo; out vec4 o;
 uniform sampler2DArray tex; uniform sampler2DShadow mapa; uniform float lejos, tiempo, bajo_agua, dia; uniform int con_sombra, es_agua; uniform vec3 c_luz, c_amb, al_luz, niebla_agua; uniform vec2 mundo; uniform vec3 origen;
@@ -157,7 +171,7 @@ pub fn hora(h: f32) -> Hora {
 }
 
 pub struct Dibujante {
-    pub ind: IndicesCuad, pub tex: Textura, pub medios: Vec<Color>, s: Sombreador, s_rec: Sombreador, sombra: Sombreador, sombra_rec: Sombreador, sol_mapa: Mat4, turno: u32, dibujadas: usize, s_cielo: Sombreador, s_final: Sombreador, s_chispa: Sombreador,
+    pub ind: IndicesCuad, pub tex: Textura, pub medios: Vec<Color>, s: Sombreador, s_mue: Sombreador, sombra_mue: Sombreador, s_rec: Sombreador, sombra: Sombreador, sombra_rec: Sombreador, sol_mapa: Mat4, turno: u32, dibujadas: usize, s_cielo: Sombreador, s_final: Sombreador, s_chispa: Sombreador,
     s_ser: Sombreador, s_ser_s: Sombreador, m_ser: Malla, m_chispas: Malla, v_chispas: Vec<VChispa>, vacia: Malla, lienzo: Lienzo, mapa: Option<Lienzo>,
     /// (triángulos, llamadas) del último cuadro.
     pub cuenta: (usize, usize),
@@ -169,7 +183,10 @@ impl Dibujante {
         let s = Sombreador::nuevo(VS, &format!("#define LAVA {}.\n{CIELO}{FS}", texturas::T::Lava as u32))?;
         // Dos versiones: sin "discard" la GPU descarta lo tapado antes de calcularlo, clave en celulares.
         let s_rec = Sombreador::nuevo(VS, &format!("#define RECORTE\n#define LAVA {}.\n{CIELO}{FS}", texturas::T::Lava as u32))?;
-        for q in [&s, &s_rec] { q.usar().entero("tex", 2).entero("mapa", 3); }
+        let s_mue = Sombreador::nuevo(VS_M, &format!("#define RECORTE\n#define LAVA {}.\n{CIELO}{FS}", texturas::T::Lava as u32))?;
+        let sombra_mue = Sombreador::nuevo(VS_M_SOMBRA, &format!("#define RECORTE\n{FS_SOMBRA}"))?;
+        sombra_mue.usar().entero("tex", 2);
+        for q in [&s, &s_rec, &s_mue] { q.usar().entero("tex", 2).entero("mapa", 3); }
         let sombra = Sombreador::nuevo(VS_SOMBRA, FS_SOMBRA)?;
         let sombra_rec = Sombreador::nuevo(VS_SOMBRA, &format!("#define RECORTE\n{FS_SOMBRA}"))?;
         for q in [&sombra, &sombra_rec] { q.usar().entero("tex", 2); }
@@ -179,7 +196,7 @@ impl Dibujante {
         s_ser.usar().entero("mapa", 3);
         let m_ser = Malla::de_cuads::<VSer>(&[], VSER, &ind);
         let m_chispas = Malla::de_cuads::<VChispa>(&[], &[Atributo::F(3), Atributo::Color], &ind);
-        Ok(Dibujante { s_ser, s_ser_s: Sombreador::nuevo(VS_SER_S, FS_NADA)?, m_ser, s, s_rec, sombra, sombra_rec, sol_mapa: Mat4::IDENTIDAD, turno: 0, dibujadas: 0, s_cielo: Sombreador::nuevo(VS_PLENO, &format!("{CIELO}{FS_CIELO}"))?, s_final, s_chispa: Sombreador::nuevo(VS_CHISPA, FS_CHISPA)?, m_chispas, v_chispas: vec![], vacia: Malla::nueva::<Vertice>(&[[0, 0]; 3], &[0, 1, 2], VERTICE), lienzo: Lienzo::nuevo(8, 8), mapa: None, ind, tex, medios, cuenta: (0, 0) })
+        Ok(Dibujante { s_ser, s_ser_s: Sombreador::nuevo(VS_SER_S, FS_NADA)?, m_ser, s, s_mue, sombra_mue, s_rec, sombra, sombra_rec, sol_mapa: Mat4::IDENTIDAD, turno: 0, dibujadas: 0, s_cielo: Sombreador::nuevo(VS_PLENO, &format!("{CIELO}{FS_CIELO}"))?, s_final, s_chispa: Sombreador::nuevo(VS_CHISPA, FS_CHISPA)?, m_chispas, v_chispas: vec![], vacia: Malla::nueva::<Vertice>(&[[0, 0]; 3], &[0, 1, 2], VERTICE), lienzo: Lienzo::nuevo(8, 8), mapa: None, ind, tex, medios, cuenta: (0, 0) })
     }
     /// Dibuja las secciones visibles de una malla juntando las que están seguidas.
     fn tramos(m: &Malla, t: &[Tramo; SECCIONES], ver: impl Fn(usize) -> bool, n: &mut (usize, usize)) {
@@ -236,6 +253,13 @@ impl Dibujante {
                         if hojas { Self::tramos(s, &m.th, ver, &mut self.cuenta); if *d < 28.0 { Self::tramos(s, &m.tf, ver, &mut self.cuenta); } } else { Self::tramos(s, &m.ts, ver, &mut self.cuenta); }
                     }
                 }
+                let q = self.sombra_mue.usar();
+                q.mat4("vp", &luz);
+                for (d, o, m, _, _) in &vis {
+                    if *d > radio_s * 1.5 { break; }
+                    let ver = |i: usize| fl.toca_caja(*o + v3(0., i as f32 * 16., 0.), *o + v3(16., i as f32 * 16. + 16., 16.));
+                    if let Some(s) = &m.mueble { q.vec3("origen", *o); Self::tramos(s, &m.to, ver, &mut self.cuenta); if *d < 40.0 { Self::tramos(s, &m.tm, ver, &mut self.cuenta); } }
+                }
                 if !seres.is_empty() { self.s_ser_s.usar().mat4("vp", &luz); self.m_ser.dibujar(); }
                 unsafe { gl::Disable(0x8037); gl::Enable(gl::CARAS); }
             }
@@ -245,7 +269,7 @@ impl Dibujante {
         self.lienzo.empezar();
         unsafe { gl::Clear(gl::LIMPIA_PROF | gl::LIMPIA_COLOR); } // limpiar todo evita que la GPU del celular recupere la imagen anterior
         let niebla_agua = v3(0.02, 0.16, 0.22) * (0.25 + h.dia);
-        for s in [&self.s_rec, &self.s] {
+        for s in [&self.s_mue, &self.s_rec, &self.s] {
         s.usar().mat4("vp", &vp).mat4("luz", &mundo_luz).f32("tiempo", tiempo).f32("lejos", lejos).f32("bajo_agua", bajo_agua as i32 as f32).f32("dia", h.dia).entero("con_sombra", con_sombra as i32).entero("es_agua", 0)
             .vec3("c_luz", h.c_luz).vec3("c_amb", h.c_amb).vec3("al_luz", h.al_luz).vec3("niebla_agua", niebla_agua).vec3("sol", h.sol).vec3("c_alto", h.alto).vec3("c_bajo", h.bajo).vec3("c_ocaso", h.ocaso);
         }
@@ -258,6 +282,10 @@ impl Dibujante {
         let flora = if cal.lado_sombra < 2048 || !cal.sombras { 44.0 } else { 80.0 };
         for (d, o, m, c, edad) in &vis {
             if let Some(q) = &m.solido { situar(&self.s_rec, o, c, *edad); Self::tramos(q, &m.th, |i| ver(*o, *d, m, i), &mut self.cuenta); if *d < flora { Self::tramos(q, &m.tf, |i| ver(*o, *d, m, i), &mut self.cuenta); } }
+        }
+        self.s_mue.usar();
+        for (d, o, m, c, edad) in &vis {
+            if let Some(q) = &m.mueble { situar(&self.s_mue, o, c, *edad); Self::tramos(q, &m.to, |i| ver(*o, *d, m, i), &mut self.cuenta); if *d < flora * 1.25 { Self::tramos(q, &m.tm, |i| ver(*o, *d, m, i), &mut self.cuenta); } }
         }
         if !seres.is_empty() {
             self.s_ser.usar().mat4("vp", &vp).mat4("luz", &mundo_luz).vec3("c_luz", h.c_luz).vec3("c_amb", h.c_amb).vec3("al_luz", h.al_luz).vec3("niebla_agua", niebla_agua).f32("lejos", lejos).f32("bajo_agua", bajo_agua as i32 as f32).entero("con_sombra", con_sombra as i32)
@@ -298,11 +326,42 @@ impl Dibujante {
         self.s_final.usar().vec2("px", v2(1.0 / w as f32, 1.0 / al as f32)).f32("bajo_agua", bajo_agua as i32 as f32).f32("tiempo", tiempo).entero("suavizar", cal.suavizar as i32);
         self.vacia.dibujar();
     }
+    /// Los muebles se dibujan de verdad, caja por caja, vistos desde una esquina del frente.
+    fn icono_mueble(&self, p: &mut Pintor, b: Bloque, c: Vec2, r: f32, alfa: f32) {
+        use crate::muebles::{self, Modo};
+        let b = muebles::nuevo(b, 0);
+        let mitades: Vec<(Bloque, [f32; 3])> = match muebles::modo(b) {
+            Modo::Alto => vec![(b, [0.0, 0.0, 0.0]), (con_estado(b, estado(b) | muebles::OTRA), [0.0, 16.0, 0.0])],
+            Modo::Largo => vec![(con_estado(b, estado(b) | muebles::OTRA), [0.0, 0.0, 16.0]), (b, [0.0, 0.0, 0.0])],
+            Modo::Conecta if !muebles::es(b, muebles::F::Mesa) => vec![(con_estado(b, 0b1010), [0.0; 3])],
+            _ => vec![(b, [0.0; 3])],
+        };
+        let (mut lo, mut hi) = (v2(9e9, 9e9), v2(-9e9, -9e9));
+        // el frente (z = 0) y el costado x = 0 quedan a la vista
+        let pr = |v: [f32; 3]| v2(v[2] - v[0], (v[0] + v[2]) * -0.5 - v[1] * 1.12) * 0.0625;
+        let mut l = vec![];
+        for (b, o) in mitades { for q in muebles::piezas(b).0 { for (n, qs, uv) in muebles::caras(q) {
+            let brillo = match n { [0, 1, 0] => 1.08, [0, 0, -1] => 0.88, [-1, 0, 0] => 0.66, _ => continue };
+            let e = (0..3).find(|e| n[*e] != 0).unwrap();
+            if (0..3).any(|k| k != e && q.a[k] == q.b[k]) { continue; }
+            let w = qs.map(|v| std::array::from_fn::<f32, 3, _>(|i| v[i] as f32 + o[i]));
+            let centro: f32 = w.iter().map(|v| v[0] + v[2] - v[1]).sum();
+            let s = w.map(pr);
+            for k in s { lo = v2(lo.x.min(k.x), lo.y.min(k.y)); hi = v2(hi.x.max(k.x), hi.y.max(k.y)); }
+            l.push((centro, s, uv.map(|t| [t[0] as f32 / 16.0, t[1] as f32 / 16.0]), q.t as u32, if q.brilla { 1.15 } else { brillo }));
+        } } }
+        l.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let k = (r * 1.9 / (hi.x - lo.x).max(hi.y - lo.y).max(0.7)).min(r * 1.6);
+        let m = (lo + hi) * 0.5;
+        for (_, s, uv, t, br) in l { p.capa_uv(s.map(|v| c + (v - m) * k), uv, t, Color::BLANCO.alfa(alfa), br); }
+    }
     /// Miniatura de un bloque para la interfaz: cubo en perspectiva o planta de frente.
     pub fn icono(&self, p: &mut Pintor, b: Bloque, c: Vec2, r: f32, alfa: f32) {
         let d = def(b);
         let blanco = Color::BLANCO.alfa(alfa);
         let t = if d.tinte { Color::hex(0x86a85c).alfa(alfa) } else { blanco };
+        if d.forma == Figura::Mueble { self.icono_mueble(p, b, c, r, alfa); return; }
+        if d.forma == Figura::Placa { let q = rect(c.x - r * 0.8, c.y - r * 0.8, r * 1.6, r * 1.6); p.capa([v2(q.x, q.y), v2(q.derecha(), q.y), v2(q.derecha(), q.abajo()), v2(q.x, q.abajo())], d.arriba as u32, t, 1.0, false); return; }
         if d.forma == Figura::Planta { let q = rect(c.x - r * 0.85, c.y - r * 0.85, r * 1.7, r * 1.7); p.capa([v2(q.x, q.y), v2(q.derecha(), q.y), v2(q.derecha(), q.abajo()), v2(q.x, q.abajo())], d.lado as u32, t, 1.0, false); return; }
         let (h, k) = (r * 0.88, r * 0.46);
         let f = |x: f32, y: f32| c + v2(x * h, y);

@@ -17,27 +17,33 @@ impl Ficha {
     /// Escribe a un archivo temporal y lo renombra: un corte de luz no deja la partida a medias.
     pub fn guardar(&self, p: &Path) -> std::io::Result<()> { let s: String = self.0.iter().map(|(a, b)| format!("{a}={b}\n")).collect(); escribir_seguro(p, s.as_bytes()) }
 }
-fn escribir_seguro(p: &Path, d: &[u8]) -> std::io::Result<()> {
+pub fn escribir_seguro(p: &Path, d: &[u8]) -> std::io::Result<()> {
     if let Some(c) = p.parent() { std::fs::create_dir_all(c)?; }
     let t = p.with_extension("tmp");
     std::fs::write(&t, d)?;
     std::fs::rename(&t, p)
 }
 fn archivo(dir: &Path, c: (i32, i32)) -> PathBuf { dir.join("columnas").join(format!("{}_{}.col", c.0, c.1)) }
-/// Comprime repeticiones: (cantidad u16, bloque).
+/// Comprime repeticiones: (cantidad u16, bloque u16). Lo que falta hacia arriba es aire.
 pub fn guardar_columna(dir: &Path, c: (i32, i32), b: &[Bloque]) -> std::io::Result<()> {
-    let mut s = b"NAL1".to_vec();
-    for g in b.chunk_by(|a, b| a == b) { for t in g.chunks(65535) { s.extend((t.len() as u16).to_le_bytes()); s.push(t[0]); } }
+    let mut s = b"NAL2".to_vec();
+    for g in b.chunk_by(|a, b| a == b) { for t in g.chunks(65535) { s.extend((t.len() as u16).to_le_bytes()); s.extend(t[0].to_le_bytes()); } }
     escribir_seguro(&archivo(dir, c), &s)
 }
 pub fn leer_columna(dir: &Path, c: (i32, i32)) -> Option<Vec<Bloque>> {
     let d = std::fs::read(archivo(dir, c)).ok()?;
-    let mut b = Vec::with_capacity(256 * ALTO);
-    for t in d.strip_prefix(b"NAL1")?.chunks_exact(3) {
-        if t[2] as usize >= DEFS.len() { return None; }
-        b.resize((b.len() + u16::from_le_bytes([t[0], t[1]]) as usize).min(256 * ALTO + 1), t[2]);
+    let mut b: Vec<Bloque> = Vec::with_capacity(256 * ALTO);
+    // NAL1 es el formato de las versiones 0.1 y 0.2, con bloques de 8 bits
+    let (nuevo, d) = match d.strip_prefix(b"NAL2") { Some(d) => (true, d), None => (false, d.strip_prefix(b"NAL1")?) };
+    for t in d.chunks_exact(if nuevo { 4 } else { 3 }) {
+        let q = if nuevo { u16::from_le_bytes([t[2], t[3]]) } else { t[2] as u16 };
+        if !crate::muebles::existe(q) { return None; }
+        b.resize((b.len() + u16::from_le_bytes([t[0], t[1]]) as usize).min(256 * ALTO + 1), q);
     }
-    (b.len() == 256 * ALTO).then_some(b) // un archivo dañado se ignora y la columna se genera de nuevo
+    // en las cuevas de la 0.1 había roca ardiente donde ahora hay lava
+    if !nuevo { for q in b.iter_mut().take(256 * 10) { if *q == ARDIENTE { *q = LAVA; } } }
+    let bien = if nuevo { !b.is_empty() && b.len() % 256 == 0 && b.len() <= 256 * ALTO } else { b.len() == 256 * ALTO };
+    bien.then_some(b) // un archivo dañado se ignora y la columna se genera de nuevo
 }
 /// Partidas existentes, la más reciente primero.
 pub fn listar() -> Vec<(PathBuf, Ficha)> {
@@ -52,9 +58,12 @@ mod pruebas {
     #[test]
     fn ida_y_vuelta_y_archivo_roto() {
         let d = std::env::temp_dir().join(format!("nalcaria-{}", std::process::id()));
-        let b: Vec<u8> = (0..256 * ALTO).map(|i| if i < 40000 { ROCA } else { (i % 5) as u8 }).collect();
+        let b: Vec<Bloque> = (0..256 * ALTO).map(|i| if i < 40000 { ROCA } else { (i % 5) as u16 | ((i % 3) as u16) << 11 }).collect();
         guardar_columna(&d, (-3, 7), &b).unwrap();
         assert!(leer_columna(&d, (-3, 7)).unwrap() == b);
+        let mut viejo = b"NAL1".to_vec(); viejo.extend([0x00, 0x80, 3, 0x00, 0x40, 85]); // 32768 rocas y 16384 cercos
+        std::fs::write(archivo(&d, (2, 2)), viejo).unwrap();
+        let v = leer_columna(&d, (2, 2)).unwrap(); assert!(v[0] == ROCA && *v.last().unwrap() == CERCO && CERCO == 85);
         std::fs::write(archivo(&d, (1, 1)), b"NAL1\x05\x00\x01").unwrap();
         assert!(leer_columna(&d, (1, 1)).is_none() && leer_columna(&d, (9, 9)).is_none());
         std::fs::remove_dir_all(&d).unwrap();

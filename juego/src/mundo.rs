@@ -1,5 +1,5 @@
 //! Mundo infinito: carga y descarga columnas alrededor del jugador usando varios hilos.
-use crate::{bloques::*, genera::*, guardado, malla::*};
+use crate::{bloques::*, genera::*, guardado, inventario::{Pila, COFRE}, malla::*, muebles};
 use puelche::prelude::*;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
@@ -7,8 +7,11 @@ use std::sync::{mpsc::*, Arc};
 
 pub type Col = (i32, i32);
 pub const VERTICE: &[Atributo] = &[Atributo::U32(2)];
-pub struct MallaCol { pub solido: Option<Malla>, pub agua: Option<Malla>, pub ts: [Tramo; SECCIONES], pub th: [Tramo; SECCIONES], pub tf: [Tramo; SECCIONES], pub ta: [Tramo; SECCIONES], pub oscura: [bool; SECCIONES] }
+pub const VERTICE_M: &[Atributo] = &[Atributo::U32(3)];
+pub struct MallaCol { pub mueble: Option<Malla>, pub tm: [Tramo; SECCIONES], pub to: [Tramo; SECCIONES], pub solido: Option<Malla>, pub agua: Option<Malla>, pub ts: [Tramo; SECCIONES], pub th: [Tramo; SECCIONES], pub tf: [Tramo; SECCIONES], pub ta: [Tramo; SECCIONES], pub oscura: [bool; SECCIONES] }
 struct Columnas { b: Arc<Bloques>, tinte: Arc<[u16; 256]>, bioma: [Bioma; 256], modificada: bool, version: u32, pedida: u32, lista: u32, malla: Option<MallaCol>, nacio: f32 }
+/// Suelta el aire de arriba: ahorra más de la mitad de la memoria.
+fn recortar(b: &mut Bloques) { let n = b.iter().rposition(|q| *q != AIRE).map_or(1, |i| i / 256 + 1); b.truncate(n * 256); b.shrink_to_fit(); }
 
 enum Listo { Columna(Col, Box<Columna>, bool), Malla(Col, u32, u32, Box<Triangulos>) }
 struct Grupo { faltan: usize, partes: Vec<(Col, u32, Box<Triangulos>)> }
@@ -16,6 +19,8 @@ struct Grupo { faltan: usize, partes: Vec<(Col, u32, Box<Triangulos>)> }
 pub struct Mundo {
     pub gen: Arc<Generador>, pub dir: Option<PathBuf>, cols: HashMap<Col, Columnas>, en_camino: HashSet<Col>, tx: Sender<Listo>, rx: Receiver<Listo>, tareas: Tareas,
     pub radio: i32, espiral: Vec<Col>, grupos: HashMap<u32, Grupo>, sig_grupo: u32, mallas_en_camino: usize, flujo: VecDeque<([i32; 3], u8)>, lava: VecDeque<([i32; 3], u8)>, reloj_lava: f32,
+    /// Lo guardado en baúles, roperos y demás.
+    pub cofres: HashMap<[i32; 3], [Pila; COFRE]>,
     /// Lugares donde la lava tocó agua: vapor y chirrido.
     pub vapor: Vec<[i32; 3]>, reloj_flujo: f32, pub tiempo: f32,
 }
@@ -24,7 +29,7 @@ fn partir(x: i32, z: i32) -> (Col, usize, usize) { ((x >> 4, z >> 4), (x & 15) a
 impl Mundo {
     pub fn nuevo(semilla: u64, version: u32, dir: Option<PathBuf>, radio: i32) -> Mundo {
         let (tx, rx) = channel();
-        let mut m = Mundo { gen: Arc::new(Generador::con_version(semilla, version)), dir, cols: HashMap::new(), en_camino: HashSet::new(), tx, rx, tareas: Tareas::nuevas(0), radio: 0, espiral: vec![], grupos: HashMap::new(), sig_grupo: 1, mallas_en_camino: 0, flujo: VecDeque::new(), lava: VecDeque::new(), reloj_lava: 0.0, vapor: vec![], reloj_flujo: 0.0, tiempo: 0.0 };
+        let mut m = Mundo { gen: Arc::new(Generador::con_version(semilla, version)), dir, cols: HashMap::new(), en_camino: HashSet::new(), tx, rx, tareas: Tareas::nuevas(0), radio: 0, espiral: vec![], grupos: HashMap::new(), sig_grupo: 1, mallas_en_camino: 0, flujo: VecDeque::new(), lava: VecDeque::new(), reloj_lava: 0.0, vapor: vec![], reloj_flujo: 0.0, tiempo: 0.0, cofres: HashMap::new() };
         m.cambiar_radio(radio);
         m
     }
@@ -40,12 +45,18 @@ impl Mundo {
         if y < 0 { return CIMIENTO; }
         if y >= ALTO as i32 { return AIRE; }
         let (c, lx, lz) = partir(x, z);
-        self.cols.get(&c).map_or(CIMIENTO, |q| q.b[indice(lx, y as usize, lz)])
+        self.cols.get(&c).map_or(CIMIENTO, |q| q.b.get(indice(lx, y as usize, lz)).copied().unwrap_or(AIRE))
     }
+    /// Cajas sólidas entre dos esquinas, con la forma real de cada bloque.
+    pub fn solidos(&self, a: Vec3, b: Vec3, v: &mut Vec<Solido>) {
+        let r = |a: f32, b: f32| (a - 1e-3).floor() as i32..=(b + 1e-3).floor() as i32;
+        for y in (a.y - 0.6).floor() as i32..=b.y.floor() as i32 { for z in r(a.z, b.z) { for x in r(a.x, b.x) { let q = self.leer(x, y, z); if q != AIRE { muebles::solidos(q, [x, y, z], |dx, dz| self.leer(x + dx, y, z + dz), v); } } } }
+    }
+    pub fn toca(&self, c: &Caja) -> bool { let (a, b) = (c.min(), c.max()); let mut v = vec![]; self.solidos(a, b, &mut v); v.iter().any(|s| s.toca(a, b)) }
     pub fn cargada(&self, x: i32, z: i32) -> bool { self.cols.contains_key(&(x >> 4, z >> 4)) }
     pub fn bioma(&self, x: i32, z: i32) -> Bioma { let (c, lx, lz) = partir(x, z); self.cols.get(&c).map_or(Bioma::Pradera, |q| q.bioma[lz * 16 + lx]) }
     /// Primera altura libre mirando desde arriba.
-    pub fn superficie(&self, x: i32, z: i32) -> i32 { (0..ALTO as i32).rev().find(|y| { let b = self.leer(x, *y, z); solido(b) || liquido(b) }).map_or(0, |y| y + 1) }
+    pub fn superficie(&self, x: i32, z: i32) -> i32 { { let (c, lx, lz) = partir(x, z); let Some(q) = self.cols.get(&c) else { return ALTO as i32 }; (0..(q.b.len() / 256) as i32).rev().find(|y| { let b = q.b[indice(lx, *y as usize, lz)]; b != AIRE && (solido(b) || liquido(b)) }) }.map_or(0, |y| y + 1) }
 
     /// Cambia bloques y rehace solo lo afectado. Todo el lote aparece en el mismo cuadro.
     pub fn poner(&mut self, cambios: &[([i32; 3], Bloque)]) {
@@ -55,11 +66,12 @@ impl Mundo {
             let (c, lx, lz) = partir(x, z);
             let Some(q) = self.cols.get_mut(&c) else { continue };
             let i = indice(lx, y as usize, lz);
+            if q.b.get(i).copied().unwrap_or(AIRE) == b { continue; }
             let v = Arc::make_mut(&mut q.b);
-            if v[i] == b { continue; }
+            if v.len() < i + 512 { v.resize((i / 256 + 2) * 256, AIRE); }
             v[i] = b;
             // una planta no queda flotando
-            if !opaco(b) && def(v[i + 256]).forma == Figura::Planta && v[i + 256] != HUIRO { v[i + 256] = AIRE; }
+            if !muebles::sostiene(b) && def(v[i + 256]).forma == Figura::Planta && v[i + 256] != HUIRO { v[i + 256] = AIRE; }
             q.modificada = true;
             for dz in -1..=1 { for dx in -1..=1 {
                 let borde = |d: i32, l: usize| d == 0 || (d < 0 && l == 0) || (d > 0 && l == 15);
@@ -141,7 +153,7 @@ impl Mundo {
         q.lista = ver;
         if q.malla.is_none() { q.nacio = self.tiempo; }
         let f = |v: &[Vertice]| (!v.is_empty()).then(|| Malla::de_cuads(v, VERTICE, ind));
-        q.malla = Some(MallaCol { solido: f(&t.solido), agua: f(&t.agua), ts: t.t_solido, th: t.t_hoja, tf: t.t_flora, ta: t.t_agua, oscura: t.oscura });
+        q.malla = Some(MallaCol { solido: f(&t.solido), agua: f(&t.agua), ts: t.t_solido, th: t.t_hoja, tf: t.t_flora, ta: t.t_agua, oscura: t.oscura, tm: t.t_mueble, to: t.t_obra, mueble: (!t.mueble.is_empty()).then(|| Malla::de_cuads(&t.mueble, VERTICE_M, ind)) });
     }
     pub fn actualizar(&mut self, p: Vec3, dt: f32, ind: &IndicesCuad) {
         self.tiempo += dt;
@@ -181,6 +193,7 @@ impl Mundo {
                         let guardada = dir.and_then(|d| guardado::leer_columna(&d, c));
                         let m = guardada.is_some();
                         if let Some(b) = guardada { k.b = b; }
+                        recortar(&mut k.b);
                         let _ = tx.send(Listo::Columna(c, Box::new(k), m));
                     });
                 },
@@ -211,7 +224,7 @@ impl Mundo {
         n as f32 / t as f32
     }
     pub fn mallas(&self) -> impl Iterator<Item = (Col, &MallaCol, f32)> { self.cols.iter().filter_map(|(c, q)| q.malla.as_ref().map(|m| (*c, m, self.tiempo - q.nacio))) }
-    pub fn estado(&self) -> (usize, usize, usize) { (self.cols.len(), self.tareas.pendientes(), self.cols.values().filter_map(|q| q.malla.as_ref()).map(|m| m.solido.as_ref().map_or(0, |m| m.bytes) + m.agua.as_ref().map_or(0, |m| m.bytes)).sum()) }
+    pub fn estado(&self) -> (usize, usize, usize) { (self.cols.len(), self.tareas.pendientes(), self.cols.values().filter_map(|q| q.malla.as_ref()).map(|m| m.solido.as_ref().map_or(0, |m| m.bytes) + m.agua.as_ref().map_or(0, |m| m.bytes) + m.mueble.as_ref().map_or(0, |m| m.bytes)).sum()) }
 }
 impl Drop for Mundo { fn drop(&mut self) { self.tareas.descartar(); } }
 

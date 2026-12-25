@@ -6,7 +6,7 @@ pub const ALTO: f32 = 1.75;
 /// Impulso de salto: sube 1,25 bloques, lo justo para un escalón con holgura.
 const SALTO: f32 = 9.1;
 #[derive(Clone)]
-pub struct Jugador { pub caja: Caja, pub v: Vec3, pub giro: f32, pub inc: f32, pub vuela: bool, pub suelo: bool, pub en_agua: bool, pub ojos_en_agua: bool, pub agachado: bool, pub corre: bool, ojo: f32, pub paso: f32, ultimo_salto: f32, pub velocidad_vuelo: f32, pub auto_salto: bool, pub en_lava: bool, borde: f32, quiere_salto: f32,
+pub struct Jugador { pub caja: Caja, pub v: Vec3, pub giro: f32, pub inc: f32, pub vuela: bool, pub suelo: bool, pub en_agua: bool, pub ojos_en_agua: bool, pub agachado: bool, pub corre: bool, ojo: f32, pub paso: f32, ultimo_salto: f32, pub velocidad_vuelo: f32, pub auto_salto: bool, pub en_lava: bool, borde: f32, quiere_salto: f32, solidos: Vec<Solido>,
     /// Solo en modo Libre.
     pub puede_volar: bool }
 /// Teclas ya traducidas a intenciones; separarlo del teclado permite probarlo.
@@ -16,7 +16,7 @@ pub struct Orden { pub lado: f32, pub frente: f32, pub salto: bool, pub salto_nu
 pub struct Suceso { pub paso: bool, pub aterriza: f32, pub entra_agua: bool }
 
 impl Jugador {
-    pub fn nuevo(p: Vec3) -> Jugador { Jugador { caja: Caja { pies: p, ancho: 0.6, alto: ALTO }, v: Vec3::CERO, giro: 0.0, inc: 0.0, vuela: false, suelo: false, en_agua: false, ojos_en_agua: false, agachado: false, corre: false, ojo: 1.6, paso: 0.0, ultimo_salto: 9.0, velocidad_vuelo: 11.0, auto_salto: false, en_lava: false, borde: 0.0, quiere_salto: 0.0, puede_volar: true } }
+    pub fn nuevo(p: Vec3) -> Jugador { Jugador { caja: Caja { pies: p, ancho: 0.6, alto: ALTO }, v: Vec3::CERO, giro: 0.0, inc: 0.0, vuela: false, suelo: false, en_agua: false, ojos_en_agua: false, agachado: false, corre: false, ojo: 1.6, paso: 0.0, ultimo_salto: 9.0, velocidad_vuelo: 11.0, auto_salto: false, en_lava: false, borde: 0.0, quiere_salto: 0.0, solidos: vec![], puede_volar: true } }
     pub fn ojo(&self) -> Vec3 { self.caja.pies + v3(0.0, self.ojo, 0.0) }
     pub fn dir(&self) -> Vec3 { Vec3::desde_angulos(self.giro, self.inc) }
     /// Avanza en pasos cortos y parejos: se siente igual a 30 o a 144 cuadros por segundo.
@@ -77,27 +77,35 @@ impl Jugador {
         }
         let caida = self.v.y;
         let mut delta = self.v * dt;
-        let sol = |x: i32, y: i32, z: i32| solido(m.leer(x, y, z));
         if self.agachado && self.suelo { // agachado no se cae de los bordes
             for e in [v3(delta.x, 0.0, 0.0), v3(0.0, 0.0, delta.z)] {
                 let mut c = self.caja; c.pies += e - v3(0.0, 0.1, 0.0);
-                if !c.choca(&sol) { if e.x != 0.0 { delta.x = 0.0; self.v.x = 0.0; } if e.z != 0.0 { delta.z = 0.0; self.v.z = 0.0; } }
+                if !m.toca(&c) { if e.x != 0.0 { delta.x = 0.0; self.v.x = 0.0; } if e.z != 0.0 { delta.z = 0.0; self.v.z = 0.0; } }
             }
         }
-        let c = self.caja.mover(delta, sol);
+        // escala de mano: se sube avanzando o saltando, y se baja despacio
+        let trepa = !self.vuela && [0.1, 0.9].iter().any(|h| crate::muebles::es(leer(self.caja.pies + v3(0.0, *h, 0.0)), crate::muebles::F::Escala));
+        if trepa { let y = if o.salto || o.frente > 0.1 { 3.2 } else if self.agachado { 0.0 } else { -2.6 }; self.v.y = if y > 0.0 { y } else { self.v.y.max(y) }; delta.y = self.v.y * dt; }
+        let mut sv = std::mem::take(&mut self.solidos);
+        let c = self.caja.mover_entre(delta, if self.vuela { 0.0 } else { 0.6 }, self.suelo, &mut sv, |a, b, v| m.solidos(a, b, v));
+        self.solidos = sv;
+        // al subir un escalón la vista acompaña de a poco, sin saltar
+        let sube = self.caja.pies.y - p.y - delta.y.max(0.0);
+        if self.suelo && sube > 0.05 { self.ojo = (self.ojo - sube).max(0.6); }
         // salir del agua: un empujón al topar con la orilla
         if self.en_agua && c.pared && o.salto { self.v.y = self.v.y.max(7.0); }
+        if c.suelo && caida < -4.0 && !self.agachado && crate::muebles::es(leer(self.caja.pies - v3(0.0, 0.2, 0.0)), crate::muebles::F::Elastica) { self.v.y = (-caida * 0.92).clamp(9.5, 19.0); self.suelo = false; return s; }
         if c.suelo || c.techo { self.v.y = 0.0; }
         // salto automático: solo si al frente hay exactamente un escalón con espacio arriba
         if self.auto_salto && c.pared && c.suelo && !self.vuela && !self.en_agua && !self.agachado && d.largo() > 0.3 {
             let u = d.unitario();
             let mut arriba = self.caja;
-            arriba.pies.y = self.caja.pies.y.floor() + 1.05;
-            let recto = !arriba.choca(&sol);
+            arriba.pies.y += 1.05;
+            let recto = !m.toca(&arriba);
             arriba.pies += u * 0.45;
-            if recto && !arriba.choca(&sol) { self.v.y = SALTO; }
+            if recto && !m.toca(&arriba) { self.v.y = SALTO; }
         }
-        if c.suelo && !self.suelo && caida < -7.0 { s.aterriza = -caida; }
+        if c.suelo && !self.suelo && caida < -7.0 && !trepa { s.aterriza = -caida; }
         if c.suelo && self.vuela && o.abajo { self.vuela = false; }
         self.suelo = c.suelo;
         let n = v2(self.caja.pies.x - p.x, self.caja.pies.z - p.z).largo();
@@ -163,7 +171,7 @@ mod pruebas {
         for _ in 0..200 {
             let o = Orden { lado: z.entre(-1.0, 1.0), frente: z.entre(-1.0, 1.0), salto: z.suerte(0.5), abajo: z.suerte(0.2), correr: z.suerte(0.5), ..Default::default() };
             correr(&m, &mut j, o, 0.2);
-            assert!(!j.caja.choca(&|x, y, z| solido(m.leer(x, y, z))), "atascado en {:?}", j.caja.pies);
+            assert!(!m.toca(&j.caja), "atascado en {:?}", j.caja.pies);
         }
     }
 }

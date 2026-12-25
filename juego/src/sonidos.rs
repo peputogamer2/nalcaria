@@ -4,7 +4,7 @@ use puelche::prelude::*;
 use std::collections::HashMap;
 use std::sync::{atomic::{AtomicU8, Ordering::Relaxed}, Arc};
 
-pub struct Sonidos { golpe: HashMap<u8, [Sonido; 3]>, pub chapuzon: Sonido, pub clic: Sonido, pub encima: Sonido, pub tomar: Sonido, pub vapor: Sonido, pub dolor: Sonido, pub comer: Sonido, pub burbuja: Sonido, viento: Sonido, mar: Sonido, cueva: Sonido, grillos: Sonido, aves: [Sonido; 3], gota: Sonido, bucles: Option<[Voces; 4]>, espera: f32, azar: Azar, animo: Arc<AtomicU8> }
+pub struct Sonidos { golpe: HashMap<u8, [Sonido; 3]>, pub chapuzon: Sonido, pub clic: Sonido, pub encima: Sonido, pub tomar: Sonido, pub puerta: Sonido, pub cajon: Sonido, pub perilla: Sonido, pub chorro: Sonido, pub listo: Sonido, pub freir: Sonido, pub cuerda: Sonido, pub bombo: Sonido, pub tecla: Sonido, pub campana: Sonido, pub cueca: Sonido, pub golpe_animal: Sonido, pub vapor: Sonido, pub dolor: Sonido, pub comer: Sonido, pub burbuja: Sonido, viento: Sonido, mar: Sonido, cueva: Sonido, grillos: Sonido, aves: [Sonido; 3], gota: Sonido, bucles: Option<[Voces; 4]>, espera: f32, azar: Azar, animo: Arc<AtomicU8> }
 type Voces = puelche::audio::Voces;
 
 fn golpe(m: Material, i: u64) -> Sonido {
@@ -27,6 +27,22 @@ fn rumor(seg: f32, semilla: u64, f: impl Fn(f32, f32, &mut Azar, &mut [Filtro; 2
 }
 fn onda(t: f32, p: f32) -> f32 { (t * std::f32::consts::TAU / p).sin() * 0.5 + 0.5 }
 
+/// Melodía propia en compás de 6/8, para la radio: guitarra rasgueada, bombo y una tonada sencilla.
+fn radio() -> Sonido {
+    let hz = |n: i32| 440.0 * 2f32.powf((n - 69) as f32 / 12.0);
+    let pulso = 0.19;
+    let acordes = [[55, 59, 62], [50, 57, 66], [50, 60, 66], [55, 59, 67], [48, 60, 64], [55, 62, 67], [50, 57, 66], [55, 59, 62]];
+    let canto: [&[(i32, f32)]; 8] = [&[(74, 2.0), (71, 1.0), (72, 1.0), (74, 2.0)], &[(69, 3.0), (66, 3.0)], &[(72, 2.0), (69, 1.0), (71, 1.0), (72, 2.0)], &[(67, 3.0), (71, 3.0)], &[(76, 2.0), (74, 1.0), (72, 1.0), (76, 2.0)], &[(74, 3.0), (71, 3.0)], &[(72, 1.0), (71, 1.0), (69, 1.0), (66, 3.0)], &[(67, 6.0)]];
+    let mut v = vec![];
+    for c in 0..8 {
+        let t0 = c as f32 * 6.0 * pulso;
+        for (k, f) in [(0, 0.8), (2, 0.35), (3, 0.6), (4, 0.35), (5, 0.35)] { for (i, n) in acordes[c].iter().enumerate() { v.push((t0 + k as f32 * pulso + i as f32 * 0.012, Receta { onda: Onda::Sierra, hz: hz(*n), hz_final: hz(*n), largo: 0.3, corte: 2200.0, corte_final: 500.0, volumen: 0.13 * f, env: Envolvente { ataque: 0.003, caida: 0.25, sosten: 0.0, soltar: 0.04 }, ..Default::default() }.muestras())); } }
+        for k in [0.0, 3.0] { v.push((t0 + k * pulso, Receta { hz: 90.0, hz_final: 55.0, largo: 0.2, volumen: 0.35, ..Default::default() }.muestras())); }
+        let mut t = t0;
+        for (n, l) in canto[c] { v.push((t, Receta { onda: Onda::Triangulo, hz: hz(*n), hz_final: hz(*n), largo: l * pulso * 0.95, vibrato: 0.012, corte: 3200.0, corte_final: 1800.0, volumen: 0.3, env: Envolvente { ataque: 0.02, caida: 0.1, sosten: 0.7, soltar: 0.05 }, ..Default::default() }.muestras())); t += l * pulso; }
+    }
+    capas(&v)
+}
 impl Sonidos {
     pub fn nuevos() -> Sonidos {
         use Material::*;
@@ -37,6 +53,18 @@ impl Sonidos {
             clic: capas(&[(0.0, Receta { onda: Onda::Triangulo, hz: 620.0, hz_final: 420.0, largo: 0.07, corte: 2500.0, corte_final: 900.0, volumen: 0.5, ..Default::default() }.muestras())]),
             encima: Receta { hz: 880.0, hz_final: 940.0, largo: 0.035, volumen: 0.13, ..Default::default() }.sonido(),
             tomar: capas(&[(0.0, Receta { hz: 523.0, hz_final: 540.0, largo: 0.09, volumen: 0.3, ..Default::default() }.muestras()), (0.05, Receta { hz: 784.0, hz_final: 800.0, largo: 0.12, volumen: 0.25, ..Default::default() }.muestras())]),
+            puerta: capas(&[(0.0, Receta { onda: Onda::Sierra, hz: 95.0, hz_final: 150.0, largo: 0.22, ruido: 0.35, corte: 900.0, corte_final: 1500.0, resonancia: 0.5, vibrato: 0.15, volumen: 0.22, ..Default::default() }.muestras()), (0.2, golpe(Madera, 1).to_vec())]),
+            cajon: capas(&[(0.0, Receta { ruido: 1.0, corte: 1100.0, corte_final: 1900.0, largo: 0.16, volumen: 0.35, ..Default::default() }.muestras()), (0.13, golpe(Madera, 2).to_vec())]),
+            perilla: Receta { onda: Onda::Triangulo, hz: 1500.0, hz_final: 900.0, largo: 0.035, ruido: 0.4, corte: 5000.0, corte_final: 2000.0, volumen: 0.4, ..Default::default() }.sonido(),
+            chorro: Receta { ruido: 1.0, corte: 4200.0, corte_final: 3000.0, resonancia: 0.2, largo: 1.6, env: Envolvente { ataque: 0.08, caida: 1.2, sosten: 0.3, soltar: 0.3 }, volumen: 0.35, ..Default::default() }.sonido(),
+            listo: capas(&[(0.0, Receta { hz: 1568.0, hz_final: 1568.0, largo: 0.5, volumen: 0.3, ..Default::default() }.muestras()), (0.0, Receta { hz: 3136.0, hz_final: 3136.0, largo: 0.3, volumen: 0.1, ..Default::default() }.muestras())]),
+            freir: Receta { ruido: 1.0, corte: 9000.0, corte_final: 6500.0, resonancia: 0.1, largo: 1.5, env: Envolvente { ataque: 0.05, caida: 1.2, sosten: 0.2, soltar: 0.3 }, volumen: 0.3, ..Default::default() }.sonido(),
+            cuerda: capas(&[(0.0, Receta { onda: Onda::Sierra, hz: 196.0, hz_final: 196.0, largo: 1.1, corte: 2800.0, corte_final: 300.0, volumen: 0.45, env: Envolvente { ataque: 0.003, caida: 0.9, sosten: 0.0, soltar: 0.1 }, ..Default::default() }.muestras()), (0.012, Receta { onda: Onda::Triangulo, hz: 392.5, hz_final: 392.0, largo: 0.7, volumen: 0.2, ..Default::default() }.muestras())]),
+            bombo: capas(&[(0.0, Receta { hz: 95.0, hz_final: 52.0, largo: 0.5, volumen: 1.0, ..Default::default() }.muestras()), (0.0, Receta { ruido: 1.0, corte: 700.0, corte_final: 200.0, largo: 0.09, volumen: 0.6, ..Default::default() }.muestras())]),
+            tecla: capas(&[(0.0, Receta { onda: Onda::Triangulo, hz: 261.6, hz_final: 261.6, largo: 1.3, corte: 3800.0, corte_final: 600.0, volumen: 0.45, env: Envolvente { ataque: 0.004, caida: 1.1, sosten: 0.0, soltar: 0.1 }, ..Default::default() }.muestras()), (0.0, Receta { hz: 523.8, hz_final: 523.3, largo: 0.8, volumen: 0.18, ..Default::default() }.muestras())]),
+            campana: capas(&[(0.0, Receta { hz: 392.0, hz_final: 391.0, largo: 3.2, volumen: 0.5, env: Envolvente { ataque: 0.002, caida: 3.0, sosten: 0.0, soltar: 0.1 }, ..Default::default() }.muestras()), (0.0, Receta { hz: 938.0, hz_final: 936.0, largo: 2.2, volumen: 0.25, ..Default::default() }.muestras()), (0.0, Receta { hz: 1620.0, hz_final: 1615.0, largo: 1.2, volumen: 0.14, ..Default::default() }.muestras())]),
+            cueca: radio(),
+            golpe_animal: capas(&[(0.0, golpe(Tierra, 1).to_vec()), (0.0, Receta { hz: 170.0, hz_final: 80.0, largo: 0.12, ruido: 0.4, corte: 1400.0, corte_final: 400.0, volumen: 0.6, ..Default::default() }.muestras())]),
             dolor: Receta { onda: Onda::Triangulo, hz: 210.0, hz_final: 95.0, largo: 0.2, ruido: 0.35, corte: 1600.0, corte_final: 400.0, volumen: 0.8, ..Default::default() }.sonido(),
             comer: { let c = |t: f32, s: u64| (t, Receta { ruido: 0.9, hz: 160.0, hz_final: 120.0, corte: 2600.0, corte_final: 700.0, largo: 0.08, volumen: 0.7, semilla: s, ..Default::default() }.muestras()); capas(&[c(0.0, 1), c(0.14, 2), c(0.29, 3)]) },
             vapor: Receta { ruido: 1.0, corte: 7000.0, corte_final: 2200.0, largo: 0.9, env: Envolvente { ataque: 0.02, caida: 0.8, sosten: 0.0, soltar: 0.1 }, volumen: 0.6, ..Default::default() }.sonido(),

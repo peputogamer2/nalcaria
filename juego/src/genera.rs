@@ -193,7 +193,7 @@ impl Generador {
                 let prof = h - y;
                 let mut q = if y <= (hash2(self.semilla, wx, wz ^ y) % 3) as i32 { CIMIENTO } else {
                     match p.bioma {
-                        Bioma::Volcan => if p.crater && prof < 3 { if self.version > 1 { LAVA } else if prof == 0 { ARDIENTE } else { BASALTO } } else if p.colada && prof < 2 { if prof == 0 { LAVA } else { ARDIENTE } } else if prof < 2 && ruido > 0.1 { CENIZA } else { BASALTO },
+                        Bioma::Volcan => if p.crater && prof < 3 { if self.version > 1 || prof == 0 { LAVA } else { BASALTO } } else if p.colada && prof < 2 { if prof == 0 { LAVA } else { BASALTO } } else if prof < 2 && ruido > 0.1 { CENIZA } else { BASALTO },
                         Bioma::Cordillera => if prof < 2 && h as f32 > nieve { NIEVE } else if prof < 2 && ruido > 0.45 { RIPIO } else { ROCA },
                         _ if prof > fondo => if matches!(p.bioma, Bioma::DesiertoFlorido | Bioma::DesiertoAtacama) && prof < 26 { if (y + (ruido * 2.0) as i32).rem_euclid(9) < 3 { GREDA_CLARA } else { GREDA } } else if y < 22 && ruido > 0.0 { BASALTO } else { ROCA },
                         Bioma::Oceano => if h < MAR - 14 && ruido > 0.0 { RIPIO } else { ARENA },
@@ -214,7 +214,7 @@ impl Generador {
                     let ancho = 0.075 + 0.03 * suave(60.0, 20.0, y as f32);
                     let tubo = m[0] * m[0] + m[1] * m[1] < ancho * ancho;
                     let sala = m[2] > mezcla(0.42, 0.62, suave(20.0, 62.0, y as f32));
-                    if (tubo || sala) && prof >= techo && (h > MAR + 1 || prof > 8) { q = if self.version > 1 { if y <= 9 { LAVA } else { AIRE } } else if y <= 5 { ARDIENTE } else { AIRE }; }
+                    if (tubo || sala) && prof >= techo && (h > MAR + 1 || prof > 8) { q = if self.version > 1 { if y <= 9 { LAVA } else { AIRE } } else if y <= 5 { LAVA } else { AIRE }; }
                 }
                 b[indice(x, y as usize, z)] = q;
             }
@@ -436,10 +436,10 @@ mod pruebas {
         assert!(["Norte", "Centro", "Sur", "Patagonia"].iter().all(|z| n.keys().any(|k| k.starts_with(z))));
     }
     #[test]
-    fn los_mundos_viejos_no_cambian() {
+    fn los_mundos_viejos_no_cambian() { // salvo que la roca ardiente de las cuevas ahora es lava
         let g = Generador::con_version(42, 1);
         let mut h = 7u64;
-        for c in [(0, 0), (-5, 9), (100, -77), (33, 12), (-60, 41), (7, -90)] { for b in g.columna(c.0, c.1).b { h = revolver(h ^ b as u64); } }
+        for c in [(0, 0), (-5, 9), (100, -77), (33, 12), (-60, 41), (7, -90)] { for b in g.columna(c.0, c.1).b { h = revolver(h ^ if b == LAVA { ARDIENTE } else { b } as u64); } }
         assert_eq!(h, 4271242713238605234);
     }
     #[test]

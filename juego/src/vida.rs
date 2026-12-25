@@ -12,13 +12,14 @@ impl Default for Vida { fn default() -> Self { Vida { salud: MAX, hambre: MAX, a
 pub struct Esfuerzo { pub camina: f32, pub corre: bool, pub salta: bool, pub nada: bool, pub caida: f32, pub sin_aire: bool, pub en_lava: bool }
 
 /// Cuánta hambre quita cada cosa que se come.
-pub fn comida(b: Bloque) -> f32 { match b { EMPANADA => 9.0, SOPAIPILLA => 6.0, PAN => 5.0, PARRA => 3.0, NALCA => 2.0, COPIHUE => 1.0, _ => 0.0 } }
+pub fn comida(b: Bloque) -> f32 { match b { EMPANADA => 9.0, SOPAIPILLA => 6.0, PAN => 5.0, CAZUELA => 10.0, CARNE_ASADA => 8.0, POLLO_ASADO => 7.0, PAN_TOSTADO => 7.0, HUEVO_FRITO => 4.0, JUGO | LECHE => 3.0, MATE | CARNE_CRUDA => 2.0, HUEVO | POLLO_CRUDO => 1.0, PARRA => 3.0, NALCA => 2.0, COPIHUE => 1.0, _ => 0.0 } }
 
 impl Vida {
     pub fn viva(&self) -> bool { self.salud > 0.0 }
     pub fn herir(&mut self, d: f32, causa: &'static str) { if d > 0.0 && self.viva() { self.salud = (self.salud - d).max(0.0); self.golpe = 1.0; self.causa = causa; } }
     /// Come si tiene hambre. Devuelve si se comió.
     pub fn comer(&mut self, b: Bloque) -> bool { let c = comida(b); if c == 0.0 || self.hambre >= MAX - 0.5 { return false; } self.hambre = (self.hambre + c).min(MAX); self.cansancio = 0.0; true }
+    pub fn curar(&mut self, n: f32) { self.salud = (self.salud + n).min(MAX); }
     pub fn pasar(&mut self, dt: f32, e: Esfuerzo) {
         if !self.viva() { return; }
         self.golpe = (self.golpe - dt * 2.5).max(0.0);

@@ -1,21 +1,29 @@
 //! Catálogo de bloques: nombre, texturas, luz, dureza y sonido.
-use crate::texturas::T;
+use crate::{muebles::{self, FAMILIAS, F}, texturas::T};
+use std::sync::LazyLock;
 
-pub type Bloque = u8;
+/// 11 bits de tipo y 5 de estado (giro, abierto, mitad…). Los bloques comunes tienen estado 0.
+pub type Bloque = u16;
+pub const TIPOS: usize = 2048;
+pub const fn tipo(b: Bloque) -> Bloque { b & 2047 }
+pub const fn estado(b: Bloque) -> u16 { b >> 11 }
+pub const fn con_estado(b: Bloque, e: u16) -> Bloque { tipo(b) | e << 11 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Figura { Nada, Cubo, Hoja, Vidrio, Agua, Lava, Planta, Placa }
+pub enum Figura { Nada, Cubo, Hoja, Vidrio, Agua, Lava, Planta, Placa, /// Hecho de cajas: ver `muebles.rs`.
+    Mueble }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Material { Tierra, Piedra, Madera, Hojas, Arena, Nieve, Vidrio, Metal }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Grupo { Terreno, Madera, Construccion, Naturaleza, Oculto }
+pub enum Grupo { Terreno, Madera, Construccion, Naturaleza, Muebles, Comida, Oculto }
 
+#[derive(Clone, Copy)]
 pub struct Def { pub nombre: &'static str, pub arriba: T, pub lado: T, pub abajo: T, pub forma: Figura, pub luz: u8, pub dureza: f32, pub mat: Material, pub grupo: Grupo, pub tinte: bool }
 
 macro_rules! bloques { ($($c:ident $nombre:literal $a:ident $l:ident $b:ident $f:ident $luz:literal $dur:literal $m:ident $g:ident $t:literal;)+) => {
     #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
-    #[repr(u8)] enum Orden { $($c),+ }
-    $(pub const $c: Bloque = Orden::$c as u8;)+
-    pub static DEFS: &[Def] = &[$(Def { nombre: $nombre, arriba: T::$a, lado: T::$l, abajo: T::$b, forma: Figura::$f, luz: $luz, dureza: $dur, mat: Material::$m, grupo: Grupo::$g, tinte: $t }),+];
+    #[repr(u16)] enum Orden { $($c),+ }
+    $(pub const $c: Bloque = Orden::$c as u16;)+
+    pub static SIMPLES: &[Def] = &[$(Def { nombre: $nombre, arriba: T::$a, lado: T::$l, abajo: T::$b, forma: Figura::$f, luz: $luz, dureza: $dur, mat: Material::$m, grupo: Grupo::$g, tinte: $t }),+];
 } }
 bloques! {
     AIRE "Aire" Tierra Tierra Tierra Nada 0 0.0 Tierra Oculto false;
@@ -103,7 +111,7 @@ bloques! {
     TEJUELA_AMARILLA "Tejuela amarilla" TejuelaAmarilla TejuelaAmarilla TejuelaAmarilla Cubo 0 0.8 Madera Construccion false;
     TEJUELA_VERDE "Tejuela verde" TejuelaVerde TejuelaVerde TejuelaVerde Cubo 0 0.8 Madera Construccion false;
     VENTANA "Ventana de madera" Ventana Ventana Ventana Vidrio 0 0.3 Vidrio Construccion false;
-    CERCO "Cerco de madera" Cerco Cerco Cerco Vidrio 0 0.5 Madera Construccion false;
+    CERCO "Cerco de lenga" TablasLenga TablasLenga TablasLenga Mueble 0 0.5 Madera Muebles false;
     ASFALTO "Asfalto" Asfalto Asfalto Asfalto Cubo 0 1.2 Piedra Construccion false;
     VEREDA "Pastelón de vereda" Vereda Vereda Vereda Cubo 0 1.1 Piedra Construccion false;
     RIEL "Línea del tren" Riel Riel Riel Placa 0 0.4 Metal Construccion false;
@@ -112,20 +120,51 @@ bloques! {
     TRIGO "Trigo" Trigo Trigo Trigo Planta 0 0.0 Hojas Naturaleza false;
     COPIHUE "Copihue" Copihue Copihue Copihue Planta 0 0.0 Hojas Naturaleza false;
     CHILCO "Chilco" Chilco Chilco Chilco Planta 0 0.0 Hojas Naturaleza false;
-    PAN "Pan amasado" Pan Pan Pan Planta 0 0.0 Hojas Naturaleza false;
-    SOPAIPILLA "Sopaipilla" Sopaipilla Sopaipilla Sopaipilla Planta 0 0.0 Hojas Naturaleza false;
-    EMPANADA "Empanada de pino" Empanada Empanada Empanada Planta 0 0.0 Hojas Naturaleza false;
+    PAN "Pan amasado" Pan Pan Pan Planta 0 0.0 Hojas Comida false;
+    SOPAIPILLA "Sopaipilla" Sopaipilla Sopaipilla Sopaipilla Planta 0 0.0 Hojas Comida false;
+    EMPANADA "Empanada de pino" Empanada Empanada Empanada Planta 0 0.0 Hojas Comida false;
+    CARNE_CRUDA "Carne cruda" CarneCruda CarneCruda CarneCruda Planta 0 0.0 Hojas Comida false;
+    CARNE_ASADA "Asado" CarneAsada CarneAsada CarneAsada Planta 0 0.0 Hojas Comida false;
+    POLLO_CRUDO "Pollo crudo" PolloCrudo PolloCrudo PolloCrudo Planta 0 0.0 Hojas Comida false;
+    POLLO_ASADO "Pollo asado" PolloAsado PolloAsado PolloAsado Planta 0 0.0 Hojas Comida false;
+    HUEVO "Huevo" Huevo Huevo Huevo Planta 0 0.0 Hojas Comida false;
+    HUEVO_FRITO "Huevo frito" HuevoFrito HuevoFrito HuevoFrito Planta 0 0.0 Hojas Comida false;
+    PAN_TOSTADO "Pan tostado" PanTostado PanTostado PanTostado Planta 0 0.0 Hojas Comida false;
+    CAZUELA "Cazuela" Cazuela Cazuela Cazuela Planta 0 0.0 Hojas Comida false;
+    MATE "Mate" Mate Mate Mate Planta 0 0.0 Hojas Comida false;
+    JUGO "Jugo de fruta" Jugo Jugo Jugo Planta 0 0.0 Hojas Comida false;
+    LECHE "Leche" Leche Leche Leche Planta 0 0.0 Hojas Comida false;
+    LANA "Lana" Lana Lana Lana Planta 0 0.0 Hojas Naturaleza false;
+    CUERO "Cuero" Cuerito Cuerito Cuerito Planta 0 0.0 Hojas Naturaleza false;
 }
-pub fn def(b: Bloque) -> &'static Def { DEFS.get(b as usize).unwrap_or(&DEFS[0]) }
+/// Una ficha por tipo: primero los bloques comunes y luego cada familia de muebles con sus materiales.
+static DEFS: LazyLock<Vec<Def>> = LazyLock::new(|| (0..TIPOS as Bloque).map(|b| {
+    if let Some(d) = SIMPLES.get(b as usize) { return *d; }
+    if !muebles::existe(b) { return SIMPLES[0]; }
+    let (f, m) = muebles::familia(b).unwrap();
+    let q = &FAMILIAS[f as usize];
+    let (fin, t, _, _) = q.mats[m as usize];
+    let nombre: &'static str = if fin.is_empty() { q.nombre } else { Box::leak(format!("{} {fin}", q.nombre).into_boxed_str()) };
+    let mat = match t { T::Roca | T::Bolones | T::Ladrillo | T::Sillar | T::Baldosa | T::Teja | T::BasaltoArriba | T::Encalado | T::Adobe => Material::Piedra, T::Cobre | T::CobreVerde | T::Fierro | T::Negro => Material::Metal, T::TablasAraucaria | T::TablasLenga | T::TablasUlmo | T::TablasAlerce | T::Tejuela | T::TejuelaRoja | T::TejuelaAzul => Material::Madera, T::Calamina | T::ZincRojo | T::ZincVerde if matches!(f, F::Tejado | F::Cumbrera) => Material::Metal, T::Paja => Material::Hojas, _ => q.mat };
+    Def { nombre, arriba: t, lado: t, abajo: t, forma: Figura::Mueble, luz: q.luz, dureza: q.dureza, mat, grupo: if matches!(f, F::Losa | F::Peldano | F::Tejado | F::Cumbrera) { Grupo::Construccion } else { Grupo::Muebles }, tinte: false }
+}).collect());
+#[inline]
+pub fn def(b: Bloque) -> &'static Def { &DEFS[tipo(b) as usize] }
+/// Todo lo que se puede tener en la bolsa, en el orden del catálogo.
+pub fn catalogo() -> impl Iterator<Item = Bloque> { (1..TIPOS as Bloque).filter(|b| muebles::existe(*b) && def(*b).grupo != Grupo::Oculto) }
+/// Luz que da en este momento: una lámpara apagada no alumbra.
+pub fn luz(b: Bloque) -> u8 { let d = def(b); if d.forma == Figura::Mueble && estado(b) & muebles::ACTIVO == 0 { 0 } else { d.luz } }
 /// Tapa por completo la vista y la luz.
 pub fn opaco(b: Bloque) -> bool { def(b).forma == Figura::Cubo }
-pub fn solido(b: Bloque) -> bool { matches!(def(b).forma, Figura::Cubo | Figura::Hoja | Figura::Vidrio) }
+/// Frena el paso (los muebles, según su figura: ver `muebles::solidos`).
+pub fn solido(b: Bloque) -> bool { match def(b).forma { Figura::Cubo | Figura::Hoja | Figura::Vidrio => true, Figura::Mueble => muebles::piezas(con_estado(b, estado(b) & !muebles::GIRO)).0.iter().any(|p| p.choca), _ => false } }
 /// Se puede apuntar y romper.
 pub fn tocable(b: Bloque) -> bool { !matches!(b, AIRE | AGUA) }
 pub fn reemplazable(b: Bloque) -> bool { matches!(def(b).forma, Figura::Nada | Figura::Agua | Figura::Lava | Figura::Planta | Figura::Placa) }
 
 /// Taller del modo Exploración: qué se entrega y qué se obtiene.
-pub const RECETAS: &[(Bloque, u16, Bloque, u16)] = &[
+const RECETAS_BASE: &[(Bloque, u16, Bloque, u16)] = &[
+    (LANA, 2, TELAR_GRIS, 1), (LANA, 3, TELAR_ROJO, 1),
     (TRIGO, 2, PAN, 1), (TRIGO, 3, SOPAIPILLA, 2), (TRIGO, 4, EMPANADA, 1),
     (TRONCO_ARAUCARIA, 1, TABLAS_ARAUCARIA, 4), (TRONCO_LENGA, 1, TABLAS_LENGA, 4), (TRONCO_ULMO, 1, TABLAS_ULMO, 4), (TRONCO_ALERCE, 1, TABLAS_ALERCE, 4),
     (TABLAS_ALERCE, 2, TEJUELA, 2), (TABLAS_LENGA, 2, TEJUELA_AZUL, 2), (ARENA, 1, VIDRIO, 1), (TIERRA, 2, ADOBE, 2), (GREDA, 2, LADRILLO, 2), (ROCA, 2, SILLAR, 2), (RIPIO, 2, BOLONES, 2), (SAL, 2, BALDOSA, 2),
@@ -135,5 +174,11 @@ pub const RECETAS: &[(Bloque, u16, Bloque, u16)] = &[
     (TEJUELA, 1, TEJUELA_ROJA, 1), (TEJUELA, 1, TEJUELA_AMARILLA, 1), (TEJUELA, 1, TEJUELA_VERDE, 1), (VIDRIO, 1, VENTANA, 1), (TABLAS_LENGA, 1, CERCO, 2), (RIPIO, 1, ASFALTO, 1), (RIPIO, 1, VEREDA, 1), (COBRE, 1, CALAMINA, 2), (COBRE, 1, RIEL, 4), (RIEL, 1, RIEL_CRUZADO, 1),
     (COIRON, 2, TELAR_GRIS, 1), (ANANUCA, 1, TELAR_ROJO, 1),
 ];
+/// Recetas escritas a mano más una por cada mueble y material.
+pub static RECETAS: LazyLock<Vec<(Bloque, u16, Bloque, u16)>> = LazyLock::new(|| {
+    let mut v = RECETAS_BASE.to_vec();
+    v.extend(catalogo().filter(|b| *b >= muebles::PRIMERO).map(|b| { let (f, m) = muebles::familia(b).unwrap(); let q = &FAMILIAS[f as usize]; (q.mats[m as usize].3, q.costo.0, b, q.costo.1) }));
+    v
+});
 /// Bloques que dejan pasar al jugador y fluyen.
 pub fn liquido(b: Bloque) -> bool { matches!(b, AGUA | LAVA) }

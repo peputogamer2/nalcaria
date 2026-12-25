@@ -4,6 +4,9 @@ pub const MAX: u16 = 99;
 pub type Pila = Option<(Bloque, u16)>;
 #[derive(Clone)]
 pub struct Bolsa { pub p: [Pila; 36], pub mano: usize, pub cursor: Pila }
+pub const COFRE: usize = 27;
+pub fn pilas_a_texto(p: &[Pila]) -> String { p.iter().map(|p| p.map_or("-".into(), |q| format!("{}:{}", q.0, q.1))).collect::<Vec<_>>().join(",") }
+pub fn pilas_de_texto(s: &str, p: &mut [Pila]) { for (t, p) in s.split(',').zip(p) { *p = t.split_once(':').and_then(|(a, n)| Some((a.parse::<Bloque>().ok()?, n.parse::<u16>().ok()?))).filter(|q| q.0 > 0 && crate::muebles::existe(q.0) && (1..=MAX).contains(&q.1)); } }
 impl Bolsa {
     pub fn vacia() -> Bolsa { Bolsa { p: [None; 36], mano: 0, cursor: None } }
     pub fn libre() -> Bolsa { let mut b = Self::vacia(); for (i, q) in [PASTO, ROCA, TABLAS_ALERCE, TEJUELA, ZINC_AMARILLO, VIDRIO, FAROL, TRONCO_ARAUCARIA, SUSPIRO].into_iter().enumerate() { b.p[i] = Some((q, MAX)); } b }
@@ -22,11 +25,13 @@ impl Bolsa {
     }
     pub fn gastar(&mut self) { if let Some(v) = &mut self.p[self.mano] { v.1 -= 1; if v.1 == 0 { self.p[self.mano] = None; } } }
     /// Clic en un espacio: tomar, dejar, juntar o intercambiar. Con `una` se deja o toma de a poco.
-    pub fn clic(&mut self, i: usize, una: bool) {
-        match (&mut self.cursor, &mut self.p[i]) {
+    pub fn clic(&mut self, i: usize, una: bool) { Self::clic_en(&mut self.cursor, &mut self.p[i], una) }
+    /// Lo mismo para cualquier casilla: también las de un baúl.
+    pub fn clic_en(cursor: &mut Pila, casilla: &mut Pila, una: bool) {
+        match (&mut *cursor, casilla) {
             (c @ None, s @ Some(_)) => if una { let v = s.as_mut().unwrap(); let k = v.1.div_ceil(2); *c = Some((v.0, k)); v.1 -= k; if v.1 == 0 { *s = None; } } else { *c = s.take(); },
-            (Some(c), s) if una && s.is_none_or(|v| v.0 == c.0 && v.1 < MAX) => { let v = s.get_or_insert((c.0, 0)); v.1 += 1; c.1 -= 1; if c.1 == 0 { self.cursor = None; } }
-            (Some(c), Some(v)) if v.0 == c.0 => { let k = c.1.min(MAX - v.1); v.1 += k; c.1 -= k; if c.1 == 0 { self.cursor = None; } }
+            (Some(c), s) if una && s.is_none_or(|v| v.0 == c.0 && v.1 < MAX) => { let v = s.get_or_insert((c.0, 0)); v.1 += 1; c.1 -= 1; if c.1 == 0 { *cursor = None; } }
+            (Some(c), Some(v)) if v.0 == c.0 => { let k = c.1.min(MAX - v.1); v.1 += k; c.1 -= k; if c.1 == 0 { *cursor = None; } }
             (c, s) => std::mem::swap(c, s),
         }
     }
@@ -36,8 +41,8 @@ impl Bolsa {
         if self.p[self.mano].is_some() { if let Some(i) = self.p[..9].iter().position(|p| p.is_none()) { self.mano = i; } }
         self.p[self.mano] = Some((b, n));
     }
-    pub fn a_texto(&self) -> String { self.p.iter().map(|p| p.map_or("-".into(), |q| format!("{}:{}", q.0, q.1))).collect::<Vec<_>>().join(",") }
-    pub fn de_texto(s: &str) -> Bolsa { let mut b = Self::vacia(); for (i, t) in s.split(',').take(36).enumerate() { b.p[i] = t.split_once(':').and_then(|(a, n)| Some((a.parse::<u8>().ok()?, n.parse::<u16>().ok()?))).filter(|q| q.0 > 0 && (q.0 as usize) < DEFS.len() && (1..=MAX).contains(&q.1)); } b }
+    pub fn a_texto(&self) -> String { pilas_a_texto(&self.p) }
+    pub fn de_texto(s: &str) -> Bolsa { let mut b = Self::vacia(); pilas_de_texto(s, &mut b.p); b }
 }
 #[cfg(test)]
 mod pruebas {

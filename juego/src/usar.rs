@@ -1,0 +1,174 @@
+//! Lo que pasa al usar un mueble o tratar con un animal.
+use crate::{bloques::*, dibujo::Dibujante, inventario::*, muebles::{self, *}, partida::{self, Partida}, sonidos::Sonidos};
+use puelche::prelude::*;
+
+const DATOS: &[&str] = &["La araucaria puede vivir más de mil años", "El pudú pesa menos que muchos perros", "El desierto de Atacama es el más seco del mundo", "El alerce es uno de los árboles más longevos del planeta", "«Biobío» viene del mapudungun", "La nalca se come con sal", "El cobre chileno brilla rojo recién pulido", "Los palafitos de Chiloé se construyen sobre pilotes", "En mapudungun, «lafken» es mar y «mawida» es montaña", "La cueca se baila con pañuelo", "El copihue es la flor nacional", "La marraqueta se parte con las manos"];
+/// Cuánto funcionan los aparatos que se apagan solos.
+fn tanda(f: F) -> Option<f32> { match f { F::Tostador => Some(4.0), F::Microondas | F::Hervidor | F::Juguera => Some(5.0), F::Lavadora => Some(12.0), F::Lavaplatos | F::Lavamanos | F::Ducha => Some(8.0), _ => None } }
+
+impl Partida {
+    fn decir(&mut self, s: impl Into<String>) { self.avisos.push(s.into()); }
+    fn b(&self, c: [i32; 3]) -> Bloque { self.mundo.leer(c[0], c[1], c[2]) }
+    /// Cambia el estado de un mueble y de su otra mitad.
+    fn estado_de(&mut self, c: [i32; 3], f: impl Fn(u16) -> u16) {
+        let b = self.b(c);
+        let mut v = vec![(c, con_estado(b, f(estado(b))))];
+        if let Some(d) = pareja(b) { let q = [c[0] + d[0], c[1] + d[1], c[2] + d[2]]; let o = self.b(q); if tipo(o) == tipo(b) { v.push((q, con_estado(o, f(estado(o))))); } }
+        self.mundo.poner(&v);
+    }
+    /// Celda que guarda las cosas: la mitad de abajo.
+    pub fn raiz_de(&self, c: [i32; 3]) -> [i32; 3] { let b = self.b(c); if estado(b) & OTRA > 0 { if let Some(d) = pareja(b) { return [c[0] + d[0], c[1] + d[1], c[2] + d[2]]; } } c }
+
+    /// Clic derecho o toque sobre un mueble. Devuelve si hizo algo.
+    pub fn usar(&mut self, m: &Motor, son: &mut Sonidos, c: [i32; 3]) -> bool {
+        let b = self.b(c);
+        let Some((f, _)) = familia(b) else { return false };
+        let q = v3(c[0] as f32 + 0.5, c[1] as f32 + 0.5, c[2] as f32 + 0.5);
+        let sonar = |s: &Sonido, v: f32, t: f32| { m.audio.tocar_en(s, Bus::Efectos, v, t, q, 24.0); };
+        // cocinar, tostar, tejer… con lo que hay en la mano
+        if let Some(h) = self.bolsa.actual() { if let Some((_, _, n, sale, k)) = PROCESOS.iter().find(|p| p.0 == f && p.1 == h) {
+            if !self.libre { if self.bolsa.cuantos(h) < *n as u32 { let t = format!("Necesitas {n} de {}", def(h).nombre); self.decir(t); return true; } let mut o = self.bolsa.clone(); if !o.quitar(h, *n) || o.agregar(*sale, *k) > 0 { self.decir("No te queda espacio en la bolsa"); return true; } self.bolsa = o; }
+            else { self.bolsa.agregar(*sale, *k); }
+            if matches!(FAMILIAS[f as usize].uso, Uso::Prender) { self.estado_de(c, |e| e | ACTIVO); self.apagar.retain(|a| a.0 != c); self.apagar.push((c, 4.0)); }
+            sonar(if matches!(f, F::Telar | F::Tetera) { &son.cajon } else if matches!(f, F::Juguera | F::Lavadora) { &son.chorro } else { &son.freir }, 0.8, 1.0);
+            self.humo(q + v3(0.0, 0.5, 0.0), 6);
+            let t = format!("{}: listo", def(*sale).nombre); self.decir(t);
+            return true;
+        } }
+        match FAMILIAS[f as usize].uso {
+            Uso::Nada => return false,
+            Uso::Abrir => {
+                let e = estado(b);
+                self.estado_de(c, |e| e ^ ACTIVO);
+                // las puertas dobles se mueven juntas
+                if matches!(f, F::Puerta | F::Porton) { let d = frente(e + 1); for s in [-1, 1] { let k = [c[0] + d[0] * s, c[1], c[2] + d[2] * s]; let o = self.b(k); if familia(o).is_some_and(|q| q.0 == f) && estado(o) & (GIRO | ACTIVO) == e & (GIRO | ACTIVO) && (f == F::Porton || estado(o) & ESPEJO != e & ESPEJO) { self.estado_de(k, |e| e ^ ACTIVO); } } }
+                sonar(if f == F::Cortina { &son.cajon } else { &son.puerta }, 0.7, if e & ACTIVO > 0 { 0.85 } else { 1.05 });
+            }
+            Uso::Sentarse(h) => { if self.asiento.is_none() { let v = self.jug.caja.pies; self.asiento = Some((v3(q.x, c[1] as f32 + h / 16.0 - 0.52, q.z), v)); self.jug.v = Vec3::CERO; self.jug.vuela = false; self.decir(if m.entrada.tactil { "Mueve la palanca para levantarte" } else { "Camina o salta para levantarte" }); sonar(&son.cajon, 0.3, 1.3); if f == F::Bano { sonar(&son.chorro, 0.5, 0.7); } } }
+            Uso::Dormir => {
+                self.inicio = self.jug.caja.pies; // desde ahora se despierta aquí
+                if (0.23..0.76).contains(&self.hora) { self.decir("Todavía es de día. Si te pasa algo, despertarás aquí"); } else { self.dormir = 0.01; }
+            }
+            Uso::Guardar | Uso::Basurero => { self.cofre = Some(self.raiz_de(c)); sonar(&son.cajon, 0.6, 1.0); }
+            Uso::Prender => {
+                let on = estado(b) & ACTIVO == 0;
+                self.estado_de(c, |e| e ^ ACTIVO);
+                self.apagar.retain(|a| a.0 != c);
+                if on { if let Some(t) = tanda(f) { self.apagar.push((c, t)); } }
+                sonar(match f { F::Fogon | F::CocinaLena | F::Horno | F::Bosca | F::Parrilla | F::Vela if on => &son.freir, F::Lavadora if on => &son.chorro, _ => &son.perilla }, 0.6, if on { 1.1 } else { 0.8 });
+            }
+            Uso::Agua => { self.estado_de(c, |e| e | ACTIVO); self.apagar.retain(|a| a.0 != c); self.apagar.push((c, tanda(f).unwrap_or(6.0))); self.quema = 0.0; sonar(&son.chorro, 0.8, 1.0); }
+            Uso::Leer => { let i = self.azar.entero(0, DATOS.len() as i32) as usize; self.decir(DATOS[i]); sonar(&son.cajon, 0.3, 1.8); }
+            Uso::Hora => { let t = format!("Son las {:02}:{:02}", (self.hora * 24.0) as i32, (self.hora * 1440.0) as i32 % 60); self.decir(t); sonar(&son.perilla, 0.4, 0.6); }
+            Uso::Radio => { let on = estado(b) & ACTIVO == 0; self.estado_de(c, |e| e ^ ACTIVO); if let Some((v, _)) = self.radio.take() { m.audio.detener(v); } if on { self.radio = Some((m.audio.repetir(&son.cueca, Bus::Musica, 0.0001), c)); } sonar(&son.perilla, 0.6, 1.0); }
+            Uso::Tocar(k) => {
+                const TONADA: [i32; 12] = [0, 4, 7, 9, 7, 4, 5, 9, 12, 7, 4, 2];
+                let t = 2f32.powf(TONADA[self.nota % 12] as f32 / 12.0); self.nota += 1;
+                match k as i32 { 1 => sonar(&son.cuerda, 0.9, t), 2 => sonar(&son.bombo, 1.0, if self.nota % 3 == 0 { 1.0 } else { 1.25 }), 3 => sonar(&son.tecla, 0.9, t), _ => { m.audio.tocar_en(&son.campana, Bus::Efectos, 1.0, 1.0, q, 90.0); } }
+            }
+            Uso::Mirar(t) => self.decir(t),
+            Uso::Espejo => { let t = if self.modo == partida::Modo::Supervivencia && self.vida.salud < 8.0 { "Te ves cansado: come algo y descansa" } else { "Te ves bien" }; self.decir(t); }
+        }
+        self.golpe = 1.0;
+        true
+    }
+    /// Cosas que avanzan solas: aparatos que terminan, la radio, dormir y los huevos.
+    pub fn muebles(&mut self, m: &Motor, son: &Sonidos, dt: f32) {
+        for a in &mut self.apagar { a.1 -= dt; }
+        for (c, _) in self.apagar.extract_if(.., |a| a.1 <= 0.0).collect::<Vec<_>>() {
+            let b = self.b(c);
+            let Some((f, _)) = familia(b) else { continue };
+            if estado(b) & ACTIVO > 0 { self.estado_de(c, |e| e & !ACTIVO); }
+            if matches!(f, F::Tostador | F::Microondas | F::Hervidor | F::Lavadora | F::Juguera) { m.audio.tocar_en(&son.listo, Bus::Efectos, 0.7, 1.0, v3(c[0] as f32, c[1] as f32, c[2] as f32), 24.0); }
+        }
+        if let Some((v, c)) = self.radio { let d = (v3(c[0] as f32, c[1] as f32, c[2] as f32) - self.jug.caja.pies).largo(); if !es(self.b(c), F::Radio) { m.audio.detener(v); self.radio = None; } else { m.audio.volumen_de(v, (1.0 - d / 26.0).max(0.0).powi(2) * 0.9); } }
+        if self.dormir > 0.0 {
+            let antes = self.dormir;
+            self.dormir += dt;
+            if antes < 1.6 && self.dormir >= 1.6 { self.hora = 0.27; self.vida.curar(8.0); self.guardar(); }
+            if self.dormir > 3.0 { self.dormir = 0.0; self.decir("Buenos días"); }
+        }
+        for c in std::mem::take(&mut self.fauna.huevos) { if self.b(c) == AIRE && muebles::sostiene(self.mundo.leer(c[0], c[1] - 1, c[2])) && !(-3..=3).any(|x| (-3..=3).any(|z| self.mundo.leer(c[0] + x, c[1], c[2] + z) == HUEVO)) { self.mundo.poner(&[(c, HUEVO)]); } }
+        for p in std::mem::take(&mut self.fauna.nacidos) { for _ in 0..12 { let z = &mut self.azar; self.chispas.push(crate::dibujo::Chispa { p: p + v3(z.entre(-0.4, 0.4), z.entre(0.3, 0.9), z.entre(-0.4, 0.4)), v: v3(0.0, z.entre(4.0, 7.0), 0.0), vida: z.entre(0.5, 1.0), tam: 0.06, c: Color::hex(0xe8506a) }); } m.audio.tocar_en(&son.listo, Bus::Efectos, 0.5, 1.4, p, 20.0); }
+        // humo de lo que está encendido cerca
+        if self.azar.suerte((dt * 40.0).min(1.0)) {
+            let z = &mut self.azar;
+            let p = self.jug.caja.pies + v3(z.entre(-7.0, 7.0), z.entre(-2.0, 4.0), z.entre(-7.0, 7.0));
+            let c = [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32];
+            let b = self.b(c);
+            if estado(b) & ACTIVO > 0 && matches!(familia(b), Some((F::Fogon | F::Parrilla | F::Horno | F::Tostador | F::Hervidor, _))) { self.humo(v3(c[0] as f32 + 0.5, c[1] as f32 + 0.7, c[2] as f32 + 0.5), 1); }
+        }
+    }
+    /// Pegar o tratar con el animal que se tiene delante. Devuelve si lo hubo.
+    pub fn animal(&mut self, m: &Motor, son: &Sonidos, dib: &Dibujante, dir: Vec3, tope: f32, pega: bool, trata: bool) -> bool {
+        let Some((i, _)) = self.fauna.en_mira(self.jug.ojo(), dir, tope.min(4.0)) else { return false };
+        let p = self.fauna.seres[i].p;
+        if pega {
+            self.golpe = 1.0; self.espera = 0.35;
+            m.audio.tocar_en(&son.golpe_animal, Bus::Efectos, 0.6, 1.0, p, 20.0);
+            match self.fauna.golpear(i, dir) {
+                Err(t) => self.decir(t),
+                Ok(Some(v)) => { self.humo(p + v3(0.0, 0.4, 0.0), 14); for (b, n) in v { let r = self.bolsa.agregar(b, n); self.decir(if r > 0 { "No te queda espacio en la bolsa".to_string() } else { format!("+{n} {}", def(b).nombre) }); } m.audio.tocar(&son.tomar, Bus::Efectos, 0.4, 1.0); }
+                Ok(None) => {}
+            }
+            return true;
+        }
+        if trata { if let Some((gasta, da, t)) = self.fauna.tratar(i, self.bolsa.actual()) {
+            if gasta && !self.libre { self.bolsa.gastar(); }
+            if let Some((b, n)) = da { self.bolsa.agregar(b, n); m.audio.tocar(&son.tomar, Bus::Efectos, 0.4, 1.0); }
+            if gasta { self.chispear(dib, [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32], PAJA, 6); m.audio.tocar(&son.comer, Bus::Efectos, 0.4, 1.3); }
+            self.golpe = 1.0; self.espera = 0.3; self.decir(t);
+            return true;
+        } }
+        false
+    }
+    /// Cómo queda puesto un bloque según dónde se apunta: lista de cambios, o el motivo por el que no se puede.
+    pub fn colocacion(&self, q: Bloque, i: &Impacto, dir: Vec3) -> Option<Vec<([i32; 3], Bloque)>> {
+        let [x, y, z] = i.celda;
+        let b = self.b(i.celda);
+        let punto = self.jug.ojo() + dir * i.distancia;
+        let alto = punto.y - y as f32;
+        // dos losas iguales forman un bloque entero
+        if let (Some((F::Losa, m)), true) = (familia(q), tipo(b) == q) { let arriba = estado(b) & OTRA > 0; if (i.cara[1] > 0 && !arriba) || (i.cara[1] < 0 && arriba) { return Some(vec![(i.celda, losa_entera(m))]); } }
+        let c = if reemplazable(b) { i.celda } else { [x + i.cara[0], y + i.cara[1], z + i.cara[2]] };
+        let ahi = self.b(c);
+        let en = |d: [i32; 3]| self.b([c[0] + d[0], c[1] + d[1], c[2] + d[2]]);
+        let dentro = |y: i32| (1..crate::genera::ALTO as i32 - 1).contains(&y);
+        if let (Some((F::Losa, m)), true) = (familia(q), tipo(ahi) == q) { return Some(vec![(c, losa_entera(m))]); }
+        if !reemplazable(ahi) || q == ahi || !dentro(c[1]) { return None; }
+        if def(q).forma == Figura::Planta && !(sostiene(en([0, -1, 0])) || (q == HUIRO && en([0, -1, 0]) == HUIRO)) { return None; }
+        if def(q).forma != Figura::Mueble { return Some(vec![(c, q)]); }
+        let mira = ((self.jug.giro / std::f32::consts::FRAC_PI_2).round() as i32 + 2).rem_euclid(4) as u16; // el frente queda hacia el jugador
+        let g = if de_pared(q) && i.cara[1] == 0 { (0..4).find(|g| frente(*g) == i.cara).unwrap_or(mira) } else { mira };
+        let mut n = nuevo(q, g);
+        let f = familia(q)?.0;
+        if matches!(f, F::Losa | F::Peldano | F::Trampilla) && (i.cara[1] < 0 || (i.cara[1] == 0 && alto > 0.5)) { n = con_estado(n, estado(n) | OTRA); }
+        let mut v = vec![];
+        if f == F::Puerta { // al lado de otra puerta igual, se arma una doble
+            let d = frente(g + 1);
+            let par = |s: i32| { let o = en([d[0] * s, 0, d[2] * s]); (tipo(o) == q && estado(o) & (GIRO | OTRA | ACTIVO) == g).then_some(o) };
+            // la bisagra normal está del lado x = 0 de la figura, que al girar apunta a `-d`
+            if par(-1).is_some_and(|o| estado(o) & ESPEJO == 0) { n = con_estado(n, estado(n) | ESPEJO); }
+            else if let Some(o) = par(1) { if estado(o) & ESPEJO == 0 { let p = [c[0] + d[0], c[1], c[2] + d[2]]; for (k, h) in [(0, 0), (1, OTRA)] { v.push(([p[0], p[1] + k, p[2]], con_estado(o, estado(o) | ESPEJO | h))); } } }
+        }
+        v.push((c, n));
+        if let Some(d) = pareja(n) { let k = [c[0] + d[0], c[1] + d[1], c[2] + d[2]]; if !reemplazable(self.b(k)) || !dentro(k[1]) { return None; } v.push((k, con_estado(n, estado(n) | OTRA))); }
+        Some(v)
+    }
+    /// ¿Lo que se va a poner choca con el jugador?
+    pub fn estorba(&self, v: &[([i32; 3], Bloque)]) -> bool { let (a, b) = (self.jug.caja.min(), self.jug.caja.max()); let mut s = vec![]; for (c, q) in v { solidos(*q, *c, |dx, dz| self.mundo.leer(c[0] + dx, c[1], c[2] + dz), &mut s); } s.iter().any(|s| s.toca(a, b)) }
+    /// Levantarse: vuelve a donde estaba antes de sentarse.
+    pub fn parar(&mut self) { if let Some((_, v)) = self.asiento.take() { self.jug.caja.pies = v; self.jug.v = Vec3::CERO; } }
+    /// Contenido de un mueble que se va a romper: pasa a la bolsa. Falso si no cabe.
+    pub fn vaciar(&mut self, c: [i32; 3]) -> bool {
+        let c = self.raiz_de(c);
+        let Some(p) = self.mundo.cofres.get(&c) else { return true };
+        let mut o = self.bolsa.clone();
+        for (b, n) in p.iter().flatten() { if o.agregar(*b, *n) > 0 { return false; } }
+        self.bolsa = o; self.mundo.cofres.remove(&c); true
+    }
+    /// Cierra el baúl abierto; el basurero bota lo que tenga.
+    pub fn cerrar_cofre(&mut self) { if let Some(c) = self.cofre.take() { if es(self.b(c), F::Basurero) || self.mundo.cofres.get(&c).is_some_and(|p| p.iter().all(|p| p.is_none())) { self.mundo.cofres.remove(&c); } } }
+    pub fn cofres_a_texto(&self) -> String { self.mundo.cofres.iter().map(|(c, p)| format!("{} {} {}|{}\n", c[0], c[1], c[2], pilas_a_texto(p))).collect() }
+    pub fn cofres_de_texto(&mut self, t: &str) { for l in t.lines() { let Some((c, p)) = l.split_once('|') else { continue }; let v: Vec<i32> = c.split(' ').filter_map(|x| x.parse().ok()).collect(); if let [x, y, z] = v[..] { let mut q = [None; COFRE]; pilas_de_texto(p, &mut q); self.mundo.cofres.insert([x, y, z], q); } } }
+}
