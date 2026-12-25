@@ -22,6 +22,7 @@ impl Partida {
     /// Clic derecho o toque sobre un mueble. Devuelve si hizo algo.
     pub fn usar(&mut self, m: &Motor, son: &mut Sonidos, c: [i32; 3]) -> bool {
         let b = self.b(c);
+        if self.cruzar(b) { m.audio.tocar(&son.listo, Bus::Efectos, 0.8, 0.5); return true; }
         let Some((f, _)) = familia(b) else { return false };
         let q = v3(c[0] as f32 + 0.5, c[1] as f32 + 0.5, c[2] as f32 + 0.5);
         let sonar = |s: &Sonido, v: f32, t: f32| { m.audio.tocar_en(s, Bus::Efectos, v, t, q, 24.0); };
@@ -35,6 +36,8 @@ impl Partida {
             let t = format!("{}: listo", def(*sale).nombre); self.decir(t);
             return true;
         } }
+        // con las manos en otra cosa, el horno abre el taller para fundir
+        if f == F::Horno && !self.libre { self.taller = true; self.golpe = 1.0; return true; }
         match FAMILIAS[f as usize].uso {
             Uso::Nada => return false,
             Uso::Abrir => {
@@ -46,6 +49,8 @@ impl Partida {
             }
             Uso::Sentarse(h) => { if self.asiento.is_none() { let v = self.jug.caja.pies; self.asiento = Some((v3(q.x, c[1] as f32 + h / 16.0 - 0.52, q.z), v)); self.jug.v = Vec3::CERO; self.jug.vuela = false; self.decir(if m.entrada.tactil || m.entrada.con_mando { "Mueve la palanca para levantarte" } else { "Camina o salta para levantarte" }); sonar(&son.cajon, 0.3, 1.3); if f == F::Bano { sonar(&son.chorro, 0.5, 0.7); } } }
             Uso::Dormir => {
+                if self.dim() != 0 { self.decir("Aquí no hay noche: no puedes dormir"); return true; }
+                if self.fauna.seres.iter().any(|s| s.e.fuerza().is_some() && (s.p - self.jug.caja.pies).largo() < 9.0) { self.decir("No puedes dormir: hay peligro cerca"); return true; }
                 self.inicio = self.jug.caja.pies; // desde ahora se despierta aquí
                 if (0.23..0.76).contains(&self.hora) { self.decir("Todavía es de día. Si te pasa algo, despertarás aquí"); } else { self.dormir = 0.01; }
             }
@@ -110,16 +115,17 @@ impl Partida {
     }
     /// Pegar o tratar con el animal que se tiene delante. Devuelve si lo hubo.
     pub fn animal(&mut self, m: &Motor, son: &Sonidos, dib: &Dibujante, dir: Vec3, tope: f32, pega: bool, trata: bool) -> bool {
-        let Some((i, _)) = self.fauna.en_mira(self.jug.ojo(), dir, tope.min(4.0)) else { return false };
+        let Some((i, _)) = self.fauna.en_mira(self.jug.ojo(), dir, tope.min(if pega { 3.2 } else { 4.0 })) else { return false };
         let p = self.fauna.seres[i].p;
         if pega {
-            self.golpe = 1.0; self.espera = 0.35;
+            self.golpe = 1.0; self.espera = 0.05;
+            let e = self.fauna.seres[i].e;
+            let (dano, empuje, critico) = self.fuerza_golpe();
             m.audio.tocar_en(&son.golpe_animal, Bus::Efectos, 0.6, 1.0, p, 20.0);
-            match self.fauna.golpear(i, dir) {
-                Err(t) => self.decir(t),
-                Ok(Some(v)) => { self.humo(p + v3(0.0, 0.4, 0.0), 14); for (b, n) in v { let r = self.bolsa.agregar(b, n); self.decir(if r > 0 { "No te queda espacio en la bolsa".to_string() } else { format!("+{n} {}", def(b).nombre) }); } m.audio.tocar(&son.tomar, Bus::Efectos, 0.4, 1.0); }
-                Ok(None) => {}
-            }
+            let r = self.fauna.golpear(i, dir, dano, empuje);
+            if r.is_ok() { self.desgastar(1.0); }
+            if critico && r.is_ok() { self.chispear(dib, [p.x.floor() as i32, (p.y + 1.0).floor() as i32, p.z.floor() as i32], ORO_PULIDO, 9); }
+            self.resolver(m, son, e, p, r);
             return true;
         }
         if trata { if let Some(t) = self.fauna.hablar(i, self.charla) { self.charla += 1; self.espera = 0.5; self.decir(t); return true; } }

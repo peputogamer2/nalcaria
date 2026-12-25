@@ -14,15 +14,16 @@ pub enum Figura { Nada, Cubo, Hoja, Vidrio, Agua, Lava, Planta, Placa, /// Hecho
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Material { Tierra, Piedra, Madera, Hojas, Arena, Nieve, Vidrio, Metal }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Grupo { Terreno, Madera, Construccion, Naturaleza, Muebles, Comida, Oculto }
+pub enum Grupo { Terreno, Madera, Construccion, Naturaleza, Muebles, Comida, Herramientas, Oculto }
 
 #[derive(Clone, Copy)]
 pub struct Def { pub nombre: &'static str, pub arriba: T, pub lado: T, pub abajo: T, pub forma: Figura, pub luz: u8, pub dureza: f32, pub mat: Material, pub grupo: Grupo, pub tinte: bool }
 
 macro_rules! bloques { ($($c:ident $nombre:literal $a:ident $l:ident $b:ident $f:ident $luz:literal $dur:literal $m:ident $g:ident $t:literal;)+) => {
     #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+    #[allow(dead_code)]
     #[repr(u16)] enum Orden { $($c),+ }
-    $(pub const $c: Bloque = Orden::$c as u16;)+
+    $(#[allow(dead_code)] pub const $c: Bloque = Orden::$c as u16;)+
     pub static SIMPLES: &[Def] = &[$(Def { nombre: $nombre, arriba: T::$a, lado: T::$l, abajo: T::$b, forma: Figura::$f, luz: $luz, dureza: $dur, mat: Material::$m, grupo: Grupo::$g, tinte: $t }),+];
 } }
 bloques! {
@@ -169,6 +170,56 @@ bloques! {
     KUCHEN "Kuchen de frutilla" Kuchen Kuchen Kuchen Planta 0 0.0 Hojas Comida false;
     COMPLETO "Completo" Completo Completo Completo Planta 0 0.0 Hojas Comida false;
     MERKEN "Merkén" Merken Merken Merken Planta 0 0.0 Hojas Comida false;
+    VETA_HIERRO "Veta de hierro" VetaHierro VetaHierro VetaHierro Cubo 0 1.9 Piedra Terreno false;
+    VETA_PLATA "Veta de plata" VetaPlata VetaPlata VetaPlata Cubo 0 2.0 Piedra Terreno false;
+    VETA_ORO "Veta de oro" VetaOro VetaOro VetaOro Cubo 0 2.0 Piedra Terreno false;
+    CALICHE "Caliche salitrero" Caliche Caliche Caliche Cubo 0 1.0 Piedra Terreno false;
+    UMBRAL_MINCHE "Umbral de la Minche Mapu" UmbralMinche UmbralMinche UmbralMinche Cubo 9 2.0 Piedra Construccion false;
+    UMBRAL_CESARES "Umbral de los Césares" UmbralCesares UmbralCesares UmbralCesares Cubo 13 2.0 Piedra Construccion false;
+    ORO_PULIDO "Oro de los Césares" OroPulido OroPulido OroPulido Cubo 0 1.8 Metal Construccion false;
+    TELARANA "Telaraña" Telarana Telarana Telarana Planta 0 0.6 Hojas Naturaleza false;
+    PICOTA_LENGA "Picota de lenga" PicotaLenga PicotaLenga PicotaLenga Planta 0 0.0 Metal Herramientas false;
+    HACHA_LENGA "Hacha de lenga" HachaLenga HachaLenga HachaLenga Planta 0 0.0 Metal Herramientas false;
+    PALA_LENGA "Pala de lenga" PalaLenga PalaLenga PalaLenga Planta 0 0.0 Metal Herramientas false;
+    ECHONA_LENGA "Echona de lenga" EchonaLenga EchonaLenga EchonaLenga Planta 0 0.0 Metal Herramientas false;
+    CORVO_LENGA "Corvo de lenga" CorvoLenga CorvoLenga CorvoLenga Planta 0 0.0 Metal Herramientas false;
+    PICOTA_PIEDRA "Picota de piedra" PicotaPiedra PicotaPiedra PicotaPiedra Planta 0 0.0 Metal Herramientas false;
+    HACHA_PIEDRA "Hacha de piedra" HachaPiedra HachaPiedra HachaPiedra Planta 0 0.0 Metal Herramientas false;
+    PALA_PIEDRA "Pala de piedra" PalaPiedra PalaPiedra PalaPiedra Planta 0 0.0 Metal Herramientas false;
+    ECHONA_PIEDRA "Echona de piedra" EchonaPiedra EchonaPiedra EchonaPiedra Planta 0 0.0 Metal Herramientas false;
+    CORVO_PIEDRA "Corvo de piedra" CorvoPiedra CorvoPiedra CorvoPiedra Planta 0 0.0 Metal Herramientas false;
+    PICOTA_COBRE "Picota de cobre" PicotaCobreH PicotaCobreH PicotaCobreH Planta 0 0.0 Metal Herramientas false;
+    HACHA_COBRE "Hacha de cobre" HachaCobreH HachaCobreH HachaCobreH Planta 0 0.0 Metal Herramientas false;
+    PALA_COBRE "Pala de cobre" PalaCobreH PalaCobreH PalaCobreH Planta 0 0.0 Metal Herramientas false;
+    ECHONA_COBRE "Echona de cobre" EchonaCobreH EchonaCobreH EchonaCobreH Planta 0 0.0 Metal Herramientas false;
+    CORVO_COBRE "Corvo de cobre" CorvoCobreH CorvoCobreH CorvoCobreH Planta 0 0.0 Metal Herramientas false;
+    PICOTA_HIERRO "Picota de hierro" PicotaHierro PicotaHierro PicotaHierro Planta 0 0.0 Metal Herramientas false;
+    HACHA_HIERRO "Hacha de hierro" HachaHierro HachaHierro HachaHierro Planta 0 0.0 Metal Herramientas false;
+    PALA_HIERRO "Pala de hierro" PalaHierro PalaHierro PalaHierro Planta 0 0.0 Metal Herramientas false;
+    ECHONA_HIERRO "Echona de hierro" EchonaHierro EchonaHierro EchonaHierro Planta 0 0.0 Metal Herramientas false;
+    CORVO_HIERRO "Corvo de hierro" CorvoHierro CorvoHierro CorvoHierro Planta 0 0.0 Metal Herramientas false;
+    PICOTA_LITIO "Picota de litio" PicotaLitio PicotaLitio PicotaLitio Planta 0 0.0 Metal Herramientas false;
+    HACHA_LITIO "Hacha de litio" HachaLitio HachaLitio HachaLitio Planta 0 0.0 Metal Herramientas false;
+    PALA_LITIO "Pala de litio" PalaLitio PalaLitio PalaLitio Planta 0 0.0 Metal Herramientas false;
+    ECHONA_LITIO "Echona de litio" EchonaLitio EchonaLitio EchonaLitio Planta 0 0.0 Metal Herramientas false;
+    CORVO_LITIO "Corvo de litio" CorvoLitio CorvoLitio CorvoLitio Planta 0 0.0 Metal Herramientas false;
+    CARBON "Carbón" Carbon Carbon Carbon Planta 0 0.0 Metal Herramientas false;
+    PALO "Palo" Palo Palo Palo Planta 0 0.0 Metal Herramientas false;
+    LINGOTE_COBRE "Lingote de cobre" LingoteCobre LingoteCobre LingoteCobre Planta 0 0.0 Metal Herramientas false;
+    LINGOTE_HIERRO "Lingote de hierro" LingoteHierro LingoteHierro LingoteHierro Planta 0 0.0 Metal Herramientas false;
+    LINGOTE_PLATA "Lingote de plata" LingotePlata LingotePlata LingotePlata Planta 0 0.0 Metal Herramientas false;
+    LINGOTE_ORO "Lingote de oro" LingoteOro LingoteOro LingoteOro Planta 0 0.0 Metal Herramientas false;
+    LITIO "Litio" LitioItem LitioItem LitioItem Planta 0 0.0 Metal Herramientas false;
+    SALITRE "Salitre" Salitre Salitre Salitre Planta 0 0.0 Metal Herramientas false;
+    BOLEADORAS "Boleadoras" Boleadoras Boleadoras Boleadoras Planta 0 0.0 Metal Herramientas false;
+    MANTA_CUERO "Manta de cuero" MantaCuero MantaCuero MantaCuero Planta 0 0.0 Metal Herramientas false;
+    CORAZA_COBRE "Coraza de cobre" CorazaCobre CorazaCobre CorazaCobre Planta 0 0.0 Metal Herramientas false;
+    CORAZA_HIERRO "Coraza de hierro" CorazaHierro CorazaHierro CorazaHierro Planta 0 0.0 Metal Herramientas false;
+    CORAZA_LITIO "Coraza de litio" CorazaLitio CorazaLitio CorazaLitio Planta 0 0.0 Metal Herramientas false;
+    CORAZON_FUEGO "Corazón del Cherufe" CorazonFuego CorazonFuego CorazonFuego Planta 0 0.0 Metal Herramientas false;
+    PINON "Piñones" Pinon Pinon Pinon Planta 0 0.0 Hojas Comida false;
+    COCHAYUYO "Cochayuyo" Cochayuyo Cochayuyo Cochayuyo Planta 0 0.0 Hojas Comida false;
+    RUMPA "Rumpa" Rumpa Rumpa Rumpa Planta 0 0.0 Hojas Comida false;
 }
 /// Una ficha por tipo: primero los bloques comunes y luego cada familia de muebles con sus materiales.
 static DEFS: LazyLock<Vec<Def>> = LazyLock::new(|| (0..TIPOS as Bloque).map(|b| {
@@ -194,7 +245,7 @@ pub fn opaco(b: Bloque) -> bool { def(b).forma == Figura::Cubo }
 /// Frena el paso (los muebles, según su figura: ver `muebles::solidos`).
 pub fn solido(b: Bloque) -> bool { match def(b).forma { Figura::Cubo | Figura::Hoja | Figura::Vidrio => true, Figura::Mueble => muebles::piezas(con_estado(b, estado(b) & !muebles::GIRO)).0.iter().any(|p| p.choca), _ => false } }
 /// Se puede apuntar y romper.
-pub fn tocable(b: Bloque) -> bool { !matches!(b, AIRE | AGUA) }
+pub fn tocable(b: Bloque) -> bool { !matches!(b, AIRE | AGUA | LAVA) }
 pub fn reemplazable(b: Bloque) -> bool { matches!(def(b).forma, Figura::Nada | Figura::Agua | Figura::Lava | Figura::Planta | Figura::Placa) }
 
 /// Taller del modo Exploración: qué se entrega y qué se obtiene.

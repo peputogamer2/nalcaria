@@ -1,18 +1,21 @@
 //! Bolsa del jugador: 9 espacios a mano y 27 guardados.
-use crate::bloques::*;
+use crate::{bloques::*, utiles::{se_gasta, vale, Receta}};
 pub const MAX: u16 = 99;
 pub type Pila = Option<(Bloque, u16)>;
 #[derive(Clone)]
-pub struct Bolsa { pub p: [Pila; 36], pub mano: usize, pub cursor: Pila }
+pub struct Bolsa { pub p: [Pila; 36], pub mano: usize, pub cursor: Pila, /// Manta o coraza que se lleva puesta.
+    pub puesta: Pila }
 pub const COFRE: usize = 27;
 pub fn pilas_a_texto(p: &[Pila]) -> String { p.iter().map(|p| p.map_or("-".into(), |q| format!("{}:{}", q.0, q.1))).collect::<Vec<_>>().join(",") }
 pub fn pilas_de_texto(s: &str, p: &mut [Pila]) { for (t, p) in s.split(',').zip(p) { *p = t.split_once(':').and_then(|(a, n)| Some((a.parse::<Bloque>().ok()?, n.parse::<u16>().ok()?))).filter(|q| q.0 > 0 && crate::muebles::existe(q.0) && (1..=MAX).contains(&q.1)); } }
 impl Bolsa {
-    pub fn vacia() -> Bolsa { Bolsa { p: [None; 36], mano: 0, cursor: None } }
+    pub fn vacia() -> Bolsa { Bolsa { p: [None; 36], mano: 0, cursor: None, puesta: None } }
     pub fn libre() -> Bolsa { let mut b = Self::vacia(); for (i, q) in [PASTO, ROCA, TABLAS_ALERCE, TEJUELA, ZINC_AMARILLO, VIDRIO, FAROL, TRONCO_ARAUCARIA, SUSPIRO].into_iter().enumerate() { b.p[i] = Some((q, MAX)); } b }
     pub fn actual(&self) -> Option<Bloque> { self.p[self.mano].map(|p| p.0) }
     /// Suma a pilas existentes y luego a espacios vacíos. Devuelve lo que no cupo.
     pub fn agregar(&mut self, b: Bloque, mut n: u16) -> u16 {
+        // lo que se gasta no se junta: cada uno con su propio desgaste
+        if se_gasta(b) { return match self.p.iter_mut().find(|q| q.is_none()) { Some(q) => { *q = Some((b, n)); 0 } None => n }; }
         for q in self.p.iter_mut().flatten() { if q.0 == b { let k = n.min(MAX - q.1.min(MAX)); q.1 += k; n -= k; } }
         for q in &mut self.p { if n > 0 && q.is_none() { let k = n.min(MAX); *q = Some((b, k)); n -= k; } }
         n
@@ -23,14 +26,26 @@ impl Bolsa {
         for q in &mut self.p { if let Some(v) = q { if v.0 == b { let k = n.min(v.1); v.1 -= k; n -= k; if v.1 == 0 { *q = None; } } } }
         true
     }
+    /// ¿Alcanza para esta receta? Cualquier tabla sirve donde se piden tablas.
+    pub fn alcanza(&self, r: &Receta) -> bool { r.de.iter().all(|d| self.sirven(d.0) >= d.1 as u32) }
+    pub fn sirven(&self, pide: Bloque) -> u32 { self.p.iter().flatten().filter(|q| vale(pide, q.0)).map(|q| q.1 as u32).sum() }
+    /// Fabrica si alcanza y cabe el resultado; si no, no toca nada.
+    pub fn fabricar(&mut self, r: &Receta) -> bool {
+        if !self.alcanza(r) { return false; }
+        let mut o = self.clone();
+        for (pide, n) in &r.de { let mut n = *n; for q in &mut o.p { if let Some(v) = q { if n > 0 && vale(*pide, v.0) { let k = n.min(v.1); v.1 -= k; n -= k; if v.1 == 0 { *q = None; } } } } }
+        if o.agregar(r.da, r.n) > 0 { return false; }
+        *self = o; true
+    }
     pub fn gastar(&mut self) { if let Some(v) = &mut self.p[self.mano] { v.1 -= 1; if v.1 == 0 { self.p[self.mano] = None; } } }
     /// Clic en un espacio: tomar, dejar, juntar o intercambiar. Con `una` se deja o toma de a poco.
     pub fn clic(&mut self, i: usize, una: bool) { Self::clic_en(&mut self.cursor, &mut self.p[i], una) }
     /// Lo mismo para cualquier casilla: también las de un baúl.
     pub fn clic_en(cursor: &mut Pila, casilla: &mut Pila, una: bool) {
         match (&mut *cursor, casilla) {
-            (c @ None, s @ Some(_)) => if una { let v = s.as_mut().unwrap(); let k = v.1.div_ceil(2); *c = Some((v.0, k)); v.1 -= k; if v.1 == 0 { *s = None; } } else { *c = s.take(); },
-            (Some(c), s) if una && s.is_none_or(|v| v.0 == c.0 && v.1 < MAX) => { let v = s.get_or_insert((c.0, 0)); v.1 += 1; c.1 -= 1; if c.1 == 0 { *cursor = None; } }
+            (c @ None, s @ Some(_)) => if una && !se_gasta(s.unwrap().0) { let v = s.as_mut().unwrap(); let k = v.1.div_ceil(2); *c = Some((v.0, k)); v.1 -= k; if v.1 == 0 { *s = None; } } else { *c = s.take(); },
+            (Some(c), Some(v)) if v.0 == c.0 && se_gasta(c.0) => std::mem::swap(c, v),
+            (Some(c), s) if una && !se_gasta(c.0) && s.is_none_or(|v| v.0 == c.0 && v.1 < MAX) => { let v = s.get_or_insert((c.0, 0)); v.1 += 1; c.1 -= 1; if c.1 == 0 { *cursor = None; } }
             (Some(c), Some(v)) if v.0 == c.0 => { let k = c.1.min(MAX - v.1); v.1 += k; c.1 -= k; if c.1 == 0 { *cursor = None; } }
             (c, s) => std::mem::swap(c, s),
         }

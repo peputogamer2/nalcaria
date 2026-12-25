@@ -1,3 +1,17 @@
+# 0.5.0
+- La Supervivencia ahora tiene principio y final: arriba de la pantalla ves el paso que sigue.
+- Picotas, hachas, palas, echonas y corvos de lenga, piedra, cobre, hierro y litio. Cada material se gasta y sirve para sacar otros.
+- Minerales de Chile: carbón, cobre, hierro, plata, oro, litio y salitre, que además abona la siembra.
+- Taller con recetas de varios ingredientes. Los metales se funden junto a un horno de barro.
+- Manta de cuero y corazas: póntelas con clic derecho.
+- Peleas como en Minecraft: el golpe se carga, pega más fuerte si vas cayendo, empuja, y hay medio segundo de gracia. También el caminar, el salto y el correr con doble W.
+- De noche los vecinos se acuestan y salen lanzas a robar. Los carabineros los persiguen, los vecinos corren a la casa y tú puedes ayudar. En los pueblos con condominio casi no hay.
+- Criaturas de los cuentos chilenos: Tue-tué, Calchona, Chupacabras, Culebrón, Trauco, Imbunche, Anchimallén y Camahueto.
+- Dos mundos nuevos: la Minche Mapu y la Ciudad de los Césares, cada uno con su jefe.
+- El cura, la alcaldesa, los carabineros y los demás cargos son del pueblo originario de cada zona.
+- Las escaleras de la municipalidad ya no chocan con el techo, y el liceo tiene segundo piso de verdad.
+- La lava ya no se puede picar: para taparla, pon un bloque encima.
+
 # 0.4.0
 - Llueve y nieva de verdad según la zona: Chiloé pasa mojado, Atacama casi nunca. Hay truenos, y bajo techo no te mojas.
 - La nieve cae en capas que se juntan en el suelo y se derriten donde hace calor.

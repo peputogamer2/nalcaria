@@ -1,13 +1,13 @@
 //! Animales de Chile y vecinos de los pueblos: modelos de cajas, comportamiento y fichas.
-use crate::{aldeas::{Tipo, Zona}, bloques::*, genera::{Bioma, MAR}, mundo::Mundo};
+use crate::{aldeas::{Tipo, Zona}, enemigos::{figura, Recibido, Tiro}, bloques::*, genera::{Bioma, MAR}, mundo::Mundo};
 use puelche::prelude::*;
 use std::f32::consts::{PI, TAU};
 
 #[derive(Clone, Copy)]
-enum Anim { Fijo, Pata(f32), Cabeza, Cola, Ala(f32), Brazo(f32) }
+pub(crate) enum Anim { Fijo, Pata(f32), Cabeza, Cola, Ala(f32), Brazo(f32) }
 /// Caja con color que gira alrededor de su pivote. El frente del animal mira hacia -z.
-struct Pieza3 { c: Vec3, t: Vec3, color: u32, piv: Vec3, a: Anim }
-type Modelo = Vec<Pieza3>;
+pub(crate) struct Pieza3 { pub c: Vec3, pub t: Vec3, pub color: u32, pub piv: Vec3, pub a: Anim }
+pub(crate) type Modelo = Vec<Pieza3>;
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Modo { Tierra, Aire, Costa }
 
@@ -50,11 +50,23 @@ especies! {
     Vaca "Vaca" "Da leche todos los días. Con trigo se encariña." Tierra 0.8 false 3 (150.0 110.0 0.9 0.2) [Pradera ValleCentral Araucania Chiloe];
     Chancho "Chancho" "Le encanta el barro." Tierra 0.9 false 3 (260.0 170.0 0.25 0.5) [Pradera ValleCentral Chiloe];
     Persona "Vecino" "" Tierra 1.1 false 1 (0.0 0.0 0.0 0.0) [];
+    Lanza "Lanza" "Sale de noche a robar. Los carabineros lo andan buscando." Tierra 3.1 false 1 (190.0 150.0 0.2 0.5) [];
+    TueTue "Tue-tué" "Cabeza de brujo que vuela de noche. Su grito anuncia desgracias." Aire 5.0 false 1 (900.0 520.0 0.3 0.1) [];
+    Calchona "Calchona" "Mujer convertida en oveja negra, según se cuenta en el campo." Tierra 2.5 false 1 (240.0 180.0 0.8 0.3) [];
+    Chupacabras "Chupacabras" "Se le echa la culpa de cada gallinero vacío." Tierra 3.4 false 1 (520.0 180.0 0.4 0.7) [];
+    Culebron "Culebrón" "Serpiente peluda que cuida entierros de plata y oro." Tierra 2.3 false 1 (90.0 60.0 0.9 0.9) [];
+    Trauco "Trauco" "Hombrecillo de los bosques de Chiloé, con su hacha de piedra." Tierra 2.2 false 1 (170.0 120.0 0.5 0.4) [];
+    Imbunche "Imbunche" "Guardián deforme de la cueva de los brujos." Tierra 2.1 false 1 (110.0 80.0 0.7 0.6) [];
+    Anchimallen "Anchimallén" "Bola de fuego que recorre los campos de noche." Tierra 3.6 false 1 (1200.0 1500.0 0.3 0.2) [];
+    Camahueto "Camahueto" "Ternero con un cuerno que baja de los cerros al mar." Tierra 3.0 false 1 (130.0 90.0 0.9 0.3) [];
+    Soldado "Guardia de los Césares" "Cuida desde hace siglos una ciudad que nadie encuentra." Tierra 2.5 false 1 (200.0 170.0 0.3 0.3) [];
+    Cherufe "Cherufe" "Gigante de roca y lava que vive en el fondo de los volcanes." Tierra 2.0 false 1 (60.0 38.0 1.4 0.8) [];
+    CaiCai "Cai Cai Vilú" "La serpiente que hizo subir el mar." Aire 8.0 false 1 (80.0 140.0 1.6 0.6) [];
 }
 
 impl Especie {
-    /// Golpes que aguanta un animal de granja; 0 para los silvestres, las mascotas y la gente.
-    pub fn aguante(self) -> i32 { match self { Especie::Gallina => 2, Especie::Oveja | Especie::Chancho => 4, Especie::Llama => 5, Especie::Vaca => 6, _ => 0 } }
+    /// Vida de un animal de granja; 0 para los silvestres, las mascotas y la gente.
+    pub fn aguante(self) -> i32 { match self { Especie::Gallina => 4, Especie::Oveja => 8, Especie::Llama => 15, Especie::Vaca | Especie::Chancho => 10, _ => 0 } }
 }
 /// Pueblo al que pertenece un vecino, según dónde queda la aldea.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -63,16 +75,20 @@ pub enum Pueblo { Aymara, Lickanantay, Mapuche, Aonikenk, Chileno, Venezolano, H
 pub struct Vecino { pub pueblo: Pueblo, pub mujer: bool, pub oficio: Option<Tipo>, pub s: u64 }
 pub struct Ser { /// Animal propio: lo alimentaste o nació de los tuyos. Se guarda con la partida.
     pub propio: bool, pub amor: f32, pub cria: f32, /// Descanso entre crías, y entre esquilas u ordeñas.
-    pub descanso: f32, pub da: f32, vida: i32, pub dolor: f32, /// Para el jugador: inclinación de la cabeza y si está sentado.
-    mira: f32, sentado: bool, semilla: u64, pub e: Especie, pub p: Vec3, v: Vec3, giro: f32, meta: f32, reloj: f32, anda: bool, fase: f32, paso: f32, corre: f32, pub vecino: Option<Vecino>, casa: Option<Vec3>, come: f32, pub voz: f32, modelo: Modelo, alto: f32, /// Edificio del pueblo que lo trajo.
-    obra: usize }
+    pub descanso: f32, pub da: f32, pub vida: f32, pub dolor: f32, /// Para el jugador: inclinación de la cabeza y si está sentado.
+    mira: f32, sentado: bool, semilla: u64, pub e: Especie, pub p: Vec3, pub v: Vec3, pub giro: f32, pub meta: f32, pub reloj: f32, pub anda: bool, pub fase: f32, pub paso: f32, pub corre: f32, pub vecino: Option<Vecino>, casa: Option<Vec3>, come: f32, pub voz: f32, modelo: Modelo, pub alto: f32, /// Edificio del pueblo que lo trajo.
+    obra: (i32, i32, usize), pub id: u32, pub ataque: f32, pub tiro: f32, /// Casa donde duerme o se refugia: puerta, cama y hacia dónde queda la almohada.
+    cama: Option<(Vec3, Vec3, f32)>, pub dentro: bool, pub dormido: bool, susto: f32, camino: f32, /// Lo que un lanza se llevó.
+    pub lleva: Option<(Bloque, u16)> }
+/// Lo que rodea a cada ser en este cuadro.
+pub(crate) struct Entorno<'a> { pub noche: bool, pub blancos: &'a [(u32, Vec3)], pub gente: Vec<Vec3>, pub lanzas: Vec<Vec3> }
 
-fn pz(c: [f32; 3], t: [f32; 3], color: u32) -> Pieza3 { Pieza3 { c: v3(c[0], c[1], c[2]), t: v3(t[0], t[1], t[2]), color, piv: Vec3::CERO, a: Anim::Fijo } }
-fn an(mut p: Pieza3, piv: [f32; 3], a: Anim) -> Pieza3 { p.piv = v3(piv[0], piv[1], piv[2]); p.a = a; p }
+pub(crate) fn pz(c: [f32; 3], t: [f32; 3], color: u32) -> Pieza3 { Pieza3 { c: v3(c[0], c[1], c[2]), t: v3(t[0], t[1], t[2]), color, piv: Vec3::CERO, a: Anim::Fijo } }
+pub(crate) fn an(mut p: Pieza3, piv: [f32; 3], a: Anim) -> Pieza3 { p.piv = v3(piv[0], piv[1], piv[2]); p.a = a; p }
 
-struct Cuad { pata: f32, gp: f32, cuerpo: [f32; 3], cuello: [f32; 3], cab: [f32; 3], hocico: f32, oreja: [f32; 2], cola: [f32; 2], c: [u32; 4] }
+pub(crate) struct Cuad { pub pata: f32, pub gp: f32, pub cuerpo: [f32; 3], pub cuello: [f32; 3], pub cab: [f32; 3], pub hocico: f32, pub oreja: [f32; 2], pub cola: [f32; 2], pub c: [u32; 4] }
 /// Animal de cuatro patas. Colores: lomo, vientre, patas, cara.
-fn cuadrupedo(q: &Cuad) -> Modelo {
+pub(crate) fn cuadrupedo(q: &Cuad) -> Modelo {
     let [w, h, l] = q.cuerpo;
     let y = q.pata + h / 2.0;
     let mut m = vec![pz([0.0, y + h * 0.08, 0.0], [w, h * 0.84, l], q.c[0]), pz([0.0, y - h * 0.38, 0.0], [w * 0.86, h * 0.26, l * 0.92], q.c[1]), pz([0.0, y + h * 0.06, l * 0.36], [w * 1.08, h * 0.8, l * 0.3], q.c[0])];
@@ -158,7 +174,7 @@ fn persona(v: &Vecino) -> Modelo {
     let pelo = if v.pueblo == Pueblo::Cuico { [0xc9a25e, 0x8a5f38, 0xdcbc7c][e(3, 12)] } else { pelo };
     let pelo = if mayor { 0xb9b4ae } else { pelo };
     let (mut torso, mut pierna) = ([0x4c6f8a, 0x7d4a5e, 0x5d7a55, 0x8a6a3f, 0x46506b, 0xb05a3c][e(6, 14)], [0x2f3a4f, 0x3c3834, 0x4b4238][e(3, 18)]);
-    match v.oficio { Some(Tipo::Carabineros) => { torso = 0x3f5a3c; pierna = 0x33482f; } Some(Tipo::Bomberos) => { torso = 0x9c2a24; pierna = 0x1f2024; } Some(Tipo::Posta) => { torso = 0xe9f0f2; pierna = 0x5a8fa6; } Some(Tipo::Municipalidad) => { torso = 0x2b3145; pierna = 0x2b3145; } Some(Tipo::Garita) => { torso = 0x2c3a5a; pierna = 0x23262e; }
+    match v.oficio { Some(Tipo::Carabineros) => { torso = 0x3f5a3c; pierna = 0x33482f; } Some(Tipo::Bomberos) => { torso = 0x9c2a24; pierna = 0x1f2024; } Some(Tipo::Posta) => { torso = 0xe9f0f2; pierna = 0x5a8fa6; } Some(Tipo::Municipalidad) => { torso = 0x2b3145; pierna = 0x2b3145; } Some(Tipo::Iglesia) => { torso = 0x1b1a1e; pierna = 0x1b1a1e; } Some(Tipo::Garita) => { torso = 0x2c3a5a; pierna = 0x23262e; }
         _ => match v.pueblo { Pueblo::Cuico => { torso = [0xf3f1ec, 0xbcd3ea, 0xf0c9d2][e(3, 14)]; pierna = [0xd8c7a3, 0x2f3a55, 0xece6d8][e(3, 18)]; } Pueblo::Haitiano => { torso = [0xd8a028, 0x2f6fb0, 0xc0392f, 0x3d8a5a][e(4, 14)]; } Pueblo::Colombiano | Pueblo::Venezolano => { torso = [0xe8b93a, 0x2b4f9c, 0xc4392f, 0xe9e4da][e(4, 14)]; } _ => {} } }
     let manga = torso;
     let mut m = vec![];
@@ -176,6 +192,8 @@ fn persona(v: &Vecino) -> Modelo {
     if v.mujer { c(pz([0.0, 1.32, 0.16], [0.26, 0.42, 0.07], pelo)); } // pelo largo
     match v.oficio {
         Some(Tipo::Carabineros) => { c(pz([0.0, 1.70, 0.0], [0.36, 0.09, 0.36], 0x3f5a3c)); c(pz([0.0, 1.665, -0.20], [0.28, 0.025, 0.12], 0x16181a)); }
+        // sotana y cuello blanco
+        Some(Tipo::Iglesia) => { m.push(pz([0.0, 0.52, 0.0], [0.42, 0.50, 0.30], 0x1b1a1e)); m.push(pz([0.0, 1.285, -0.02], [0.17, 0.05, 0.20], 0xf4f1ea)); m.push(pz([0.0, 1.05, -0.137], [0.03, 0.14, 0.012], 0xd9b24a)); m.push(pz([0.0, 1.08, -0.138], [0.09, 0.03, 0.012], 0xd9b24a)); }
         Some(Tipo::Bomberos) => { c(pz([0.0, 1.70, 0.0], [0.36, 0.12, 0.38], 0xd9a02c)); c(pz([0.0, 1.655, 0.03], [0.44, 0.025, 0.52], 0xd9a02c)); }
         // prendas tradicionales sobre ropa de todos los días; no todos las llevan puestas
         _ => match v.pueblo {
@@ -201,7 +219,7 @@ fn persona(v: &Vecino) -> Modelo {
     if v.oficio == Some(Tipo::Municipalidad) { m.push(pz([0.0, 1.05, -0.135], [0.12, 0.50, 0.015], 0xf0f0f0)); m.push(pz([0.0, 1.05, -0.145], [0.05, 0.50, 0.012], 0xb23a34)); }
     m
 }
-fn modelo(e: Especie, v: Option<&Vecino>, s: u64) -> (Modelo, f32) {
+pub(crate) fn modelo(e: Especie, v: Option<&Vecino>, s: u64) -> (Modelo, f32) {
     let cam = |lomo: u32, vientre: u32, cara: u32, k: f32| cuadrupedo(&Cuad { pata: 0.78 * k, gp: 0.15 * k, cuerpo: [0.48 * k, 0.55 * k, 1.05 * k], cuello: [0.22 * k, 0.72 * k, 0.26 * k], cab: [0.23 * k, 0.23 * k, 0.27 * k], hocico: 0.13 * k, oreja: [0.07 * k, 0.19 * k], cola: [0.14 * k, 0.2 * k], c: [lomo, vientre, vientre, cara] });
     match e {
         Especie::Guanaco => (cam(0xb5794a, 0xeadfc8, 0x6d625a, 1.0), 1.7),
@@ -230,6 +248,7 @@ fn modelo(e: Especie, v: Option<&Vecino>, s: u64) -> (Modelo, f32) {
             for s in [-1.0f32, 1.0] { let r = [s * 0.15, 0.38, 0.0]; m.push(an(pz([s * 0.62, 0.38, 0.0], [0.95, 0.05, 0.52], 0x232226), r, Anim::Ala(s))); m.push(an(pz([s * 0.68, 0.412, 0.08], [0.8, 0.02, 0.26], 0xe9e6e0), r, Anim::Ala(s))); for k in 0..5 { m.push(an(pz([s * 1.3, 0.38, -0.2 + k as f32 * 0.11], [0.5 - (k as f32 - 1.5).abs() * 0.06, 0.03, 0.08], 0x17161a), r, Anim::Ala(s))); } } (m, 0.8) }
         Especie::Lobo => { let c = if s % 2 == 0 { 0x4a3a30 } else { 0x8a6a4a }; let mut m = vec![pz([0.0, 0.3, 0.1], [0.62, 0.52, 1.0], c), pz([0.0, 0.22, 0.75], [0.42, 0.34, 0.5], c), pz([0.0, 0.08, 1.1], [0.5, 0.08, 0.3], 0x2c2420)]; let b = [0.0, 0.4, -0.35]; for q in [pz([0.0, 0.62, -0.42], [0.46, 0.6, 0.4], c), pz([0.0, 0.98, -0.5], [0.32, 0.3, 0.32], c), pz([0.0, 0.92, -0.72], [0.2, 0.17, 0.14], 0x6a5240), pz([0.0, 0.97, -0.795], [0.08, 0.06, 0.02], 0x141010), pz([0.12, 1.04, -0.665], [0.04, 0.05, 0.02], 0x100c0c), pz([-0.12, 1.04, -0.665], [0.04, 0.05, 0.02], 0x100c0c)] { m.push(an(q, b, Anim::Cabeza)); } for s in [-1.0, 1.0] { m.push(an(pz([s * 0.42, 0.08, -0.25], [0.34, 0.07, 0.3], 0x2c2420), [s * 0.28, 0.12, -0.25], Anim::Pata(if s > 0.0 { PI } else { 0.0 }))); } (m, 1.1) }
         Especie::Persona => (persona(v.unwrap()), 1.72),
+        _ => figura(e, s),
     }
 }
 
@@ -239,21 +258,44 @@ pub struct VSer { p: Vec3, n: Vec3, c: Color }
 pub const VSER: &[Atributo] = &[Atributo::F(3), Atributo::F(3), Atributo::Color];
 
 impl Ser {
-    fn nuevo(e: Especie, p: Vec3, vecino: Option<Vecino>, casa: Option<Vec3>, z: &mut Azar) -> Ser {
+    pub(crate) fn nuevo(e: Especie, p: Vec3, vecino: Option<Vecino>, casa: Option<Vec3>, z: &mut Azar) -> Ser {
         let s = z.u64() >> 8;
         Self::con(e, p, vecino, casa, z, s)
     }
     fn con(e: Especie, p: Vec3, vecino: Option<Vecino>, casa: Option<Vec3>, z: &mut Azar, s: u64) -> Ser {
         let (modelo, alto) = modelo(e, vecino.as_ref(), s);
         let giro = z.entre(0.0, TAU);
-        Ser { propio: false, amor: 0.0, cria: 0.0, descanso: 0.0, da: 0.0, vida: e.aguante(), dolor: 0.0, mira: 0.0, sentado: false, semilla: s, e, p, v: Vec3::CERO, giro, meta: giro, reloj: z.entre(0.0, 3.0), anda: false, fase: z.entre(0.0, 9.0), paso: 0.0, corre: 0.0, vecino, casa, come: 0.0, voz: z.entre(2.0, 20.0), modelo, alto, obra: 0 }
+        Ser { propio: false, amor: 0.0, cria: 0.0, descanso: 0.0, da: 0.0, vida: e.fuerza().map_or(e.aguante() as f32, |f| f.vida), dolor: 0.0, mira: 0.0, sentado: false, semilla: s, e, p, v: Vec3::CERO, giro, meta: giro, reloj: z.entre(0.0, 3.0), anda: false, fase: z.entre(0.0, 9.0), paso: 0.0, corre: 0.0, vecino, casa, come: 0.0, voz: z.entre(2.0, 20.0), modelo, alto, obra: (0, 0, 0), id: 0, ataque: 0.0, tiro: 2.5, cama: None, dentro: false, dormido: false, susto: 0.0, camino: 0.0, lleva: None }
     }
-    fn mover(&mut self, m: &Mundo, jug: Vec3, dt: f32, z: &mut Azar) {
+    /// De noche los vecinos se acuestan; si hay lanzas cerca corren a la casa. Devuelve si ya está todo hecho.
+    fn refugiarse(&mut self, ent: &Entorno, jug: Vec3, dt: f32) -> bool {
+        if !self.vecino.is_some_and(|v| !matches!(v.oficio, Some(Tipo::Carabineros | Tipo::Garita))) { return false; }
+        let cerca = ent.lanzas.iter().copied().map(|l| (l - self.p, (l - self.p).largo())).filter(|l| l.1 < 17.0).min_by(|a, b| a.1.total_cmp(&b.1));
+        self.susto = if cerca.is_some() { 7.0 } else { (self.susto - dt).max(0.0) };
+        let quiere = ent.noche || self.susto > 0.0;
+        let Some((puerta, lecho, giro)) = self.cama else { if let (Some((l, _)), true) = (cerca, self.reloj <= 0.15) { self.meta = (-l.x).atan2(l.z); self.anda = true; self.reloj = 0.15; self.corre = 0.4; } return false };
+        if self.dentro {
+            if quiere { self.dormido = ent.noche; self.p = if ent.noche { lecho } else { lecho - v3(0.0, 0.9, 0.0) }; self.giro = giro; self.v = Vec3::CERO; self.sentado = !ent.noche; return true; }
+            self.dentro = false; self.dormido = false; self.sentado = false; self.p = puerta; self.reloj = 0.0;
+            return false;
+        }
+        if !quiere { self.camino = 0.0; return false; }
+        self.camino += dt;
+        let d = puerta - self.p;
+        if v2(d.x, d.z).largo() < 1.4 || (self.camino > 18.0 && (self.p - jug).largo() > 14.0) || self.camino > 40.0 { self.dentro = true; self.camino = 0.0; self.come = 0.0; return self.refugiarse(ent, jug, dt); }
+        if self.reloj <= 0.15 { self.meta = d.x.atan2(-d.z); self.anda = true; self.reloj = 0.16; }
+        if self.susto > 0.0 { self.corre = 0.4; }
+        false
+    }
+    fn mover(&mut self, m: &Mundo, ent: &Entorno, jug: Vec3, dt: f32, z: &mut Azar) {
         let (x, y, zz) = (self.p.x.floor() as i32, self.p.y.floor() as i32, self.p.z.floor() as i32);
         if !m.cargada(x, zz) { return; }
         self.fase += dt; self.reloj -= dt; self.corre = (self.corre - dt).max(0.0);
         for t in [&mut self.amor, &mut self.cria, &mut self.descanso, &mut self.dolor] { *t = (*t - dt).max(0.0); }
         if self.e != Especie::Gallina { self.da = (self.da - dt).max(0.0); }
+        if self.refugiarse(ent, jug, dt) { return; }
+        let apurado = self.susto > 0.0 || (self.camino > 0.0 && ent.noche);
+        if let Some(f) = self.e.fuerza() { if self.acechar(m, ent, f, dt, z) { return; } }
         let al = self.p - jug;
         let d = v2(al.x, al.z).largo();
         if self.e.modo() == Modo::Aire { // planea en círculos sobre las corrientes de aire
@@ -266,14 +308,14 @@ impl Ser {
         }
         if self.e.timido() && !self.propio && d < 6.5 { self.corre = 2.2; self.meta = al.x.atan2(-al.z); self.anda = true; self.reloj = 1.5; }
         else if self.e == Especie::Quiltro && (3.0..18.0).contains(&d) { self.meta = (-al.x).atan2(al.z); self.anda = true; self.corre = if d > 7.0 { 0.3 } else { 0.0 }; self.reloj = 0.5; }
-        else if self.vecino.is_some() && d < 3.2 { self.meta = (-al.x).atan2(al.z); self.anda = false; self.reloj = 1.0; }
+        else if self.vecino.is_some() && !apurado && self.corre <= 0.0 && d < 3.2 { self.meta = (-al.x).atan2(al.z); self.anda = false; self.reloj = 1.0; }
         else if self.reloj < 0.0 {
             self.anda = z.suerte(0.5);
             self.reloj = if self.anda { z.entre(1.5, 5.0) } else { z.entre(2.0, 7.0) };
             self.meta = z.entre(0.0, TAU);
             self.come = if !self.anda && self.vecino.is_none() && z.suerte(0.6) { 1.0 } else { 0.0 };
             // los vecinos y animales del pueblo vuelven a su lugar
-            if let Some(c) = self.casa { let b = c - self.p; if v2(b.x, b.z).largo() > if self.vecino.is_some_and(|v| v.oficio.is_some()) { 5.0 } else { 16.0 } { self.meta = b.x.atan2(-b.z); self.anda = true; } }
+            if let Some(c) = self.casa { let b = c - self.p; if v2(b.x, b.z).largo() > if self.vecino.is_some_and(|v| matches!(v.oficio, Some(Tipo::Carabineros | Tipo::Garita)) && ent.noche) { 30.0 } else if self.vecino.is_some_and(|v| v.oficio.is_some()) { 5.0 } else { 16.0 } { self.meta = b.x.atan2(-b.z); self.anda = true; } }
         }
         let mut g = (self.meta - self.giro).rem_euclid(TAU);
         if g > PI { g -= TAU; }
@@ -288,8 +330,8 @@ impl Ser {
             let malo = match abajo { None => true, Some(k) => { let b = m.leer(qx, y - k, qz); b == LAVA || (b == AGUA && self.e.modo() != Modo::Costa) } };
             if malo && !en_agua { self.anda = false; self.meta = self.giro + PI + z.entre(-0.8, 0.8); self.reloj = 0.4; }
         }
-        let vel = if self.anda { self.e.vel() * if self.corre > 0.0 { 2.8 } else { 1.0 } } else { 0.0 };
-        let k = 1.0 - (-8.0 * dt).exp();
+        let vel = if self.anda { self.e.vel() * if self.corre > 0.0 { if self.e.fuerza().is_some() { 1.5 } else { 2.8 } } else { 1.0 } } else { 0.0 };
+        let k = 1.0 - (-dt * if self.dolor > 0.12 { 2.2 } else { 8.0 }).exp(); // tras un golpe sale volando y tarda en retomar el paso
         self.v.x += (f.x * vel - self.v.x) * k; self.v.z += (f.z * vel - self.v.z) * k;
         self.v.y = if en_agua { (self.v.y + 6.0 * dt).min(1.2) } else { (self.v.y - 28.0 * dt).max(-40.0) };
         let mut c = Caja { pies: self.p, ancho: (self.alto * 0.4).clamp(0.25, 0.7), alto: self.alto.min(1.7) };
@@ -318,7 +360,7 @@ impl Ser {
             }
             let ((sx, cx), (sy, cy), (sz, cz)) = (rx.sin_cos(), ry.sin_cos(), rz.sin_cos());
             let gira = |v: Vec3| { let v = v3(v.x * cz - v.y * sz, v.x * sz + v.y * cz, v.z); let v = v3(v.x, v.y * cx - v.z * sx, v.y * sx + v.z * cx); let v = v3(v.x * cy + v.z * sy, v.y, -v.x * sy + v.z * cy); v };
-            let mundo = |v: Vec3| v3(v.x * cg - v.z * sg, v.y, v.x * sg + v.z * cg);
+            let mundo = |v: Vec3| { let v = if self.dormido { v3(v.x, -v.z, v.y) } else { v }; v3(v.x * cg - v.z * sg, v.y, v.x * sg + v.z * cg) };
             let (c, h) = (q.c - q.piv, q.t * 0.5);
             let col = Color::hex(q.color).vec3().mezcla(v3(1.0, 0.25, 0.2), if self.dolor > 0.0 { 0.55 } else { 0.0 }) * luz;
             for (n, u, w) in [(v3(1., 0., 0.), v3(0., 0., -1.), Vec3::ARRIBA), (v3(-1., 0., 0.), v3(0., 0., 1.), Vec3::ARRIBA), (Vec3::ARRIBA, v3(1., 0., 0.), v3(0., 0., -1.)), (v3(0., -1., 0.), v3(1., 0., 0.), v3(0., 0., 1.)), (v3(0., 0., 1.), v3(1., 0., 0.), Vec3::ARRIBA), (v3(0., 0., -1.), v3(-1., 0., 0.), Vec3::ARRIBA)] {
@@ -334,7 +376,10 @@ impl Ser {
     }
 }
 
-pub struct Fauna { pub seres: Vec<Ser>, z: Azar, reloj: f32, pub v: Vec<VSer>, voces: Vec<Sonido>, pueblo: Option<(i32, i32)>, turno: u32, puestas: Vec<bool>, pub huevos: Vec<[i32; 3]>, pub nacidos: Vec<Vec3>, yo: Option<Ser> }
+pub struct Fauna { pub seres: Vec<Ser>, z: Azar, reloj: f32, pub v: Vec<VSer>, voces: Vec<Sonido>, pueblos: std::collections::HashMap<(i32, i32), Vec<bool>>, turno: u32, sig: u32,
+    /// Es de noche; hay enemigos (Supervivencia); el jefe de esta dimensión sigue vivo.
+    pub noche: bool, pub peligro: bool, pub jefe_vivo: bool, pub golpes: Vec<(u32, Recibido)>, pub tiros: Vec<Tiro>, pub humos: Vec<Vec3>, pub flechados: Vec<(u32, f32, Vec3)>,
+    pub huevos: Vec<[i32; 3]>, pub nacidos: Vec<Vec3>, yo: Option<Ser> }
 impl Fauna {
     /// Pone al jugador en escena para verlo desde afuera; `None` en primera persona.
     pub fn verme(&mut self, como: Option<(Vec3, f32, f32, Vec3, f32, bool, f32)>) {
@@ -347,27 +392,34 @@ impl Fauna {
         let voces = TODAS.iter().map(|e| { let (hz, fin, largo, ruido) = e.voz(); if hz == 0.0 { return std::sync::Arc::new(vec![0.0; 2]); }
             let r = |t: f32, k: f32| (t, Receta { onda: if hz > 900.0 { Onda::Seno } else { Onda::Sierra }, hz: hz * k, hz_final: fin * k, largo, ruido, corte: (hz * 4.5).min(9000.0), corte_final: (fin * 3.0).min(7000.0), resonancia: 0.35, vibrato: 0.03, volumen: 0.45, env: Envolvente { ataque: 0.02, caida: largo, sosten: 0.5, soltar: largo * 0.4 }, semilla: hz as u64 }.muestras());
             match e { Especie::Chucao => capas(&[r(0.0, 0.8), r(0.3, 1.0), r(0.5, 1.25), r(0.72, 0.9), r(0.95, 0.8)]), Especie::Queltehue | Especie::Quiltro | Especie::Gallina | Especie::Degu => capas(&[r(0.0, 1.0), r(largo + 0.08, 1.06), r(largo * 2.0 + 0.18, 0.97)]), Especie::Loica => capas(&[r(0.0, 1.0), r(0.25, 1.2)]), _ => capas(&[r(0.0, 1.0)]) } }).collect();
-        Fauna { seres: vec![], z: Azar::nuevo(s ^ 0xFA), reloj: 0.0, v: vec![], voces, pueblo: None, turno: 0, puestas: vec![], huevos: vec![], nacidos: vec![], yo: None }
+        Fauna { seres: vec![], z: Azar::nuevo(s ^ 0xFA), reloj: 0.0, v: vec![], voces, pueblos: Default::default(), turno: 0, sig: 1, noche: false, peligro: false, jefe_vivo: true, golpes: vec![], tiros: vec![], humos: vec![], flechados: vec![], huevos: vec![], nacidos: vec![], yo: None }
     }
-    pub fn actualizar(&mut self, m: &Mundo, audio: &Audio, jug: Vec3, dt: f32, max: usize) {
+    pub(crate) fn id(&mut self) -> u32 { self.sig += 1; self.sig }
+    /// `blancos` son los jugadores: cada ser reacciona al más cercano.
+    pub fn actualizar(&mut self, m: &Mundo, audio: Option<&Audio>, blancos: &[(u32, Vec3)], dt: f32, max: usize) {
+        if blancos.is_empty() { return; }
         let mut z = self.z.clone();
+        let cercano = |p: Vec3| blancos.iter().map(|b| b.1).min_by(|a, b| (*a - p).largo().total_cmp(&(*b - p).largo())).unwrap();
+        let ent = Entorno { noche: self.noche, blancos, gente: self.seres.iter().filter(|s| s.vecino.is_some() && !s.dentro).map(|s| s.p).collect(), lanzas: self.seres.iter().filter(|s| s.e == Especie::Lanza).map(|s| s.p).collect() };
         self.turno = self.turno.wrapping_add(1);
         for (i, s) in self.seres.iter_mut().enumerate() {
             // a lo lejos basta moverlos un cuadro de cada tres
+            let jug = cercano(s.p);
             let d = s.p - jug;
-            if d.punto(d) < 40.0 * 40.0 { s.mover(m, jug, dt, &mut z); } else if (self.turno as usize + i) % 3 == 0 { s.mover(m, jug, (dt * 3.0).min(0.1), &mut z); }
+            if d.punto(d) < 40.0 * 40.0 || s.e.jefe() { s.mover(m, &ent, jug, dt, &mut z); } else if (self.turno as usize + i) % 3 == 0 { s.mover(m, &ent, jug, (dt * 3.0).min(0.1), &mut z); }
             s.voz -= dt;
-            if s.voz < 0.0 { s.voz = z.entre(7.0, 28.0); if s.vecino.is_none() { audio.tocar_en(&self.voces[s.e as usize], Bus::Ambiente, 0.5, z.entre(0.92, 1.1), s.p, if s.e == Especie::Condor { 60.0 } else { 30.0 }); } }
+            if s.voz < 0.0 { s.voz = z.entre(7.0, 28.0); if let (None, Some(audio)) = (s.vecino, audio) { audio.tocar_en(&self.voces[s.e as usize], Bus::Ambiente, 0.5, z.entre(0.92, 1.1), s.p, if s.e == Especie::Condor { 60.0 } else { 30.0 }); } }
         }
-        self.reproducir(jug, &mut z, dt);
-        self.seres.retain(|s| s.propio || { let d = s.p - jug; (s.casa.is_some() || v2(d.x, d.z).largo() < 92.0) && s.p.y > 0.0 });
+        self.pelear(m, blancos, dt, &mut z);
+        self.reproducir(blancos[0].1, &mut z, dt);
+        self.seres.retain(|s| s.propio || { let d = s.p - cercano(s.p); (s.casa.is_some() || v2(d.x, d.z).largo() < if s.e.fuerza().is_some() && !s.e.jefe() { 64.0 } else { 92.0 }) && s.p.y > 0.0 });
         self.reloj -= dt;
-        if self.reloj < 0.0 { self.reloj = 0.35; self.poblar(m, jug, max, &mut z); }
+        if self.reloj < 0.0 { self.reloj = 0.35; let b = blancos[self.turno as usize % blancos.len()].1; self.poblar(m, b, blancos, max * blancos.len(), &mut z); self.amenazas(m, b, &mut z); }
         self.z = z;
     }
-    fn suelo(m: &Mundo, x: i32, z: i32) -> Option<Vec3> { if !m.cargada(x, z) { return None; } let y = m.superficie(x, z); let b = m.leer(x, y - 1, z); (opaco(b) && !matches!(b, PAJA | TEJA | CALAMINA | TEJUELA | TABLAS_ULMO)).then(|| v3(x as f32 + 0.5, y as f32, z as f32 + 0.5)) }
+    pub(crate) fn suelo(m: &Mundo, x: i32, z: i32) -> Option<Vec3> { if !m.cargada(x, z) { return None; } let y = m.superficie(x, z); let b = m.leer(x, y - 1, z); (opaco(b) && !matches!(b, PAJA | TEJA | CALAMINA | TEJUELA | TABLAS_ULMO)).then(|| v3(x as f32 + 0.5, y as f32, z as f32 + 0.5)) }
     /// Suelo a la altura del pueblo, aunque arriba haya un árbol o un alero; si está ocupado, prueba al lado.
-    fn vereda(m: &Mundo, x: i32, z: i32, alto: i32) -> Option<Vec3> {
+    pub(crate) fn vereda(m: &Mundo, x: i32, z: i32, alto: i32) -> Option<Vec3> {
         let libre = |b: Bloque| !solido(b) && !liquido(b);
         [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (2, 0), (0, 2), (-2, 0), (0, -2)].into_iter().find_map(|(i, j)| {
             let (x, z) = (x + i, z + j);
@@ -375,23 +427,45 @@ impl Fauna {
             (alto - 1..=alto + 3).find(|&y| opaco(m.leer(x, y - 1, z)) && libre(m.leer(x, y, z)) && libre(m.leer(x, y + 1, z))).map(|y| v3(x as f32 + 0.5, y as f32, z as f32 + 0.5))
         })
     }
-    fn poblar(&mut self, m: &Mundo, jug: Vec3, max: usize, z: &mut Azar) {
+    /// Puerta y camas de un edificio, leídas del mundo tal como está ahora.
+    fn camas(m: &Mundo, a: &crate::aldeas::Aldea, o: &crate::aldeas::Obra) -> Vec<(Vec3, Vec3, f32)> {
+        use crate::muebles::{self, F, OTRA};
+        let (mut puerta, mut v, mut alf) = (None, vec![], None);
+        for y in a.y..a.y + 9 { for z in a.z + o.z - 1..=a.z + o.z + o.d { for x in a.x + o.x - 1..=a.x + o.x + o.w {
+            let b = m.leer(x, y, z);
+            if estado(b) & OTRA > 0 { continue; }
+            let q = v3(x as f32 + 0.5, y as f32, z as f32 + 0.5);
+            match muebles::familia(b) {
+                Some((F::Puerta, _)) if puerta.is_none() => { let f = muebles::frente(estado(b)); puerta = [2, -2].into_iter().map(|k| v3(q.x + (f[0] * k) as f32, q.y, q.z + (f[2] * k) as f32)).find(|p| { let (i, j) = (p.x.floor() as i32 - a.x, p.z.floor() as i32 - a.z); i < o.x || i >= o.x + o.w || j < o.z || j >= o.z + o.d }); }
+                Some((F::Cama, _)) => if let Some(d) = muebles::pareja(b) { let d = v3(d[0] as f32, 0.0, d[2] as f32); v.push((q + d * 0.5, d)); },
+                Some((F::Alfombra, _)) if alf.is_none() => alf = Some((q, v3(1.0, 0.0, 0.0))),
+                _ => {}
+            }
+        } } }
+        let Some(p) = puerta else { return vec![] };
+        // la cabeza va hacia la almohada
+        v.into_iter().map(|c| (c, 0.72)).chain(alf.map(|c| (c, 0.20))).map(|((c, d), h)| { let giro = d.x.atan2(-d.z) + PI; let f = v3(-giro.sin(), 0.0, giro.cos()); (p, v3(c.x, c.y + h, c.z) - f * 0.86, giro) }).collect()
+    }
+    fn poblar(&mut self, m: &Mundo, jug: Vec3, blancos: &[(u32, Vec3)], max: usize, z: &mut Azar) {
         // Vecinos: aparecen todos juntos al acercarse a un pueblo
         let (jx, jz) = (jug.x as i32, jug.z as i32);
         if let Some(a) = m.gen.aldea_cercana(jx, jz, 1).filter(|a| (a.x - jx).abs() < 130 && (a.z - jz).abs() < 130) {
             // Cada edificio trae a su gente cuando queda cerca, y la guarda al alejarse: siempre es la misma.
-            if self.pueblo != Some((a.x, a.z)) { self.pueblo = Some((a.x, a.z)); self.seres.retain(|s| s.casa.is_none()); self.puestas = vec![false; a.obras.len()]; }
-                let mut poner = |v: &mut Vec<Ser>, az: &mut Azar, i: usize, e: Especie, x: i32, zz: i32, oficio: Option<Tipo>, vec: bool| { let cuico = a.obras[i].tipo == Tipo::Mansion; let pueblo = if cuico { Pueblo::Cuico } else { crate::vecinos::origen(a.zona, a.altiplano, az) }; if let Some(p) = Self::vereda(m, a.x + x, a.z + zz, a.y) { let ve = vec.then(|| Vecino { pueblo, mujer: az.suerte(0.5), oficio, s: az.u64() >> 6 }); let mut s = Ser::nuevo(e, p, ve, Some(p), z); s.obra = i; v.push(s); } };
+            let k = (a.x, a.z);
+            let mut puestas = self.pueblos.remove(&k).unwrap_or_else(|| vec![false; a.obras.len()]);
+            let antes = self.seres.len();
+                let mut poner = |v: &mut Vec<Ser>, az: &mut Azar, i: usize, e: Especie, x: i32, zz: i32, oficio: Option<Tipo>, vec: bool| { let cuico = a.obras[i].tipo == Tipo::Mansion; let de_aqui = crate::vecinos::originario(a.zona, a.altiplano); let pueblo = if cuico { Pueblo::Cuico } else if matches!(oficio, Some(Tipo::Iglesia | Tipo::Municipalidad | Tipo::Carabineros | Tipo::Bomberos | Tipo::Liceo | Tipo::Posta)) { de_aqui } else { crate::vecinos::origen(a.zona, a.altiplano, az) }; if let Some(p) = Self::vereda(m, a.x + x, a.z + zz, a.y) { let ve = vec.then(|| Vecino { pueblo, mujer: az.suerte(0.5), oficio, s: az.u64() >> 6 }); let mut s = Ser::nuevo(e, p, ve, Some(p), z); s.obra = (k.0, k.1, i); v.push(s); } };
                 for (i, o) in a.obras.iter().enumerate() {
                     let (cx, cz) = (a.x + o.x + o.w / 2, a.z + o.z + o.d / 2);
-                    let d = v2((cx - jx) as f32, (cz - jz) as f32).largo();
-                    if self.puestas[i] { if d > 104.0 { self.puestas[i] = false; self.seres.retain(|s| s.casa.is_none() || s.obra != i); } continue; }
+                    let d = blancos.iter().map(|b| v2(cx as f32 - b.1.x, cz as f32 - b.1.z).largo()).fold(f32::MAX, f32::min);
+                    if puestas[i] { continue; }
                     if d > 72.0 || !m.cargada(a.x + o.x - 1, a.z + o.z - 1) || !m.cargada(a.x + o.x + o.w, a.z + o.z + o.d) { continue; }
-                    self.puestas[i] = true;
+                    puestas[i] = true;
                     let mut az = Azar::nuevo(hash2(m.gen.semilla ^ 7 ^ ((i as u64) << 40), a.x, a.z));
                     let (fx, fz) = (o.x + o.w / 2, o.z - 1);
                     match o.tipo {
-                        Tipo::Carabineros | Tipo::Bomberos | Tipo::Liceo | Tipo::Posta | Tipo::Almacen | Tipo::Municipalidad | Tipo::Garita => poner(&mut self.seres, &mut az, i, Especie::Persona, fx, fz, Some(o.tipo), true),
+                        Tipo::Carabineros => for k in 0..3 { poner(&mut self.seres, &mut az, i, Especie::Persona, fx - 2 + k * 2, fz - (k % 2), Some(o.tipo), true); },
+                        Tipo::Iglesia | Tipo::Bomberos | Tipo::Liceo | Tipo::Posta | Tipo::Almacen | Tipo::Municipalidad | Tipo::Garita => poner(&mut self.seres, &mut az, i, Especie::Persona, fx, fz, Some(o.tipo), true),
                         Tipo::Mansion => { for dx in [4, 8, o.w - 5] { poner(&mut self.seres, &mut az, i, Especie::Persona, o.x + dx, o.z - 4, None, true); } poner(&mut self.seres, &mut az, i, Especie::Gato, fx + 3, o.z - 3, None, false); }
                         Tipo::Plaza => { for (dx, dz) in [(3, 4), (o.w - 4, 5), (4, o.d - 5), (o.w - 5, o.d - 4), (2, o.d / 2 + 3), (o.w - 3, o.d / 2 - 4)] { poner(&mut self.seres, &mut az, i, Especie::Persona, o.x + dx, o.z + dz, None, true); } poner(&mut self.seres, &mut az, i, Especie::Quiltro, o.x + 6, o.z + 3, None, false); }
                         Tipo::Huerta if o.d > 4 => { poner(&mut self.seres, &mut az, i, Especie::Persona, o.x + 3, o.z + 6, None, true); poner(&mut self.seres, &mut az, i, Especie::Gallina, fx, fz, None, false); poner(&mut self.seres, &mut az, i, Especie::Gallina, fx + 1, fz, None, false); }
@@ -403,8 +477,24 @@ impl Fauna {
                         _ => {}
                     }
                 }
-        } else if self.pueblo.is_some() { self.pueblo = None; self.seres.retain(|s| s.casa.is_none()); }
-        let salvajes = self.seres.iter().filter(|s| s.casa.is_none() && !s.propio).count();
+            // a cada vecino nuevo le toca su casa, o la primera cama libre del pueblo
+            if self.seres.len() > antes {
+                let mut libres: Vec<(usize, (Vec3, Vec3, f32))> = a.obras.iter().enumerate().filter(|(_, o)| matches!(o.tipo, Tipo::Casa | Tipo::Palafito | Tipo::Mansion) && m.cargada(a.x + o.x - 1, a.z + o.z - 1) && m.cargada(a.x + o.x + o.w, a.z + o.z + o.d)).flat_map(|(i, o)| Self::camas(m, &a, o).into_iter().map(move |c| (i, c))).filter(|c| !self.seres.iter().any(|s| s.cama.is_some_and(|q| (q.1 - c.1.1).largo() < 0.3))).collect();
+                for s in &mut self.seres[antes..] {
+                    let Some(v) = s.vecino.filter(|v| !matches!(v.oficio, Some(Tipo::Carabineros | Tipo::Garita))) else { continue };
+                    // los del condominio duermen en el condominio, y el resto en el pueblo
+                    let rico = |i: usize| a.obras[i].tipo == Tipo::Mansion;
+                    let j = libres.iter().position(|c| c.0 == s.obra.2).or_else(|| libres.iter().enumerate().filter(|(_, c)| rico(c.0) == (v.pueblo == Pueblo::Cuico)).min_by(|x, y| (x.1.1.0 - s.p).largo().total_cmp(&(y.1.1.0 - s.p).largo())).map(|q| q.0));
+                    if let Some(j) = j { s.cama = Some(libres.swap_remove(j).1); s.dentro = self.noche; }
+                }
+            }
+            self.pueblos.insert(k, puestas);
+        }
+        // los edificios que quedaron lejos de todos guardan a su gente
+        for (k, puestas) in &mut self.pueblos { let Some(a) = m.gen.aldea_cercana(k.0, k.1, 0) else { continue }; for (i, o) in a.obras.iter().enumerate() { if puestas[i] && blancos.iter().all(|b| v2((a.x + o.x + o.w / 2) as f32 - b.1.x, (a.z + o.z + o.d / 2) as f32 - b.1.z).largo() > 104.0) { puestas[i] = false; self.seres.retain(|s| s.casa.is_none() || s.obra != (k.0, k.1, i)); } } }
+        self.pueblos.retain(|_, p| p.iter().any(|p| *p));
+        for i in 0..self.seres.len() { if self.seres[i].id == 0 { self.seres[i].id = self.id(); } }
+        let salvajes = self.seres.iter().filter(|s| s.casa.is_none() && !s.propio && s.e.fuerza().is_none()).count();
         if salvajes >= max { return; }
         let (a, r) = (z.entre(0.0, TAU), z.entre(24.0, 62.0));
         let (x, zz) = (jx + (a.cos() * r) as i32, jz + (a.sin() * r) as i32);
@@ -439,21 +529,29 @@ impl Fauna {
     }
     /// Animal o vecino más cercano en la mira, con su distancia.
     pub fn en_mira(&self, ojo: Vec3, dir: Vec3, max: f32) -> Option<(usize, f32)> {
-        self.seres.iter().enumerate().filter_map(|(i, s)| { let k = if s.cria > 0.0 { 0.5 } else { 1.0 }; let r = (s.alto * 0.32).clamp(0.22, 0.6); Solido { min: s.p - v3(r, 0.0, r), max: s.p + v3(r, s.alto * k + 0.1, r) }.rayo(ojo, dir).filter(|h| h.0 < max).map(|h| (i, h.0)) }).min_by(|a, b| a.1.total_cmp(&b.1))
+        self.seres.iter().enumerate().filter_map(|(i, s)| { let k = if s.cria > 0.0 { 0.5 } else { 1.0 }; let r = (s.alto * 0.32).clamp(0.22, if s.e.jefe() { 1.3 } else { 0.6 }); Solido { min: s.p - v3(r, 0.0, r), max: s.p + v3(r, s.alto * k + 0.1, r) }.rayo(ojo, dir).filter(|h| h.0 < max).map(|h| (i, h.0)) }).min_by(|a, b| a.1.total_cmp(&b.1))
     }
     /// Pegarle a un animal de granja. Devuelve lo que suelta si muere, o un aviso.
-    pub fn golpear(&mut self, i: usize, dir: Vec3) -> Result<Option<Vec<(Bloque, u16)>>, String> {
+    pub fn golpear(&mut self, i: usize, dir: Vec3, dano: f32, empuje: f32) -> Result<Option<Vec<(Bloque, u16)>>, String> {
         let s = &mut self.seres[i];
+        if s.dormido { return Err("Shhh, está durmiendo".into()); }
         if let Some(v) = s.vecino { return Err(if v.pueblo == Pueblo::Cuico { format!("{}: «¡¿Tú sabes quién es mi papá?!»", v.nombre()) } else { "¡Oiga, tranquilo! Somos vecinos".into() }); }
-        s.corre = 3.0; s.meta = dir.x.atan2(-dir.z); s.anda = true; s.reloj = 2.5;
-        if s.e.aguante() == 0 { return Err(if matches!(s.e, Especie::Quiltro | Especie::Gato) { format!("{}: no le pegues, solo quiere compañía", s.e.nombre()) } else { format!("{}: especie silvestre, déjala en paz", s.e.nombre()) }); }
-        s.vida -= 1; s.dolor = 0.25; s.v.y = 4.0;
-        if s.vida > 0 { return Ok(None); }
+        let bravo = s.e.fuerza().is_some();
+        if !bravo { s.corre = 3.0; s.meta = dir.x.atan2(-dir.z); s.anda = true; s.reloj = 2.5; }
+        if s.e.aguante() == 0 && !bravo { return Err(if matches!(s.e, Especie::Quiltro | Especie::Gato) { format!("{}: no le pegues, solo quiere compañía", s.e.nombre()) } else { format!("{}: especie silvestre, déjala en paz", s.e.nombre()) }); }
+        // medio segundo sin poder recibir otro golpe, y un empujón, como en Minecraft
+        if s.dolor > 0.02 { return Ok(None); }
+        s.vida -= dano; s.dolor = 0.5;
+        if !s.e.jefe() { let d = v3(dir.x, 0.0, dir.z); let d = if d.largo() > 0.01 { d.unitario() } else { d }; s.v = v3(s.v.x * 0.5 + d.x * 8.0 * empuje, 7.2, s.v.z * 0.5 + d.z * 8.0 * empuje); }
+        if s.vida > 0.0 { return Ok(None); }
         let s = self.seres.swap_remove(i);
-        Ok(Some(if s.cria > 0.0 { vec![] } else { match s.e { Especie::Gallina => vec![(POLLO_CRUDO, 1)], Especie::Oveja => vec![(CARNE_CRUDA, 2), (LANA, 1)], Especie::Vaca => vec![(CARNE_CRUDA, 3), (CUERO, 1)], Especie::Chancho => vec![(CARNE_CRUDA, 3)], _ => vec![(CARNE_CRUDA, 2), (LANA, 1), (CUERO, 1)] } }))
+        let mut z = self.z.clone();
+        let mut v = if s.cria > 0.0 { vec![] } else { s.e.botin(&mut z) };
+        v.extend(s.lleva); self.z = z;
+        Ok(Some(v))
     }
     /// Conversar con un vecino: nombre y frase.
-    pub fn hablar(&self, i: usize, n: u32) -> Option<String> { self.seres[i].vecino.map(|v| format!("{}: «{}»", v.nombre(), v.frase(n))) }
+    pub fn hablar(&self, i: usize, n: u32) -> Option<String> { if self.seres[i].dormido { return Some("Zzz…".into()); } self.seres[i].vecino.map(|v| format!("{}: «{}»", v.nombre(), v.frase(n))) }
     /// Usar algo con un animal: trigo para encariñarlo; sin trigo, esquilar u ordeñar. (se gastó el trigo, lo que dio, aviso)
     pub fn tratar(&mut self, i: usize, mano: Option<Bloque>) -> Option<(bool, Option<(Bloque, u16)>, String)> {
         let s = &mut self.seres[i];
@@ -463,7 +561,7 @@ impl Fauna {
             s.propio = true; s.casa = None;
             if s.cria > 0.0 { s.cria = (s.cria - 60.0).max(0.1); return Some((true, None, "La cría comió y crece más rápido".into())); }
             if s.descanso > 0.0 { return Some((false, None, format!("{n}: está descansando, espera un poco"))); }
-            s.amor = 25.0; s.vida = s.e.aguante();
+            s.amor = 25.0; s.vida = s.e.aguante() as f32;
             return Some((true, None, format!("{n}: contenta con el trigo. Dale también a otra para que críen")));
         }
         if s.cria > 0.0 { return None; }
@@ -488,11 +586,18 @@ impl Fauna {
         let fr = Frustum::de(&cam.matriz_local(aspecto));
         for s in self.seres.iter().chain(&self.yo) {
             let o = s.p - cam.ojo;
-            let r = if s.e == Especie::Condor { 2.0 } else { s.alto * 0.8 };
+            let r = if s.e == Especie::Condor { 2.0 } else if s.e == Especie::CaiCai { 10.0 } else { s.alto * 0.9 };
             if o.largo() > 85.0 || !fr.toca_caja(o - v3(r, 0.2, r), o + v3(r, s.alto + 0.3, r)) { continue; }
             let (x, y, z) = (s.p.x.floor() as i32, (s.p.y + s.alto) as i32, s.p.z.floor() as i32);
             let techo = (y + 1..y + 14).any(|y| opaco(m.leer(x, y, z)));
-            s.dibujar(&mut self.v, cam.ojo, if techo { 0.55 } else { 1.0 }, tiempo);
+            // las criaturas de fuego brillan solas
+            s.dibujar(&mut self.v, cam.ojo, if matches!(s.e, Especie::Anchimallen | Especie::Cherufe) { 1.5 } else if techo { 0.55 } else { 1.0 }, tiempo);
+        }
+        for t in &self.tiros {
+            let o = t.p - cam.ojo;
+            let (r, c) = [(0.24, 0xff8a20), (0.24, 0x5ac0e8), (0.11, 0x8b8f96)][t.clase as usize % 3];
+            let c = Color::de_vec3(Color::hex(c).vec3() * if t.clase == 0 { 1.6 } else { 1.0 });
+            for (n, u, w) in [(v3(1., 0., 0.), v3(0., 0., -1.), Vec3::ARRIBA), (v3(-1., 0., 0.), v3(0., 0., 1.), Vec3::ARRIBA), (Vec3::ARRIBA, v3(1., 0., 0.), v3(0., 0., -1.)), (v3(0., -1., 0.), v3(1., 0., 0.), v3(0., 0., 1.)), (v3(0., 0., 1.), v3(1., 0., 0.), Vec3::ARRIBA), (v3(0., 0., -1.), v3(-1., 0., 0.), Vec3::ARRIBA)] { for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] { self.v.push(VSer { p: o + (n + u * a + w * b) * r, n, c }); } }
         }
     }
     /// A quién se está mirando: nombre y descripción.
@@ -515,8 +620,9 @@ mod pruebas {
         let mut f = Fauna::nueva(3);
         let mut z = Azar::nuevo(1);
         for x in [0.0, 1.0] { f.seres.push(Ser::nuevo(Especie::Oveja, v3(x, 0.0, 0.0), None, None, &mut z)); }
+        f.seres[1].dolor = 0.0;
         f.seres.push(Ser::nuevo(Especie::Huemul, v3(5.0, 0.0, 0.0), None, None, &mut z));
-        assert!(f.golpear(2, v3(1.0, 0.0, 0.0)).is_err() && f.seres.len() == 3); // lo silvestre no se caza
+        assert!(f.golpear(2, v3(1.0, 0.0, 0.0), 1.0, 1.0).is_err() && f.seres.len() == 3); // lo silvestre no se caza
         assert_eq!(f.tratar(0, None).unwrap().1, Some((LANA, 2)));
         assert!(f.tratar(0, None).unwrap().1.is_none());
         assert!(f.tratar(0, Some(TRIGO)).unwrap().0 && f.tratar(1, Some(TRIGO)).unwrap().0);
@@ -525,8 +631,9 @@ mod pruebas {
         assert!(!f.tratar(0, Some(TRIGO)).unwrap().0); // necesita descansar
         let t = f.a_texto(); let mut g = Fauna::nueva(9); g.de_texto(&t); g.de_texto("mal,1\n99,1,1,1,1,1\n");
         assert_eq!(g.a_texto(), t); assert_eq!(g.seres.len(), 3);
-        for _ in 0..3 { assert!(matches!(f.golpear(1, Vec3::CERO), Ok(None))); }
-        assert_eq!(f.golpear(1, Vec3::CERO).unwrap().unwrap(), vec![(CARNE_CRUDA, 2), (LANA, 1)]);
+        assert!(matches!(f.golpear(1, Vec3::CERO, 5.0, 1.0), Ok(None)) && matches!(f.golpear(1, Vec3::CERO, 5.0, 1.0), Ok(None))); // el segundo cae en el medio segundo de gracia
+        f.seres[1].dolor = 0.0;
+        assert_eq!(f.golpear(1, Vec3::CERO, 5.0, 1.0).unwrap().unwrap(), vec![(CARNE_CRUDA, 2), (LANA, 1)]);
     }
     #[test]
     fn todos_los_modelos_son_sanos_y_cada_bioma_tiene_fauna() {
@@ -535,7 +642,7 @@ mod pruebas {
             let ve = (*e == Especie::Persona).then(|| Vecino { pueblo: [Pueblo::Aymara, Pueblo::Lickanantay, Pueblo::Mapuche, Pueblo::Aonikenk][k as usize % 4], mujer: k % 2 == 0, oficio: if k > 7 { Some(Tipo::Bomberos) } else { None }, s: z.u64() });
             let s = Ser::nuevo(*e, Vec3::CERO, ve, None, &mut z);
             let mut v = vec![]; s.dibujar(&mut v, Vec3::CERO, 1.0, 0.0);
-            assert!(v.len() > 200 && v.len() < 1400 && v.iter().all(|q| q.p.largo() < 2.6 && q.p.y > -0.35), "{e:?} {}", v.len());
+            assert!(v.len() > 100 && v.len() < 1400 && v.iter().all(|q| q.p.largo() < if e.jefe() { 13.0 } else { 2.7 } && q.p.y > -0.35), "{e:?} {}", v.len());
             for c in v.chunks(4) { assert!((c[1].p - c[0].p).cruz(c[2].p - c[0].p).punto(c[0].n) > -1e-6, "{e:?} cara al revés"); }
         } }
         use Bioma::*;

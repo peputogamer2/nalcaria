@@ -3,10 +3,12 @@
 use crate::{aldeas::{Tipo, Zona}, fauna::{Pueblo, Vecino}};
 use puelche::prelude::*;
 
+/// El pueblo originario de cada zona: de ahí son el cura, la alcaldesa, los carabineros y el resto de los cargos.
+pub fn originario(zona: Zona, altiplano: bool) -> Pueblo { match zona { Zona::Norte => if altiplano { Pueblo::Aymara } else { Pueblo::Lickanantay }, Zona::Centro | Zona::Sur => Pueblo::Mapuche, Zona::Patagonia => Pueblo::Aonikenk } }
 /// Sortea de dónde es alguien que vive en un pueblo.
 pub fn origen(zona: Zona, altiplano: bool, z: &mut Azar) -> Pueblo {
     use Pueblo::*;
-    let local = match zona { Zona::Norte => if altiplano { Aymara } else { Lickanantay }, Zona::Centro | Zona::Sur => Mapuche, Zona::Patagonia => Aonikenk };
+    let local = originario(zona, altiplano);
     // (del lugar, chileno, venezolano, haitiano, peruano, colombiano)
     let p: [i32; 6] = match zona { Zona::Norte => [40, 18, 12, 4, 15, 11], Zona::Centro => [24, 30, 16, 12, 10, 8], Zona::Sur => [48, 26, 10, 7, 4, 5], Zona::Patagonia => [36, 32, 13, 5, 4, 10] };
     let mut k = z.entero(0, p.iter().sum());
@@ -61,7 +63,7 @@ impl Vecino {
         let m = self.mujer;
         match self.oficio {
             Some(Tipo::Carabineros) => if m { "carabinera" } else { "carabinero" }, Some(Tipo::Bomberos) => if m { "bombera" } else { "bombero" }, Some(Tipo::Liceo) => if m { "profesora del liceo" } else { "profesor del liceo" },
-            Some(Tipo::Municipalidad) => if m { "alcaldesa" } else { "alcalde" }, Some(Tipo::Posta) => if m { "enfermera" } else { "enfermero" }, Some(Tipo::Almacen) => if m { "almacenera" } else { "almacenero" }, Some(Tipo::Garita) => if m { "conserje del condominio" } else { "guardia del condominio" },
+            Some(Tipo::Iglesia) => if m { "religiosa" } else { "cura del pueblo" }, Some(Tipo::Municipalidad) => if m { "alcaldesa" } else { "alcalde" }, Some(Tipo::Posta) => if m { "enfermera" } else { "enfermero" }, Some(Tipo::Almacen) => if m { "almacenera" } else { "almacenero" }, Some(Tipo::Garita) => if m { "conserje del condominio" } else { "guardia del condominio" },
             _ => { let l = oficios(self.pueblo); let o = l[((self.s >> 4) % l.len() as u64) as usize]; if m { o.0 } else { o.1 } }
         }
     }
@@ -78,6 +80,11 @@ impl Vecino {
     /// Una frase distinta cada vez que se le habla.
     pub fn frase(&self, n: u32) -> &'static str {
         if self.oficio == Some(Tipo::Garita) { return ["Buenas. ¿A qué casa viene? ... Pase nomás, si yo tampoco soy de aquí.", "Aquí me saludan dos personas: el perro y el jardinero.", "Piden silencio. Hasta los pájaros firman el libro."][n as usize % 3]; }
+        if n % 2 == 0 { match self.oficio {
+            Some(Tipo::Carabineros) => return ["De noche salimos a buscar a los lanzas. Usted enciérrese en su casa.", "Si ve un lanza, avise. Y si se anima, écheme una mano.", "Donde hay más luz roban menos: ponga faroles."][(n / 2) as usize % 3],
+            Some(Tipo::Iglesia) => return ["La misa es a las doce, y después hay sopaipillas.", "La campana la tocamos cuando alguien necesita ayuda.", "Que tenga un buen camino."][(n / 2) as usize % 3],
+            Some(Tipo::Municipalidad) => return ["Estamos gestionando los faroles que faltan.", "¿El hoyo de la calle? Está en licitación.", "Este municipio atiende hasta las dos. Ya son las dos."][(n / 2) as usize % 3],
+            _ => {} } }
         let l = frases(self.pueblo);
         l[((self.s >> 9) as usize + n as usize) % l.len()]
     }

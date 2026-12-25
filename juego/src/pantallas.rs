@@ -197,6 +197,18 @@ pub fn muerte(a: &mut App, m: &mut Motor) {
     if m.ui().boton("Volver al pueblo", rect(c.x - 150.0, c.y - 18.0, 300.0, 52.0), Estilo::Principal) { a.partida.revivir(); a.pantalla = Pantalla::Jugando; }
     if m.ui().boton("Guardar y salir al inicio", rect(c.x - 150.0, c.y + 46.0, 300.0, 44.0), Estilo::Normal) { a.partida.revivir(); a.al_menu(m); }
 }
+/// Final del juego: aparece al vencer a Cai Cai Vilú.
+pub fn creditos(a: &mut App, m: &mut Motor) {
+    velo(m, 0.88);
+    let t = m.pintor.tamano();
+    a.form.baja += m.dt * 26.0;
+    let horas = a.partida.reloj / 3600.0;
+    let l: Vec<(String, f32, Color)> = [("Las aguas bajaron", 26.0, CREMA), ("", 14.0, CREMA), ("Cai Cai Vilú volvió a dormir al fondo del mar,", 11.0, CREMA), ("y por primera vez en siglos la niebla dejó ver la ciudad.", 11.0, CREMA), ("Los guardias soltaron las lanzas. Nadie supo qué decir.", 11.0, CREMA), ("Así que alguien puso la tetera.", 11.0, COBRE), ("", 24.0, CREMA), ("NALCARIA", 22.0, COBRE), ("Un juego de Mateo Zapata", 12.0, CREMA), ("Hecho con el motor Puelche", 11.0, CREMA), ("", 14.0, CREMA), ("Inspirado en relatos de los pueblos mapuche, huilliche,", 9.5, CREMA), ("aymara, lickanantay y aónikenk, y en la mitología de Chiloé", 9.5, CREMA), ("", 14.0, CREMA)].into_iter().map(|(s, k, c)| (s.to_string(), k, c)).chain([(format!("Jugaste {:.0} h {:.0} min en «{}»", horas.floor(), horas.fract() * 60.0, a.partida.nombre), 10.0, CREMA), (String::new(), 14.0, CREMA), ("El mundo sigue siendo tuyo".into(), 13.0, COBRE)]).collect();
+    let alto: f32 = l.iter().map(|q| q.1 * 2.3).sum();
+    let mut y = (t.y * 0.8 - a.form.baja).max(t.y * 0.46 - alto / 2.0);
+    for (s, k, c) in &l { if y > -40.0 && y < t.y { let f = ((t.y - y) / 90.0).clamp(0.0, 1.0); m.pintor.texto_peso(s, v2(t.x / 2.0, y), *k, if *k > 12.0 { 0.8 } else { 0.3 }, c.alfa(f), Alinear::Centro); } y += k * 2.3; }
+    if m.ui().boton("Seguir jugando", rect(t.x / 2.0 - 110.0, t.y - 62.0, 220.0, 44.0), Estilo::Principal) || m.entrada.pulsada(Tecla::Escape) { a.pantalla = Pantalla::Jugando; }
+}
 /// Corazón propio: dos lóbulos y punta, con brillo. `lleno` de 0 a 1.
 fn corazon(g: &mut Pintor, c: Vec2, r: f32, lleno: f32) {
     let f = |g: &mut Pintor, r: f32, k: Color| { g.circulo(c + v2(-r * 0.42, -r * 0.22), r * 0.52, k); g.circulo(c + v2(r * 0.42, -r * 0.22), r * 0.52, k); g.triangulo(c + v2(-r * 0.89, 0.02 * r), c + v2(r * 0.89, 0.02 * r), c + v2(0.0, r * 0.95), k); };
@@ -225,7 +237,8 @@ fn casilla(a: &App, p: &mut Pintor, r: Rect, q: Pila, encima: bool, elegido: boo
     p.caja_redonda(r, 8.0, Color::hex(if encima { 0x3b515d } else { 0x1d2b32 }).alfa(if encima { 0.95 } else { 0.78 }));
     if let Some((b, n)) = q {
         a.dib.icono(p, b, r.centro() - v2(0.0, 1.0), r.w * 0.36, 1.0);
-        if cuenta && n > 1 { let s = n.to_string(); p.texto_peso(&s, v2(r.derecha() - 4.2, r.abajo() - 12.8), 8.2, 1.6, Color::hex(0x0c1519), Alinear::Derecha); p.texto_peso(&s, v2(r.derecha() - 5.0, r.abajo() - 13.6), 8.2, 0.7, CREMA, Alinear::Derecha); }
+        if crate::utiles::se_gasta(b) { if n < 99 { let k = n as f32 / 99.0; let q = rect(r.x + 7.0, r.abajo() - 8.0, r.w - 14.0, 3.6); p.caja_redonda(q, 1.8, Color::hex(0x0c1519)); p.caja_redonda(rect(q.x, q.y, (q.w * k).max(3.6), q.h), 1.8, Color::de_vec3(v3(0.90, 0.22, 0.20).mezcla(v3(0.36, 0.82, 0.42), k))); } }
+        else if cuenta && n > 1 { let s = n.to_string(); p.texto_peso(&s, v2(r.derecha() - 4.2, r.abajo() - 12.8), 8.2, 1.6, Color::hex(0x0c1519), Alinear::Derecha); p.texto_peso(&s, v2(r.derecha() - 5.0, r.abajo() - 13.6), 8.2, 0.7, CREMA, Alinear::Derecha); }
     }
     if elegido { p.borde(r.crecer(2.5), 10.0, 2.5, COBRE); }
 }
@@ -276,6 +289,11 @@ pub fn hud(a: &mut App, m: &mut Motor) {
             if si && !tac { r.y -= 7.0; }
             casilla(a, g, r, p.bolsa.p[i], false, si, !p.libre);
         }
+        // jefe a la vista, y paso siguiente del camino
+        if let Some((n, k)) = p.jefe() { let r = rect(c.x - 190.0, if tac { 62.0 } else { 78.0 }, 380.0, 12.0); g.texto_peso(n, v2(c.x, r.y - 17.0), 11.0, 0.7, CREMA, Alinear::Centro); g.caja_redonda(r.crecer(2.5), 8.0, Color::hex(0x0c1519).alfa(0.8)); g.caja_redonda(rect(r.x, r.y, (r.w * k).max(12.0), r.h), 6.0, Color::hex(0xc8303c)); }
+        else if p.modo == Modo::Supervivencia && !(p.hitos & 1 << 14 > 0 && p.reloj > 30.0) { let s = p.siguiente(); let w = g.fuente.medir(s, 8.6) + 40.0; let r = rect(c.x - w / 2.0, if tac { 54.0 } else { 78.0 } , w, 22.0); g.caja_redonda(r, 9.0, Color::hex(0x101d23).alfa(0.5)); g.circulo(v2(r.x + 14.0, r.y + 11.0), 3.6, COBRE); g.texto(s, v2(r.x + 26.0, r.y + 6.0), 8.6, CREMA.alfa(0.92), Alinear::Izquierda); }
+        // carga del golpe
+        if p.modo == Modo::Supervivencia { let k = p.tras_golpe * crate::utiles::golpe(p.bolsa.actual()).1; if k < 1.0 && p.bolsa.actual().is_some_and(|b| crate::utiles::util(b).is_some()) { let r = rect(c.x - 16.0, c.y + 18.0, 32.0, 4.0); g.caja_redonda(r, 2.0, Color::rgba(0, 0, 0, 120)); g.caja_redonda(rect(r.x, r.y, (32.0 * k).max(4.0), 4.0), 2.0, CREMA); } }
         if let Some(b) = p.bolsa.actual() { let k = (2.4 - p.cambio_mano).clamp(0.0, 1.0); if k > 0.0 { let s = def(b).nombre; g.texto_peso(s, v2(c.x + 1.0, cs[0].y - 34.0 - if p.modo == Modo::Supervivencia && !tac { 24.0 } else { 0.0 }), 11.0, 1.6, Color::rgba(0, 0, 0, 150).alfa(k * 0.6), Alinear::Centro); g.texto_peso(s, v2(c.x, cs[0].y - 35.0 - if p.modo == Modo::Supervivencia && !tac { 24.0 } else { 0.0 }), 11.0, 0.6, CREMA.alfa(k), Alinear::Centro); } }
         if p.modo == Modo::Supervivencia {
             let (x0, x1, y) = if tac { (14.0, 14.0 + 2.0 * (10.0 * 20.0 + 12.0), 24.0) } else { (cs[0].x, cs[8].derecha(), cs[0].y - 16.0) };
@@ -347,8 +365,8 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
     } else if libre {
         m.ui().campo("buscar", if tac { rect(x0 + 90.0, o.y + 12.0, ancho - 94.0, 38.0) } else { rect(o.x + 204.0, o.y + 14.0, 200.0, 34.0) }, &mut a.form.busca, "Buscar…", 20);
         if tac { // pestañas con ícono al costado, para el pulgar izquierdo
-            for (i, b) in [PASTO, ROCA, TRONCO_ARAUCARIA, LADRILLO, HOJAS_ULMO, crate::muebles::mueble(crate::muebles::F::Silla, 0), EMPANADA].into_iter().enumerate() {
-                let k = (h - 70.0) / 7.0;
+            for (i, b) in [PASTO, ROCA, TRONCO_ARAUCARIA, LADRILLO, HOJAS_ULMO, crate::muebles::mueble(crate::muebles::F::Silla, 0), EMPANADA, PICOTA_HIERRO].into_iter().enumerate() {
+                let k = (h - 70.0) / 8.0;
                 let r = rect(o.x + 14.0, o.y + 58.0 + i as f32 * k, 58.0, k - 5.0);
                 let u = &mut m.ui();
                 let (_, c) = u.zona(&format!("pest{i}"), r);
@@ -356,15 +374,15 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
                 a.dib.icono(u.p, b, r.centro(), (r.h * 0.38).min(20.0), 1.0);
                 if c { a.form.grupo = i; a.form.baja = 0.0; }
             }
-        } else { for (i, n) in ["Todo", "Tierra", "Madera", "Obra", "Verde", "Muebles", "Comida"].iter().enumerate() {
+        } else { for (i, n) in ["Todo", "Tierra", "Madera", "Obra", "Verde", "Muebles", "Comida", "Útiles"].iter().enumerate() {
             let si = a.form.grupo == i;
-            if m.ui().boton(n, rect(o.x + 20.0 + i as f32 * 55.4, o.y + 62.0, 52.6, 30.0), if si { Estilo::Principal } else { Estilo::Normal }) { a.form.grupo = i; a.form.baja = 0.0; }
+            if m.ui().boton(n, rect(o.x + 20.0 + i as f32 * 48.5, o.y + 62.0, 46.6, 30.0), if si { Estilo::Principal } else { Estilo::Normal }) { a.form.grupo = i; a.form.baja = 0.0; }
         } }
         let sin = |s: &str| s.to_lowercase().replace('á', "a").replace('é', "e").replace('í', "i").replace('ó', "o").replace('ú', "u");
         let f = sin(&a.form.busca);
-        let salto = m.entrada.mando().pulsado(BotonMando::R1) as usize + 6 * m.entrada.mando().pulsado(BotonMando::L1) as usize;
-        if salto > 0 { a.form.grupo = (a.form.grupo + salto) % 7; a.form.baja = 0.0; }
-        let g = [None, Some(Grupo::Terreno), Some(Grupo::Madera), Some(Grupo::Construccion), Some(Grupo::Naturaleza), Some(Grupo::Muebles), Some(Grupo::Comida)][a.form.grupo];
+        let salto = m.entrada.mando().pulsado(BotonMando::R1) as usize + 7 * m.entrada.mando().pulsado(BotonMando::L1) as usize;
+        if salto > 0 { a.form.grupo = (a.form.grupo + salto) % 8; a.form.baja = 0.0; }
+        let g = [None, Some(Grupo::Terreno), Some(Grupo::Madera), Some(Grupo::Construccion), Some(Grupo::Naturaleza), Some(Grupo::Muebles), Some(Grupo::Comida), Some(Grupo::Herramientas)][a.form.grupo];
         let v: Vec<Bloque> = catalogo().filter(|b| { let d = def(*b); g.is_none_or(|g| g == d.grupo) && sin(d.nombre).contains(&f) }).collect();
         let filas = v.len().div_ceil(cols) as f32;
         lista(m, &mut a.form.baja, zona, L, filas * (L + E) - zona.h);
@@ -390,28 +408,37 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
         m.ui().interruptor("Solo lo que puedo hacer", rect(o.x + 22.0, o.y + 58.0, ancho - 4.0, 26.0), &mut a.form.posible);
         let sin = |s: &str| s.to_lowercase().replace('á', "a").replace('é', "e").replace('í', "i").replace('ó', "o").replace('ú', "u");
         let f = sin(&a.form.busca);
-        let lista: Vec<_> = RECETAS.iter().filter(|r| (!a.form.posible || a.partida.bolsa.cuantos(r.0) >= r.1 as u32) && sin(def(r.2).nombre).contains(&f)).copied().collect();
+        let horno = a.partida.cerca(crate::muebles::F::Horno);
+        let mut lista: Vec<_> = crate::utiles::UTILES.iter().filter(|r| (!a.form.posible || (a.partida.bolsa.alcanza(r) && (r.junto.is_none() || horno))) && sin(def(r.da).nombre).contains(&f)).collect();
+        // junto al horno, primero lo que se funde
+        if horno { lista.sort_by_key(|r| r.junto.is_none()); }
         let zona = rect(zona.x, o.y + 96.0, zona.w, h - 116.0);
         if lista.is_empty() { m.ui().etiqueta(if a.form.posible { "Junta materiales para fabricar cosas" } else { "Nada se llama así" }, zona.centro(), 10.0, Alinear::Centro); }
         self::lista(m, &mut a.form.baja, zona, 46.0, lista.len() as f32 * 52.0 - zona.h);
         m.pintor.recortar(Some(zona));
-        for (i, (de, n, a_, k)) in lista.iter().enumerate() {
+        for (i, q) in lista.iter().enumerate() {
             let r = rect(zona.x, zona.y + i as f32 * 52.0 - a.form.baja, zona.w - 10.0, 46.0);
             if !r.toca(&zona) { continue; }
-            let hay = a.partida.bolsa.cuantos(*de) >= *n as u32;
+            let sitio = q.junto.is_none() || horno;
+            let hay = sitio && a.partida.bolsa.alcanza(q);
             let u = &mut m.ui();
             let (s, c) = if zona.contiene(u.mouse) || u.en.con_mando { u.zona(&format!("rec{i}"), r) } else { (false, false) };
             u.p.caja_redonda(r, 8.0, Color::hex(if s && hay { 0x3b515d } else { 0x1d2b32 }).alfa(0.9));
-            let al = if hay { 1.0 } else { 0.35 };
-            a.dib.icono(u.p, *de, v2(r.x + 26.0, r.y + 23.0), 15.0, al); a.dib.icono(u.p, *a_, v2(r.x + 122.0, r.y + 23.0), 15.0, al);
-            u.p.texto(&format!("×{n}"), v2(r.x + 46.0, r.y + 19.0), 8.6, CREMA.alfa(al), Alinear::Izquierda); u.p.texto("→", v2(r.x + 82.0, r.y + 19.0), 9.0, COBRE.alfa(al), Alinear::Centro);
-            u.p.texto(&format!("×{k}  {}", def(*a_).nombre), v2(r.x + 142.0, r.y + 19.0), 9.0, CREMA.alfa(al), Alinear::Izquierda);
-            if s { globo = Some(format!("Necesitas {n} de {} (tienes {})", def(*de).nombre, a.partida.bolsa.cuantos(*de))); }
-            if c && hay {
-                let mut b = a.partida.bolsa.clone();
-                // solo se fabrica si el resultado cabe completo
-                if b.quitar(*de, *n) && b.agregar(*a_, *k) == 0 { a.partida.bolsa = b; } else { a.avisar("No te queda espacio en la bolsa"); }
+            let al: f32 = if hay { 1.0 } else { 0.35 };
+            let mut x = r.x + 22.0;
+            for (de, n) in &q.de {
+                let ya: f32 = if a.partida.bolsa.sirven(*de) >= *n as u32 { al } else { 0.35 };
+                a.dib.icono(u.p, *de, v2(x, r.y + 23.0), 14.0, ya.max(al * 0.5)); u.p.texto(&format!("×{n}"), v2(x + 15.0, r.y + 21.0), 8.0, CREMA.alfa(ya), Alinear::Izquierda); x += 48.0;
             }
+            let x = x.max(r.x + 118.0);
+            u.p.texto("→", v2(x - 12.0, r.y + 19.0), 9.0, COBRE.alfa(al), Alinear::Centro);
+            a.dib.icono(u.p, q.da, v2(x + 16.0, r.y + 23.0), 15.0, al);
+            let nombre = def(q.da).nombre;
+            u.p.texto(&if q.n > 1 && !crate::utiles::se_gasta(q.da) { format!("×{}  {nombre}", q.n) } else { nombre.to_string() }, v2(x + 36.0, r.y + if q.junto.is_some() { 12.0 } else { 19.0 }), 9.0, CREMA.alfa(al), Alinear::Izquierda);
+            if q.junto.is_some() { u.p.texto(if horno { "en el horno" } else { "necesitas un horno de barro cerca" }, v2(x + 36.0, r.y + 28.0), 7.6, COBRE.alfa(al.max(0.6)), Alinear::Izquierda); }
+            if s { globo = Some(q.de.iter().map(|(de, n)| format!("{n} de {} (tienes {})", if *de == TABLAS_LENGA { "cualquier tabla" } else { def(*de).nombre }, a.partida.bolsa.sirven(*de))).collect::<Vec<_>>().join(" + ")); }
+            // solo se fabrica si el resultado cabe completo
+            if c && hay && !a.partida.bolsa.fabricar(q) { a.avisar("No te queda espacio en la bolsa"); }
         }
         m.pintor.recortar(None);
     }
@@ -420,6 +447,17 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
     #[allow(non_snake_case)]
     let L = LB;
     m.ui().titulo("Tu bolsa", v2(b.x, o.y + 22.0), 14.0, Alinear::Izquierda);
+    // manta o coraza puesta
+    if !libre {
+        let r = rect(b.x + 8.0 * (L + E - 2.0), o.y + 12.0, L, L.min(46.0));
+        let u = &mut m.ui();
+        let (s, c) = u.zona("puesta", r);
+        casilla(a, u.p, r, a.partida.bolsa.puesta, s, false, true);
+        if a.partida.bolsa.puesta.is_none() { u.p.texto("coraza", r.centro() - v2(0.0, 4.0), 7.0, CREMA.alfa(0.45), Alinear::Centro); }
+        if s { globo = Some(a.partida.bolsa.puesta.map_or("Aquí va tu manta o coraza".into(), |q| format!("{}: {:.0} % menos daño", def(q.0).nombre, crate::utiles::coraza(q.0) * 4.0))); }
+        let bo = &mut a.partida.bolsa;
+        if c && bo.cursor.is_none_or(|q| crate::utiles::coraza(q.0) > 0.0) { std::mem::swap(&mut bo.cursor, &mut bo.puesta); }
+    }
     m.ui().etiqueta(if con { "A mueve la pila · X deja de a uno" } else if tac { "Toca una pila y después dónde dejarla" } else { "Clic mueve la pila · clic derecho deja de a uno" }, v2(b.x, o.y + 52.0), 8.6, Alinear::Izquierda);
     if !tac { m.ui().etiqueta(if con { "Y la cambia de lugar rápido · B cierra" } else { "Mayús + clic la cambia de lugar rápido" }, v2(b.x, o.y + 70.0), 8.6, Alinear::Izquierda); }
     let fila2 = b.y + 3.0 * (L + E) + if tac { 34.0 } else { 46.0 };
@@ -604,7 +642,7 @@ pub fn aviso(a: &mut App, m: &mut Motor) {
     let t = m.pintor.tamano();
     let k = a.aviso.1.min(0.4) / 0.4;
     let w = m.pintor.fuente.medir(&a.aviso.0, 10.0) + 36.0;
-    let y = if m.entrada.tactil { 58.0 } else { 74.0 };
+    let y = if m.entrada.tactil { 58.0 } else { 74.0 } + if a.pantalla == Pantalla::Jugando && a.partida.modo == Modo::Supervivencia { 28.0 } else { 0.0 };
     m.pintor.caja_redonda(rect((t.x - w) / 2.0, y, w, 34.0), 10.0, Color::hex(0x101d23).alfa(0.88 * k));
     m.pintor.texto(&a.aviso.0, v2(t.x / 2.0, y + 12.0), 10.0, CREMA.alfa(k), Alinear::Centro);
 }

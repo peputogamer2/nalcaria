@@ -1,6 +1,6 @@
 //! Nalcaria: un mundo de cubos original inspirado en los paisajes de Chile, sobre el motor Puelche.
 #![allow(clippy::too_many_arguments)]
-mod aldeas; mod clima; mod vecinos; mod teclas; mod bloques; mod dibujo; mod fauna; mod genera; mod guardado; mod inventario; mod jugador; mod malla; mod mundo; mod partida; mod pantallas; mod sonidos; mod tactil; mod muebles; mod texturas; mod usar; mod actualiza; mod vida;
+mod aldeas; mod clima; mod vecinos; mod teclas; mod bloques; mod dibujo; mod fauna; mod genera; mod guardado; mod inventario; mod jugador; mod malla; mod mundo; mod partida; mod pantallas; mod sonidos; mod tactil; mod muebles; mod texturas; mod usar; mod actualiza; mod vida; mod utiles; mod enemigos; mod dimension; mod aventura;
 
 use dibujo::*;
 use guardado::Ficha;
@@ -56,10 +56,11 @@ impl Opciones {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Pantalla { Cofre, Muerte, Novedades, Inicio, Mundos, Nuevo, Opciones, Jugando, Pausa, Inventario, Controles }
+pub enum Pantalla { Cofre, Muerte, Novedades, Inicio, Mundos, Nuevo, Opciones, Jugando, Pausa, Inventario, Controles, Creditos }
 
 pub struct Vista { semilla: u64, x: f32, z: f32, hora: f32, giro: f32, inc: f32, alto: f32, archivo: String }
-pub struct App { pub dib: Dibujante, pub son: sonidos::Sonidos, pub op: Opciones, pub pantalla: Pantalla, pub vuelve: Pantalla, pub partida: Partida, pub form: pantallas::Formulario, pub info: bool, pub aviso: (String, f32), vista: Option<Vista>, pub medir: Option<(f32, u32)>, pub tactil: tactil::Tactil, reloj: Option<std::time::Instant>, pub act: actualiza::Actualizador, corre: bool, palanca: Option<usize>, /// Milisegundos de los últimos cuadros, para el gráfico de rendimiento.
+pub struct App { pub dib: Dibujante, pub son: sonidos::Sonidos, pub op: Opciones, pub pantalla: Pantalla, pub vuelve: Pantalla, pub partida: Partida, pub form: pantallas::Formulario, pub info: bool, pub aviso: (String, f32), vista: Option<Vista>, pub medir: Option<(f32, u32)>, pub tactil: tactil::Tactil, reloj: Option<std::time::Instant>, pub act: actualiza::Actualizador, corre: bool, /// Doble toque a «adelante» para correr: hora del último y si sigue corriendo.
+    trote: (f32, bool), palanca: Option<usize>, /// Milisegundos de los últimos cuadros, para el gráfico de rendimiento.
     pub cuadros: std::collections::VecDeque<f32> }
 
 impl App {
@@ -111,6 +112,8 @@ impl Juego for App {
         if self.pantalla == Pantalla::Jugando && self.partida.lista && !self.partida.vida.viva() { self.pantalla = Pantalla::Muerte; }
         for t in std::mem::take(&mut self.partida.avisos) { self.avisar(t); }
         if self.partida.cofre.is_some() && self.pantalla == Pantalla::Jugando { self.pantalla = Pantalla::Cofre; self.form.una = false; }
+        if std::mem::take(&mut self.partida.taller) && self.pantalla == Pantalla::Jugando { self.abrir_inventario(); }
+        if self.partida.creditos && self.pantalla == Pantalla::Jugando { self.partida.creditos = false; self.form.baja = 0.0; self.pantalla = Pantalla::Creditos; }
         if mando.pausa { self.pantalla = Pantalla::Pausa; self.partida.guardar(); }
         if mando.vista { self.cambiar_vista(); }
         if mando.inventario { self.abrir_inventario(); }
@@ -123,6 +126,7 @@ impl Juego for App {
             Pantalla::Cofre => { pantallas::hud(self, m); pantallas::inventario(self, m); }
             Pantalla::Pausa => pantallas::pausa(self, m),
             Pantalla::Muerte => pantallas::muerte(self, m),
+            Pantalla::Creditos => pantallas::creditos(self, m),
             Pantalla::Opciones => pantallas::opciones(self, m),
             Pantalla::Controles => pantallas::controles(self, m),
             _ => pantallas::inicio(self, m),
@@ -153,8 +157,9 @@ impl App {
         let s = 0.0022 * self.op.sens;
         use teclas::Accion::*;
         let (baja, nueva) = (|a| self.op.teclas.baja(e, a), |a| self.op.teclas.pulsada(e, a));
+        if nueva(Adelante) { self.trote = (self.partida.reloj, self.partida.reloj - self.trote.0 < 0.3); } else if !baja(Adelante) { self.trote.1 = false; }
         let eje = |a, b| baja(b) as i32 as f32 - baja(a) as i32 as f32;
-        tactil::Mando { punto: None, vuelo_libre: self.op.vuelo_libre, lado: eje(Izquierda, Derecha), frente: eje(Atras, Adelante), salto: baja(Saltar), salto_nuevo: nueva(Saltar), abajo: baja(Agacharse), correr: baja(Correr), volar: nueva(Volar),
+        tactil::Mando { punto: None, vuelo_libre: self.op.vuelo_libre, lado: eje(Izquierda, Derecha), frente: eje(Atras, Adelante), salto: baja(Saltar), salto_nuevo: nueva(Saltar), abajo: baja(Agacharse), correr: baja(Correr) || self.trote.1, volar: nueva(Volar),
             mira: e.mov * s, romper: baja(Romper), romper_nuevo: nueva(Romper), colocar: baja(Colocar), colocar_nuevo: nueva(Colocar), tomar: nueva(Tomar),
             casilla: (0..9).find(|i| e.pulsada(Tecla::TODAS[Tecla::N1 as usize + i])), inventario: false, pausa: false, vista: false }
     }
@@ -179,9 +184,9 @@ pub fn iniciar() {
         m.audio.musica(Some(son.musica()));
         m.rendimiento.nivel = op.nivel;
         op.aplicar(m);
-        let mut app = App { dib: Dibujante::nuevo()?, son, op, pantalla: Pantalla::Inicio, vuelve: Pantalla::Inicio, partida: Partida::de_menu(), form: Default::default(), info: false, aviso: (String::new(), 0.0), vista, medir: medir.then_some((0.0, 0)), tactil: Default::default(), reloj: None, act: Default::default(), corre: false, palanca: None, cuadros: Default::default() };
+        let mut app = App { dib: Dibujante::nuevo()?, son, op, pantalla: Pantalla::Inicio, vuelve: Pantalla::Inicio, partida: Partida::de_menu(), form: Default::default(), info: false, aviso: (String::new(), 0.0), vista, medir: medir.then_some((0.0, 0)), tactil: Default::default(), reloj: None, act: Default::default(), corre: false, trote: (-9.0, false), palanca: None, cuadros: Default::default() };
         if app.vista.is_none() && !medir { app.act.revisar(); }
-        if let Some(v) = &app.vista { app.partida = Partida::nueva(None, "Vista".into(), v.semilla, partida::Modo::Libre); app.partida.clima.fijo = match std::env::var("TIEMPO").as_deref() { Ok("tormenta") => clima::Pronostico::Tormenta, Ok("lluvia") => clima::Pronostico::Lluvia, _ => clima::Pronostico::Despejado }; app.partida.jug.caja.pies = v3(v.x, 100.0, v.z); app.pantalla = Pantalla::Jugando; }
+        if let Some(v) = &app.vista { app.partida = Partida::nueva(None, "Vista".into(), v.semilla, partida::Modo::Libre); app.partida.clima.fijo = match std::env::var("TIEMPO").as_deref() { Ok("tormenta") => clima::Pronostico::Tormenta, Ok("lluvia") => clima::Pronostico::Lluvia, _ => clima::Pronostico::Despejado }; if let Some(d) = std::env::var("DIM").ok().and_then(|d| d.parse().ok()) { app.partida.cambiar_mundo(d); } app.partida.muestra = std::env::var_os("MUESTRA").is_some(); app.partida.jug.caja.pies = v3(v.x, 100.0, v.z); app.pantalla = Pantalla::Jugando; }
         if medir { app.partida = Partida::nueva(None, "Medir".into(), 11, partida::Modo::Libre); app.partida.jug.caja.pies.y += 25.0; app.partida.jug.vuela = true; app.pantalla = Pantalla::Jugando; }
         Ok(app)
     });

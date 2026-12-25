@@ -12,7 +12,7 @@ impl Default for Vida { fn default() -> Self { Vida { salud: MAX, hambre: MAX, a
 pub struct Esfuerzo { pub camina: f32, pub corre: bool, pub salta: bool, pub nada: bool, pub caida: f32, pub sin_aire: bool, pub en_lava: bool }
 
 /// Cuánta hambre quita cada cosa que se come.
-pub fn comida(b: Bloque) -> f32 { match b { EMPANADA => 9.0, SOPAIPILLA => 6.0, PAN => 5.0, CURANTO => 14.0, PASTEL_CHOCLO => 12.0, COMPLETO | POROTOS_RIENDAS => 10.0, GUISO_QUINOA | MILCAO => 9.0, HUMITA | KUCHEN => 8.0, PAPAS_FRITAS => 6.0, PEBRE | FRUTILLA | TOMATE | MAIZ => 3.0, PAPA | ZAPALLO | POROTO | QUINOA | AJI | MERKEN => 1.0, CAZUELA => 10.0, CARNE_ASADA => 8.0, POLLO_ASADO => 7.0, PAN_TOSTADO => 7.0, HUEVO_FRITO => 4.0, JUGO | LECHE => 3.0, MATE | CARNE_CRUDA => 2.0, HUEVO | POLLO_CRUDO => 1.0, PARRA => 3.0, NALCA => 2.0, COPIHUE => 1.0, _ => 0.0 } }
+pub fn comida(b: Bloque) -> f32 { match b { EMPANADA => 9.0, SOPAIPILLA => 6.0, PAN => 5.0, CURANTO => 14.0, PASTEL_CHOCLO => 12.0, COMPLETO | POROTOS_RIENDAS => 10.0, GUISO_QUINOA | MILCAO => 9.0, HUMITA | KUCHEN => 8.0, PAPAS_FRITAS => 6.0, PEBRE | FRUTILLA | TOMATE | MAIZ => 3.0, PAPA | ZAPALLO | POROTO | QUINOA | AJI | MERKEN => 1.0, CAZUELA => 10.0, CARNE_ASADA => 8.0, POLLO_ASADO => 7.0, PAN_TOSTADO => 7.0, HUEVO_FRITO => 4.0, JUGO | LECHE => 3.0, MATE | CARNE_CRUDA => 2.0, HUEVO | POLLO_CRUDO => 1.0, PARRA => 3.0, NALCA => 2.0, PINON => 4.0, COCHAYUYO => 3.0, RUMPA => 3.0, COPIHUE => 1.0, _ => 0.0 } }
 
 impl Vida {
     pub fn viva(&self) -> bool { self.salud > 0.0 }

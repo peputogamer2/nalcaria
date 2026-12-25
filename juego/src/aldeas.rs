@@ -337,7 +337,7 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
         Tipo::Municipalidad => {
             let c = achicar(16, 11);
             p.cuerpo(&c, 8, publico, piso, 2, false);
-            p.caja([c.x + 1, 4, c.z + 1], [c.x + c.w - 2, 4, c.z + c.d - 2], TABLAS_ULMO); p.caja([c.x + 1, 4, c.z + c.d - 3], [c.x + 3, 4, c.z + c.d - 2], AIRE);
+            p.caja([c.x + 1, 4, c.z + 1], [c.x + c.w - 2, 4, c.z + c.d - 2], TABLAS_ULMO); p.caja([c.x + 2, 4, c.z + c.d - 2], [c.x + 4, 4, c.z + c.d - 2], AIRE); // solo sobre los peldaños: arriba queda piso al lado
             for k in 0..4 { p.m(c.x + 4 - k, 1 + k, c.z + c.d - 2, F::Peldano, 2, 1); }
             for x in [c.x + 7, c.x + 10, c.x + 13] { p.m(x, 1, c.z + 6, F::Escritorio, 2, 2); p.m(x, 1, c.z + 5, F::Silla, 2, 2); p.prendido(x, 2, c.z + 6, F::Computador, 0, 0); p.m(x, 1, c.z + 8, F::Silla, 2, 0); }
             for x in [c.x + 1, c.x + 2] { p.m(x, 1, c.z + 1, F::Banca, 2, 2); } for x in c.x + 11..c.x + 14 { p.m(x, 1, c.z + 1, F::Estante, 2, 2); }
@@ -376,10 +376,14 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
             let a1 = Obra { x: x0, z: z0 + d - 8, w, d: 8, ..*o };
             let a2 = Obra { x: x0, z: z0, w: 7, d: d - 7, ..*o };
             for c in [a2, a1] { p.cuerpo(&c, 7, muro, piso, 1, c.w == 7); p.caja([c.x + 1, 4, c.z + 1], [c.x + c.w - 2, 4, c.z + c.d - 2], TABLAS_LENGA); }
+            // una escalera por pabellón, y salas arriba
+            p.caja([x1 - 5, 4, z0 + d - 2], [x1 - 2, 4, z0 + d - 2], AIRE); for k in 0..4 { p.m(x1 - 2 - k, 1 + k, z0 + d - 2, F::Peldano, 2, 1); }
+            p.caja([x0 + 1, 4, z0 + 2], [x0 + 1, 4, z0 + 5], AIRE); for k in 0..4 { p.m(x0 + 1, 1 + k, z0 + 5 - k, F::Peldano, 2, 2); }
+            for x in (x0 + 3..x1 - 6).step_by(3) { p.m(x, 5, a1.z + 3, F::Mesa, 1, 0); p.m(x, 5, a1.z + 2, F::Silla, 1, 2); } for x in x0 + 5..x0 + 8 { p.m(x, 6, z0 + d - 2, F::Pizarron, 0, 0); } for z in z0 + 7..z0 + 11 { p.m(x0 + 1, 5, z, F::Estante, 1, 1); }
             p.caja([x0, 8, z0], [x0 + 6, 8, z0 + d - 1], CALAMINA); p.caja([x0, 8, a1.z], [x1, 8, a1.z + 7], CALAMINA);
             p.caja([x0 + 7, 0, z0], [x1, 0, a1.z - 1], VEREDA); let m = (x0 + 7 + x1) / 2; p.caja([m, 1, a1.z], [m, 2, a1.z], AIRE);
             for x in (x0 + 3..x1).step_by(3) { for z in [a1.z + 2, a1.z + 4] { if x == (a1.x * 2 + a1.w - 1) / 2 { continue; } p.m(x, 1, z, F::Mesa, 1, 0); p.m(x, 1, z - 1, F::Silla, 1, 2); } } for x in x0 + 5..x0 + 9 { p.m(x, 2, z0 + d - 2, F::Pizarron, 0, 0); } p.m(x0 + 10, 1, z0 + d - 3, F::Escritorio, 1, 0); p.m(x0 + 10, 1, z0 + d - 2, F::Silla, 1, 0);
-            for z in z0 + 2..z0 + 6 { p.m(x0 + 1, 1, z, F::Estante, 1, 1); } for z in [z0 + 8, z0 + 11] { p.m(x0 + 2, 1, z, F::Mesa, 1, 0); p.m(x0 + 3, 1, z, F::Mesa, 1, 0); p.prendido(x0 + 2, 2, z, F::Computador, 0, 0); p.m(x0 + 2, 1, z - 1, F::Silla, 1, 2); p.m(x0 + 3, 1, z - 1, F::Silla, 1, 2); } p.m(x0 + 4, 1, z0 + 2, F::Bombo, 0, 0); p.m(x0 + 4, 1, z0 + 1, F::Guitarra, 0, 2);
+            for z in [z0 + 8, z0 + 11] { p.m(x0 + 2, 1, z, F::Mesa, 1, 0); p.m(x0 + 3, 1, z, F::Mesa, 1, 0); p.prendido(x0 + 2, 2, z, F::Computador, 0, 0); p.m(x0 + 2, 1, z - 1, F::Silla, 1, 2); p.m(x0 + 3, 1, z - 1, F::Silla, 1, 2); } p.m(x0 + 4, 1, z0 + 2, F::Bombo, 0, 0); p.m(x0 + 4, 1, z0 + 1, F::Guitarra, 0, 2);
             p.bandera(x1 - 4, z0 + 1); p.caja([x0 + 7, 1, z0], [x1, 1, z0], CERCO); p.caja([m, 1, z0], [m + 1, 1, z0], AIRE);
         }
         Tipo::Posta => {
@@ -573,6 +577,36 @@ mod puertas {
 }
 #[cfg(test)]
 mod lugares {
-    #[test] #[ignore]
+    #[test]     fn escaleras() {
+        use super::*; use crate::jugador::*;
+        let (mut n, mut mal) = (0, vec![]);
+        for (x, z) in [(-954, 588), (173, -1349), (-1347, -1692), (1337, 197)] {
+            let g = Generador::con_version(2026, VERSION);
+            let a = g.aldea_cercana(x, z, 1).unwrap();
+            let mut m = crate::mundo::Mundo::nuevo(2026, VERSION, None, 9);
+            for o in a.obras.iter().filter(|o| matches!(o.tipo, Tipo::Municipalidad | Tipo::Liceo | Tipo::Mansion)) {
+                let q = v3((a.x + o.x) as f32, 80.0, (a.z + o.z) as f32);
+                for _ in 0..3000 { m.cargar_sin_dibujar(q); if (-2..=3).all(|i| (-2..=3).all(|j| m.cargada(a.x + o.x + i * 16, a.z + o.z + j * 16))) { break; } std::thread::sleep(std::time::Duration::from_millis(3)); }
+                for z in a.z + o.z..a.z + o.z + o.d { for x in a.x + o.x..a.x + o.x + o.w {
+                    let b = m.leer(x, a.y + 1, z);
+                    if !muebles::es(b, F::Peldano) { continue; }
+                    let f = muebles::frente(estado(b)); // lado bajo
+                    if !muebles::es(m.leer(x - f[0], a.y + 2, z - f[2]), F::Peldano) { continue; }
+                    n += 1;
+                    let mut j = Jugador::nuevo(v3(x as f32 + 0.5 + f[0] as f32 * 0.9, a.y as f32 + 1.0, z as f32 + 0.5 + f[2] as f32 * 0.9));
+                    j.puede_volar = false; j.giro = (-f[0] as f32).atan2(f[2] as f32);
+                    for _ in 0..240 { j.mover(&m, Orden { frente: 1.0, ..Default::default() }, 1.0 / 60.0); }
+                    let sube = j.caja.pies.y;
+                    let p = j.caja.pies;
+                    // arriba se puede salir de la escalera caminando hacia algún lado
+                    let sale = [1.0f32, -1.0, 0.0].iter().any(|l| { let mut j = j.clone(); for _ in 0..60 { j.mover(&m, Orden { lado: *l, frente: 1.0 - l.abs(), ..Default::default() }, 1.0 / 60.0); } j.caja.pies.y > a.y as f32 + 4.9 && v2(j.caja.pies.x - p.x, j.caja.pies.z - p.z).largo() > 1.0 }) || v2(p.x - x as f32, p.z - z as f32).largo() > 5.0;
+                    if sube < a.y as f32 + 4.9 || !sale { mal.push(format!("{:?} en {x},{z}: llega a {:.1} y sale {sale}", o.tipo, sube - a.y as f32)); }
+                } }
+            }
+        }
+        assert!(n >= 8 && mal.is_empty(), "{n} escaleras; malas: {mal:#?}");
+    }
+    #[test]
+    #[ignore]
     fn listar() { let g = crate::genera::Generador::con_version(2026, 2); for (x, z) in [(-954, 588), (173, -1349), (-1347, 588)] { if let Some(a) = g.aldea_cercana(x, z, 1) { for o in &a.obras { println!("OBRA {:?} {:?} x{} z{} {}x{} y{}", a.zona, o.tipo, a.x + o.x, a.z + o.z, o.w, o.d, a.y); } } } }
 }

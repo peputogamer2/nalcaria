@@ -13,16 +13,16 @@ pub fn indice(x: usize, y: usize, z: usize) -> usize { y * 256 + z * 16 + x }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum Bioma { Oceano, Playa, Pradera, DesiertoFlorido, Salar, SelvaValdiviana, BosqueDeLengas, Araucania, Estepa, PatagoniaNevada, Cordillera, Volcan,
-    DesiertoAtacama, Altiplano, MatorralCentral, ValleCentral, Chiloe, Arrayanes, CampoDeHielo }
+    DesiertoAtacama, Altiplano, MatorralCentral, ValleCentral, Chiloe, Arrayanes, CampoDeHielo, MincheMapu, CiudadCesares }
 impl Bioma {
     pub fn nombre(self) -> &'static str {
         match self { Bioma::Oceano => "Océano", Bioma::Playa => "Playa", Bioma::Pradera => "Pradera", Bioma::DesiertoFlorido => "Desierto florido", Bioma::Salar => "Salar", Bioma::SelvaValdiviana => "Selva valdiviana",
             Bioma::BosqueDeLengas => "Bosque de lengas", Bioma::Araucania => "Araucanía", Bioma::Estepa => "Estepa", Bioma::PatagoniaNevada => "Patagonia nevada", Bioma::Cordillera => "Cordillera", Bioma::Volcan => "Volcán",
-            Bioma::DesiertoAtacama => "Desierto de Atacama", Bioma::Altiplano => "Altiplano", Bioma::MatorralCentral => "Matorral central", Bioma::ValleCentral => "Valle central", Bioma::Chiloe => "Chiloé", Bioma::Arrayanes => "Bosque de arrayanes", Bioma::CampoDeHielo => "Campo de hielo" }
+            Bioma::DesiertoAtacama => "Desierto de Atacama", Bioma::Altiplano => "Altiplano", Bioma::MatorralCentral => "Matorral central", Bioma::ValleCentral => "Valle central", Bioma::Chiloe => "Chiloé", Bioma::Arrayanes => "Bosque de arrayanes", Bioma::CampoDeHielo => "Campo de hielo", Bioma::MincheMapu => "Minche Mapu", Bioma::CiudadCesares => "Ciudad de los Césares" }
     }
 }
 #[derive(Clone, Copy)]
-pub struct Punto { pub alto: i32, pub bioma: Bioma, pub temp: f32, pub hum: f32, crater: bool, colada: bool, /// 1 dentro del terreno de un pueblo.
+pub struct Punto { pub alto: i32, pub bioma: Bioma, pub temp: f32, pub hum: f32, pub(crate) crater: bool, pub(crate) colada: bool, /// 1 dentro del terreno de un pueblo.
     pub pueblo: f32 }
 /// Último pueblo consultado: evita buscarlo de nuevo por cada bloque.
 #[derive(Default)]
@@ -32,7 +32,7 @@ pub const VERSION: u32 = 2;
 
 pub struct Columna { pub b: Bloques, pub tinte: [u16; 256], pub bioma: [Bioma; 256] }
 
-pub struct Generador { pub semilla: u64, pub version: u32, aldeas: Mutex<HashMap<(i32, i32), Option<Arc<Aldea>>>>, cont: Ruido, mont: Ruido, detalle: Ruido, clima: Ruido, cueva_a: Ruido, cueva_b: Ruido, rio: Ruido }
+pub struct Generador { pub semilla: u64, pub version: u32, aldeas: Mutex<HashMap<(i32, i32), Option<Arc<Aldea>>>>, cont: Ruido, pub(crate) mont: Ruido, pub(crate) detalle: Ruido, clima: Ruido, cueva_a: Ruido, cueva_b: Ruido, pub(crate) rio: Ruido }
 
 impl Generador {
     pub fn nuevo(semilla: u64) -> Generador { Self::con_version(semilla, VERSION) }
@@ -60,7 +60,7 @@ impl Generador {
     }
     /// El pueblo de una celda de la grilla, si hay. Solo depende de la semilla.
     pub fn aldea(&self, gx: i32, gz: i32) -> Option<Arc<Aldea>> {
-        if self.version < 2 { return None; }
+        if self.version < 2 || self.version >= 100 { return None; }
         if let Some(a) = self.aldeas.lock().unwrap().get(&(gx, gz)) { return a.clone(); }
         let h = hash2(self.semilla ^ 0xA1DE, gx, gz);
         let g = aldeas::CELDA;
@@ -92,6 +92,7 @@ impl Generador {
     /// Altura y bioma de un punto del mapa, con los pueblos ya considerados.
     pub fn punto(&self, x: i32, z: i32) -> Punto { self.punto_con(x, z, &mut Memo::default()) }
     fn punto_con(&self, x: i32, z: i32, m: &mut Memo) -> Punto {
+        if self.version >= 100 { return crate::dimension::punto(self, x, z); }
         let mut p = self.crudo(x, z);
         if self.version < 2 { return p; }
         if let Some(a) = self.aldea_en(x, z, m) {
@@ -163,6 +164,7 @@ impl Generador {
     fn boca(&self, x: i32, z: i32) -> f32 { self.rio.d2(x as f32 / 70.0 + 300.0, z as f32 / 70.0) }
 
     pub fn columna(&self, cx: i32, cz: i32) -> Columna {
+        if self.version >= 100 { return crate::dimension::columna(self, cx, cz); }
         let (ox, oz) = (cx * 16, cz * 16);
         let mut memo = Memo::default();
         let puntos: [Punto; 256] = std::array::from_fn(|i| self.punto_con(ox + (i % 16) as i32, oz + (i / 16) as i32, &mut memo));
@@ -230,6 +232,20 @@ impl Generador {
                         if matches!(b[i], ROCA | BASALTO | GREDA) { b[i] = que; }
                     }
                     match az.entero(0, 6) { 0 => x += 1, 1 => x -= 1, 2 => y += 1, 3 => y -= 1, 4 => z += 1, _ => z -= 1 }
+                }
+            }
+        }
+        // Minerales de la Supervivencia. Con su propio azar, para no mover nada de lo anterior.
+        if self.version > 1 {
+            let mut az = Azar::nuevo(hash2(self.semilla ^ 0x0E0, cx, cz));
+            let seco = puntos[136].bioma == Bioma::DesiertoAtacama || puntos[136].bioma == Bioma::DesiertoFlorido;
+            for (que, veces, bajo, techo, largo) in [(VETA_HIERRO, 12, 4, 74, 10), (VETA_PLATA, 4, 4, 36, 8), (VETA_ORO, 3, 4, 30, 8), (OBSIDIANA, 3, 4, 13, 12), (CALICHE, if seco { 5 } else { 0 }, 58, 96, 26)] {
+                for _ in 0..veces {
+                    let (mut x, mut y, mut z) = (az.entero(0, 16), az.entero(bajo, techo), az.entero(0, 16));
+                    for _ in 0..largo {
+                        if (0..16).contains(&x) && (0..16).contains(&z) && (3..ALTO as i32).contains(&y) { let i = indice(x as usize, y as usize, z as usize); if matches!(b[i], ROCA | BASALTO | GREDA | GREDA_CLARA) { b[i] = que; } }
+                        match az.entero(0, 6) { 0 => x += 1, 1 => x -= 1, 2 => y += 1, 3 => y -= 1, 4 => z += 1, _ => z -= 1 }
+                    }
                 }
             }
         }
@@ -382,6 +398,7 @@ impl Generador {
 
     /// Busca tierra firme agradable cerca del origen para empezar.
     pub fn inicio(&self) -> Vec3 {
+        if self.version >= 100 { return crate::dimension::inicio(self); }
         // de la versión 2 en adelante se parte junto a un pueblo; mejor si es del centro
         if self.version > 1 {
             let mut v: Vec<_> = (-5..=5).flat_map(|z| (-5..=5).map(move |x| (x, z))).filter_map(|(x, z)| self.aldea(x, z)).collect();

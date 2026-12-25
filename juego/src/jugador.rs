@@ -2,7 +2,7 @@
 use crate::{bloques::*, mundo::Mundo};
 use puelche::prelude::*;
 
-pub const ALTO: f32 = 1.75;
+pub const ALTO: f32 = 1.8;
 /// Impulso de salto: sube 1,25 bloques, lo justo para un escalón con holgura.
 const SALTO: f32 = 9.1;
 #[derive(Clone)]
@@ -16,8 +16,13 @@ pub struct Orden { pub lado: f32, pub frente: f32, pub salto: bool, pub salto_nu
 pub struct Suceso { pub paso: bool, pub aterriza: f32, pub entra_agua: bool }
 
 impl Jugador {
-    pub fn nuevo(p: Vec3) -> Jugador { Jugador { caja: Caja { pies: p, ancho: 0.6, alto: ALTO }, v: Vec3::CERO, giro: 0.0, inc: 0.0, vuela: false, suelo: false, en_agua: false, ojos_en_agua: false, agachado: false, corre: false, ojo: 1.6, paso: 0.0, ultimo_salto: 9.0, velocidad_vuelo: 11.0, auto_salto: false, en_lava: false, borde: 0.0, quiere_salto: 0.0, solidos: vec![], puede_volar: true } }
+    pub fn nuevo(p: Vec3) -> Jugador { Jugador { caja: Caja { pies: p, ancho: 0.6, alto: ALTO }, v: Vec3::CERO, giro: 0.0, inc: 0.0, vuela: false, suelo: false, en_agua: false, ojos_en_agua: false, agachado: false, corre: false, ojo: 1.62, paso: 0.0, ultimo_salto: 9.0, velocidad_vuelo: 11.0, auto_salto: false, en_lava: false, borde: 0.0, quiere_salto: 0.0, solidos: vec![], puede_volar: true } }
     pub fn ojo(&self) -> Vec3 { self.caja.pies + v3(0.0, self.ojo, 0.0) }
+    /// Empujón de un golpe: medio impulso propio, 8 m/s hacia atrás y un saltito.
+    pub fn empujar(&mut self, de: Vec3, k: f32) {
+        let d = self.caja.pies - de; let d = v3(d.x, 0.0, d.z); let d = if d.largo() > 0.01 { d.unitario() } else { Vec3::CERO };
+        self.v = v3(self.v.x * 0.5 + d.x * 8.0 * k, if self.suelo { 7.2 } else { self.v.y.max(2.0) }, self.v.z * 0.5 + d.z * 8.0 * k); self.suelo = false; self.vuela = false;
+    }
     pub fn dir(&self) -> Vec3 { Vec3::desde_angulos(self.giro, self.inc) }
     /// Avanza en pasos cortos y parejos: se siente igual a 30 o a 144 cuadros por segundo.
     pub fn mover(&mut self, m: &Mundo, mut o: Orden, dt: f32) -> Suceso {
@@ -52,9 +57,9 @@ impl Jugador {
         if d.largo() > 1.0 { d = d.unitario(); }
         // Volar hacia donde se mira: para subir basta mirar arriba y avanzar.
         let mira_y = if o.vuelo_libre && self.vuela && self.inc.abs() > 0.2 { self.inc.sin() * o.frente } else { 0.0 };
-        let vel = if self.vuela { self.velocidad_vuelo * if self.corre { 2.0 } else { 1.0 } } else if self.en_lava { 1.2 } else if self.en_agua { if self.corre { 3.9 } else { 2.4 } } else if self.agachado { 1.4 } else if self.corre { 5.7 } else { 4.35 };
+        let vel = if self.vuela { self.velocidad_vuelo * if self.corre { 2.0 } else { 1.0 } } else if self.en_lava { 1.2 } else if self.en_agua { if self.corre { 3.9 } else { 2.4 } } else if self.agachado { 1.295 } else if self.corre { 5.612 } else { 4.317 };
         // En el suelo se responde al instante; en el aire se conserva el impulso y solo se corrige.
-        let agarre = if self.vuela { if d.largo() > 0.05 { 6.0 } else { 9.0 } } else if self.en_agua || self.en_lava { 5.0 } else if self.suelo { 13.0 } else { 2.2 };
+        let agarre = if self.vuela { if d.largo() > 0.05 { 6.0 } else { 9.0 } } else if self.en_agua || self.en_lava { 5.0 } else if self.suelo { 12.1 } else { 1.9 };
         let k = 1.0 - (-agarre * dt).exp();
         self.v.x += (d.x * vel - self.v.x) * k;
         self.v.z += (d.z * vel - self.v.z) * k;
@@ -72,7 +77,7 @@ impl Jugador {
             self.v.y = ((self.v.y - 32.0 * dt) * (-0.4 * dt).exp()).max(-60.0);
             if (o.salto && self.suelo) || (self.quiere_salto > 0.0 && self.borde > 0.0) {
                 self.v.y = SALTO; self.suelo = false; self.borde = 0.0; self.quiere_salto = 0.0;
-                if self.corre { self.v += frente * 3.4; } // correr y saltar da un envión
+                if self.corre { self.v += frente * 4.0; } // correr y saltar da un envión
             }
         }
         let caida = self.v.y;
@@ -111,7 +116,7 @@ impl Jugador {
         let n = v2(self.caja.pies.x - p.x, self.caja.pies.z - p.z).largo();
         if n < 1e-4 * dt { self.v.x *= 0.5; self.v.z *= 0.5; }
         if self.suelo && !self.vuela { let a = self.paso; self.paso += n; if (a / 2.1) as i32 != (self.paso / 2.1) as i32 { s.paso = true; } }
-        let meta = if self.agachado { 1.36 } else { 1.6 };
+        let meta = if self.agachado { 1.27 } else { 1.62 };
         self.ojo += (meta - self.ojo) * (1.0 - (-14.0 * dt).exp());
         s
     }
