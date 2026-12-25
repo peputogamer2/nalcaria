@@ -1,5 +1,44 @@
 [
  {
+  "tag_name": "v0.5.0",
+  "body": "- La Supervivencia ahora tiene principio y final: arriba de la pantalla ves el paso que sigue.\n- Picotas, hachas, palas, echonas y corvos de lenga, piedra, cobre, hierro y litio. Cada material se gasta y sirve para sacar otros.\n- Minerales de Chile: carbón, cobre, hierro, plata, oro, litio y salitre, que además abona la siembra.\n- Taller con recetas de varios ingredientes. Los metales se funden junto a un horno de barro.\n- Manta de cuero y corazas: póntelas con clic derecho.\n- Peleas como en Minecraft: el golpe se carga, pega más fuerte si vas cayendo, empuja, y hay medio segundo de gracia. También el caminar, el salto y el correr con doble W.\n- De noche los vecinos se acuestan y salen lanzas a robar. Los carabineros los persiguen, los vecinos corren a la casa y tú puedes ayudar. En los pueblos con condominio casi no hay.\n- Criaturas de los cuentos chilenos: Tue-tué, Calchona, Chupacabras, Culebrón, Trauco, Imbunche, Anchimallén y Camahueto.\n- Dos mundos nuevos: la Minche Mapu y la Ciudad de los Césares, cada uno con su jefe.\n- El cura, la alcaldesa, los carabineros y los demás cargos son del pueblo originario de cada zona.\n- Las escaleras de la municipalidad ya no chocan con el techo, y el liceo tiene segundo piso de verdad.\n- La lava ya no se puede picar: para taparla, pon un bloque encima.",
+  "published_at": "2026-12-25T05:22:51Z",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "Nalcaria-Launcher.exe",
+    "size": 651264,
+    "digest": "sha256:15e1a77a92120e4ba4ed939453a3cd2d1ae65ec61f7828d5b21d2d896f0cf122",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.5.0/Nalcaria-Launcher.exe"
+   },
+   {
+    "name": "Nalcaria.apk",
+    "size": 1557467,
+    "digest": "sha256:f81d21ab43044e5b5c4ffde9ecc7237962077809eefced1f4ea517230d5e6f6d",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.5.0/Nalcaria.apk"
+   },
+   {
+    "name": "Nalcaria.exe",
+    "size": 1753600,
+    "digest": "sha256:1ac0f0cda98f0c72c9c4a31c20ed322ae83cad9d78ed9ec934d42968ced78bf8",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.5.0/Nalcaria.exe"
+   },
+   {
+    "name": "juego-arm64-b1.so",
+    "size": 1494136,
+    "digest": "sha256:b97e6669697da26e71e4a467023c8c91facebc1262895712c961ec6829528f45",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.5.0/juego-arm64-b1.so"
+   },
+   {
+    "name": "juego-armv7-b1.so",
+    "size": 1155860,
+    "digest": "sha256:1c5ba7e3739834df2420a079e324fee36fc2664454ca21ac5efabf4cf092ab5a",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.5.0/juego-armv7-b1.so"
+   }
+  ]
+ },
+ {
   "tag_name": "v0.4.0",
   "body": "- Llueve y nieva de verdad según la zona: Chiloé pasa mojado, Atacama casi nunca. Hay truenos, y bajo techo no te mojas.\n- La nieve cae en capas que se juntan en el suelo y se derriten donde hace calor.\n- Vecinos nuevos: venezolanos, haitianos, peruanos, colombianos y chilenos, además de los pueblos originarios. Háblales con clic derecho.\n- Barrio alto: algunos pueblos tienen un condominio cerrado con mansiones, piscina y cuicos.\n- Puertas despejadas: las casas del centro ahora miran a la calle.\n- Mandos de Xbox, PlayStation y Switch, en PC y celular, también en los menús y el inventario.\n- Cambia todos los controles en Opciones, e invierte los clics si quieres.\n- F5 cambia la vista y F3 muestra rendimiento, posición, clima y un gráfico de cuadros.\n- Celular: desde esta versión el juego se actualiza solo y se reinicia, sin instalar otro APK. El botón de correr va sobre la palanca, como en Bedrock.\n- El launcher también se actualiza solo.",
   "published_at": "2026-12-25T04:55:31Z",
