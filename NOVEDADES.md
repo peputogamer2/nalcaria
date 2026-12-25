@@ -1,3 +1,11 @@
+# 0.4.0
+- Se juega con mando, en PC y en celular. Conéctalo y listo: puedes mezclarlo con el teclado o los dedos.
+- Palancas para caminar y mirar, R2 rompe, L2 coloca o usa, A salta, B se agacha, Y abre el inventario y L3 corre.
+- Menús, inventario y baúles se recorren con la cruceta. A elige, B vuelve, X deja de a uno e Y mueve rápido.
+- Para escribir el nombre del mundo con mando aparece un teclado en pantalla.
+- Con mando en el celular se esconden los botones táctiles.
+- Si el mando se desconecta, el juego se pone en pausa.
+
 # 0.3.0
 - Más de 300 objetos con forma propia: puertas que se abren, portones, cercos, ventanas, escaleras, losas, tejados y muebles.
 - Los muebles sirven: duerme en la cama, siéntate, guarda en baúles, lee, prende la tele o la radio, toca guitarra.

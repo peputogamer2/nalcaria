@@ -44,7 +44,7 @@ impl Partida {
                 if matches!(f, F::Puerta | F::Porton) { let d = frente(e + 1); for s in [-1, 1] { let k = [c[0] + d[0] * s, c[1], c[2] + d[2] * s]; let o = self.b(k); if familia(o).is_some_and(|q| q.0 == f) && estado(o) & (GIRO | ACTIVO) == e & (GIRO | ACTIVO) && (f == F::Porton || estado(o) & ESPEJO != e & ESPEJO) { self.estado_de(k, |e| e ^ ACTIVO); } } }
                 sonar(if f == F::Cortina { &son.cajon } else { &son.puerta }, 0.7, if e & ACTIVO > 0 { 0.85 } else { 1.05 });
             }
-            Uso::Sentarse(h) => { if self.asiento.is_none() { let v = self.jug.caja.pies; self.asiento = Some((v3(q.x, c[1] as f32 + h / 16.0 - 0.52, q.z), v)); self.jug.v = Vec3::CERO; self.jug.vuela = false; self.decir(if m.entrada.tactil { "Mueve la palanca para levantarte" } else { "Camina o salta para levantarte" }); sonar(&son.cajon, 0.3, 1.3); if f == F::Bano { sonar(&son.chorro, 0.5, 0.7); } } }
+            Uso::Sentarse(h) => { if self.asiento.is_none() { let v = self.jug.caja.pies; self.asiento = Some((v3(q.x, c[1] as f32 + h / 16.0 - 0.52, q.z), v)); self.jug.v = Vec3::CERO; self.jug.vuela = false; self.decir(if m.entrada.tactil || m.entrada.con_mando { "Mueve la palanca para levantarte" } else { "Camina o salta para levantarte" }); sonar(&son.cajon, 0.3, 1.3); if f == F::Bano { sonar(&son.chorro, 0.5, 0.7); } } }
             Uso::Dormir => {
                 self.inicio = self.jug.caja.pies; // desde ahora se despierta aquí
                 if (0.23..0.76).contains(&self.hora) { self.decir("Todavía es de día. Si te pasa algo, despertarás aquí"); } else { self.dormir = 0.01; }

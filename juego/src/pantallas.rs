@@ -25,6 +25,20 @@ fn desliza(m: &Motor, z: Rect) -> f32 {
     let rueda = if z.contiene(m.mouse()) { m.entrada.rueda * 52.0 } else { 0.0 };
     rueda + if m.entrada.tactil { m.entrada.deslizar(|p| z.contiene(p / e)).y / e } else { 0.0 }
 }
+/// Mueve una lista con la rueda, el dedo o la palanca derecha. Con el mando además baja sola para que siempre asome
+/// el renglón que sigue. `alto` es el de un renglón, o cero si no hay nada que elegir.
+fn lista(m: &mut Motor, baja: &mut f32, z: Rect, alto: f32, tope: f32) {
+    let tope = tope.max(0.0);
+    let mut d = -desliza(m, z);
+    if m.entrada.con_mando { d -= m.entrada.mando().der.y * m.dt * 900.0; }
+    *baja = (*baja + d).clamp(0.0, tope);
+    let (p, medio) = (m.mouse(), alto / 2.0);
+    if !m.entrada.con_mando || alto <= 0.0 || p.x < z.x || p.x > z.derecha() || p.y < z.y - medio + 2.0 || p.y > z.abajo() + medio - 2.0 { return; }
+    let (arriba, abajo) = (z.y + medio + 14.0, z.abajo() - medio - 14.0);
+    let antes = *baja;
+    *baja = (antes + if p.y > abajo { p.y - abajo } else { (p.y - arriba).min(0.0) }).clamp(0.0, tope);
+    m.entrada.mouse.y -= (*baja - antes) * m.escala();
+}
 fn velo(m: &mut Motor, a: f32) { let t = m.pintor.tamano(); m.pintor.caja(rect(0.0, 0.0, t.x, t.y), Color::hex(0x0a1418).alfa(a)); }
 
 pub fn inicio(a: &mut App, m: &mut Motor) {
@@ -46,10 +60,14 @@ pub fn inicio(a: &mut App, m: &mut Motor) {
             if u.boton("Opciones", rect(54.0, 266.0 - k * 0.6, 322.0, 48.0), Estilo::Normal) { a.vuelve = Pantalla::Inicio; a.pantalla = Pantalla::Opciones; }
             if u.boton("Novedades", rect(54.0, 324.0 - k * 0.6, 322.0, 48.0), Estilo::Normal) { a.form.baja = 0.0; a.pantalla = Pantalla::Novedades; }
             if u.boton("Salir", rect(54.0, 382.0 - k * 0.6, 322.0, 40.0), Estilo::Fantasma) { m.salir(); }
-            if !m.entrada.tactil { for (i, (k, v)) in [("WASD", "caminar"), ("Espacio", "saltar · dos veces: volar (Libre)"), ("Mayús", "bajar · agacharse"), ("Control", "correr"), ("Clic", "izquierdo rompe, derecho coloca"), ("E", "inventario"), ("F3", "cambiar la vista")].iter().enumerate() {
-                let y = 438.0 + i as f32 * 24.0;
-                m.pintor.texto_peso(k, v2(58.0, y), 9.0, 0.5, COBRE, Alinear::Izquierda);
-                m.pintor.texto(v, v2(138.0, y), 9.0, CREMA.alfa(0.8), Alinear::Izquierda);
+            let teclas: &[(&str, &str)] = if m.entrada.con_mando { &[("Palancas", "caminar y mirar · L3 corre"), ("A · B", "saltar · agacharse"), ("R2 · L2", "romper · colocar o usar"), ("L1 · R1", "cambiar de bloque"), ("Y · X", "inventario · tomar bloque"), ("R3", "cambiar la vista"), ("Arriba", "volar (Libre)")] } else { &[("WASD", "caminar"), ("Espacio", "saltar · dos veces: volar (Libre)"), ("Mayús", "bajar · agacharse"), ("Control", "correr"), ("Clic", "izquierdo rompe, derecho coloca"), ("E", "inventario"), ("F3", "cambiar la vista")] };
+            // en el celular solo hace falta la del mando, y va a la derecha porque abajo no cabe
+            let (x, y0) = if baja(m) { (478.0, 52.0) } else { (58.0, 438.0) };
+            if baja(m) && m.entrada.con_mando { m.ui().panel(rect(x - 22.0, y0 - 20.0, 330.0, 206.0)); }
+            if !baja(m) || m.entrada.con_mando { for (i, (k, v)) in teclas.iter().enumerate() {
+                let y = y0 + i as f32 * 24.0;
+                m.pintor.texto_peso(k, v2(x, y), 9.0, 0.5, COBRE, Alinear::Izquierda);
+                m.pintor.texto(v, v2(x + 80.0, y), 9.0, CREMA.alfa(0.8), Alinear::Izquierda);
             } }
             m.pintor.texto(concat!("Versión ", env!("CARGO_PKG_VERSION"), " · motor Puelche"), v2(58.0, t.y - 36.0), 8.0, CREMA.alfa(0.45), Alinear::Izquierda);
         }
@@ -64,7 +82,7 @@ fn mundos(a: &mut App, m: &mut Motor) {
     m.ui().titulo("Tus mundos", v2(x, 176.0 - k), 14.0, Alinear::Izquierda);
     let zona = rect(x - 8.0, 204.0 - k, w + 16.0, alto - 204.0 + k - if k > 0.0 { 76.0 } else { 140.0 });
     let n = a.form.mundos.len() as f32;
-    a.form.baja = (a.form.baja - desliza(m, zona)).clamp(0.0, (n * 78.0 - zona.h).max(0.0));
+    lista(m, &mut a.form.baja, zona, 68.0, n * 78.0 - zona.h);
     m.pintor.recortar(Some(zona));
     let mut entrar = None;
     for i in 0..a.form.mundos.len() {
@@ -72,10 +90,10 @@ fn mundos(a: &mut App, m: &mut Motor) {
         if !r.toca(&zona) { continue; }
         let f = a.form.mundos[i].1.clone();
         let mut u = m.ui();
-        let vale = zona.contiene(u.mouse);
+        let vale = zona.contiene(u.mouse) || u.en.con_mando;
         let borra = a.form.borrar == Some(i);
         let quita = rect(r.derecha() - 92.0, r.y + 19.0, 80.0, 30.0);
-        let (s, c) = if vale && !quita.contiene(u.mouse) { u.zona(&format!("mundo{i}"), r) } else { (false, false) };
+        let (s, c) = if vale && !quita.contiene(u.mouse) { u.zona(&format!("mundo{i}"), r) } else { if vale { u.parada(r); } (false, false) };
         u.p.caja_redonda(r, 9.0, Color::hex(if s { 0x2f444f } else { 0x203038 }).alfa(0.95));
         u.titulo(f.texto("nombre").unwrap_or("Mundo"), v2(r.x + 16.0, r.y + 16.0), 11.5, Alinear::Izquierda);
         let min = f.num("jugado", 0.0f32) as i32 / 60;
@@ -156,6 +174,7 @@ fn novedades(a: &mut App, m: &mut Motor) {
     m.ui().panel(r);
     m.ui().titulo("Novedades", v2(r.x + 28.0, r.y + 24.0), 16.0, Alinear::Izquierda);
     let z = rect(r.x + 20.0, r.y + 58.0, r.w - 40.0, r.h - 78.0);
+    if m.entrada.con_mando { a.form.baja -= m.entrada.mando().der.y * m.dt * 900.0; }
     a.form.baja -= desliza(m, z);
     m.pintor.recortar(Some(z));
     let (mut y, w) = (z.y + 4.0 - a.form.baja, z.w - 34.0);
@@ -216,7 +235,7 @@ pub fn hud(a: &mut App, m: &mut Motor) {
     let c = t / 2.0;
     if a.pantalla == Pantalla::Jugando {
         // tocando el mundo no hace falta mira: el avance sigue al dedo
-        let gestos = m.entrada.tactil && a.op.gestos;
+        let gestos = m.entrada.tactil && a.op.gestos && !m.entrada.con_mando;
         if gestos { a.tactil.cursor(g, p.progreso); }
         let c0 = c;
         if !gestos && p.vista < 2 { g.anillo(c, 6.5, 3.0, Color::rgba(0, 0, 0, 70)); g.anillo(c, 5.5, 1.4, CREMA.alfa(0.85)); g.circulo(c, 1.4, CREMA); }
@@ -274,7 +293,7 @@ pub fn hud(a: &mut App, m: &mut Motor) {
         }
         let sube = if p.modo == Modo::Supervivencia && !tac { 26.0 } else { 0.0 };
         if p.jug.vuela && !tac { g.caja_redonda(rect(c.x + 142.0, 14.0, 66.0, 26.0), 9.0, Color::hex(0x101d23).alfa(0.62)); g.texto("Volando", v2(c.x + 175.0, 23.0), 8.2, COBRE, Alinear::Centro); }
-        if p.reloj < 14.0 { let k = (14.0 - p.reloj).min(1.0); g.texto(if tac { if a.op.gestos { "Toca para poner un bloque  ·  mantén apretado para romper" } else { "Desliza a la derecha para mirar  ·  empuja la palanca a fondo para correr" } } else { if p.libre { "Espacio dos veces para volar  ·  E abre el inventario" } else { "Junta materiales  ·  E abre el inventario y el taller" } }, v2(c.x, cs[0].y - 62.0 - sube), 9.5, CREMA.alfa(k), Alinear::Centro); }
+        if p.reloj < 14.0 { let k = (14.0 - p.reloj).min(1.0); g.texto(if m.entrada.con_mando { if p.libre { "R2 rompe  ·  L2 coloca o usa  ·  Y abre el inventario  ·  A dos veces para volar" } else { "R2 rompe  ·  L2 coloca o usa  ·  Y abre el inventario y el taller" } } else if tac { if a.op.gestos { "Toca para poner un bloque  ·  mantén apretado para romper" } else { "Desliza a la derecha para mirar  ·  empuja la palanca a fondo para correr" } } else { if p.libre { "Espacio dos veces para volar  ·  E abre el inventario" } else { "Junta materiales  ·  E abre el inventario y el taller" } }, v2(c.x, cs[0].y - 62.0 - sube), 9.5, CREMA.alfa(k), Alinear::Centro); }
     }
 }
 pub fn inventario(a: &mut App, m: &mut Motor) {
@@ -298,8 +317,10 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
     let libre = a.partida.libre;
     let cofre = a.partida.cofre;
     let mut globo: Option<String> = None;
-    let der = m.entrada.boton_pulsado(Boton::Derecho);
-    let mayus = m.entrada.baja(Tecla::Mayus);
+    let con = m.entrada.con_mando;
+    let der = m.entrada.boton_pulsado(Boton::Derecho) || m.entrada.mando().pulsado(BotonMando::X);
+    let rapido = m.entrada.mando().pulsado(BotonMando::Y);
+    let mayus = m.entrada.baja(Tecla::Mayus) || rapido;
     // Izquierda: catálogo (Libre) o taller (Exploración)
     let zona = rect(x0, o.y + arriba, ancho, h - arriba - 20.0);
     let titulo = cofre.map(|c| def(a.partida.mundo.leer(c[0], c[1], c[2])).nombre).unwrap_or(if libre { "Bloques" } else { "Taller" });
@@ -314,6 +335,7 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
             let q = a.partida.mundo.cofres.get(&c).and_then(|p| p[i]);
             casilla(a, u.p, r, q, s, false, true);
             if s { if let Some(q) = q { globo = Some(def(q.0).nombre.into()); } }
+            let k = k || s && rapido;
             if s && (k || der) {
                 let p = &mut a.partida;
                 let casa = p.mundo.cofres.entry(c).or_insert([None; COFRE]);
@@ -339,17 +361,19 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
         } }
         let sin = |s: &str| s.to_lowercase().replace('á', "a").replace('é', "e").replace('í', "i").replace('ó', "o").replace('ú', "u");
         let f = sin(&a.form.busca);
+        let salto = m.entrada.mando().pulsado(BotonMando::R1) as usize + 6 * m.entrada.mando().pulsado(BotonMando::L1) as usize;
+        if salto > 0 { a.form.grupo = (a.form.grupo + salto) % 7; a.form.baja = 0.0; }
         let g = [None, Some(Grupo::Terreno), Some(Grupo::Madera), Some(Grupo::Construccion), Some(Grupo::Naturaleza), Some(Grupo::Muebles), Some(Grupo::Comida)][a.form.grupo];
         let v: Vec<Bloque> = catalogo().filter(|b| { let d = def(*b); g.is_none_or(|g| g == d.grupo) && sin(d.nombre).contains(&f) }).collect();
         let filas = v.len().div_ceil(cols) as f32;
-        a.form.baja -= desliza(m, zona);
-        a.form.baja = a.form.baja.clamp(0.0, (filas * (L + E) - zona.h).max(0.0));
+        lista(m, &mut a.form.baja, zona, L, filas * (L + E) - zona.h);
         m.pintor.recortar(Some(zona));
         for (i, b) in v.iter().enumerate() {
             let r = rect(zona.x + (i % cols) as f32 * (L + E), zona.y + (i / cols) as f32 * (L + E) - a.form.baja, L, L);
             if !r.toca(&zona) { continue; }
             let u = &mut m.ui();
-            let (s, c) = if zona.contiene(u.mouse) { u.zona(&format!("cat{b}"), r) } else { (false, false) };
+            let (s, c) = if zona.contiene(u.mouse) || u.en.con_mando { u.zona(&format!("cat{b}"), r) } else { (false, false) };
+            let c = c || s && rapido;
             casilla(a, u.p, r, Some((*b, 1)), s, false, false);
             if s { globo = Some(def(*b).nombre.into()); }
             // con el dedo, tocar un bloque lo deja directo en la mano
@@ -368,15 +392,14 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
         let lista: Vec<_> = RECETAS.iter().filter(|r| (!a.form.posible || a.partida.bolsa.cuantos(r.0) >= r.1 as u32) && sin(def(r.2).nombre).contains(&f)).copied().collect();
         let zona = rect(zona.x, o.y + 96.0, zona.w, h - 116.0);
         if lista.is_empty() { m.ui().etiqueta(if a.form.posible { "Junta materiales para fabricar cosas" } else { "Nada se llama así" }, zona.centro(), 10.0, Alinear::Centro); }
-        a.form.baja -= desliza(m, zona);
-        a.form.baja = a.form.baja.clamp(0.0, (lista.len() as f32 * 52.0 - zona.h).max(0.0));
+        self::lista(m, &mut a.form.baja, zona, 46.0, lista.len() as f32 * 52.0 - zona.h);
         m.pintor.recortar(Some(zona));
         for (i, (de, n, a_, k)) in lista.iter().enumerate() {
             let r = rect(zona.x, zona.y + i as f32 * 52.0 - a.form.baja, zona.w - 10.0, 46.0);
             if !r.toca(&zona) { continue; }
             let hay = a.partida.bolsa.cuantos(*de) >= *n as u32;
             let u = &mut m.ui();
-            let (s, c) = if zona.contiene(u.mouse) { u.zona(&format!("rec{i}"), r) } else { (false, false) };
+            let (s, c) = if zona.contiene(u.mouse) || u.en.con_mando { u.zona(&format!("rec{i}"), r) } else { (false, false) };
             u.p.caja_redonda(r, 8.0, Color::hex(if s && hay { 0x3b515d } else { 0x1d2b32 }).alfa(0.9));
             let al = if hay { 1.0 } else { 0.35 };
             a.dib.icono(u.p, *de, v2(r.x + 26.0, r.y + 23.0), 15.0, al); a.dib.icono(u.p, *a_, v2(r.x + 122.0, r.y + 23.0), 15.0, al);
@@ -396,8 +419,8 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
     #[allow(non_snake_case)]
     let L = LB;
     m.ui().titulo("Tu bolsa", v2(b.x, o.y + 22.0), 14.0, Alinear::Izquierda);
-    m.ui().etiqueta(if tac { "Toca una pila y después dónde dejarla" } else { "Clic mueve la pila · clic derecho deja de a uno" }, v2(b.x, o.y + 52.0), 8.6, Alinear::Izquierda);
-    if !tac { m.ui().etiqueta("Mayús + clic la cambia de lugar rápido", v2(b.x, o.y + 70.0), 8.6, Alinear::Izquierda); }
+    m.ui().etiqueta(if con { "A mueve la pila · X deja de a uno" } else if tac { "Toca una pila y después dónde dejarla" } else { "Clic mueve la pila · clic derecho deja de a uno" }, v2(b.x, o.y + 52.0), 8.6, Alinear::Izquierda);
+    if !tac { m.ui().etiqueta(if con { "Y la cambia de lugar rápido · B cierra" } else { "Mayús + clic la cambia de lugar rápido" }, v2(b.x, o.y + 70.0), 8.6, Alinear::Izquierda); }
     let fila2 = b.y + 3.0 * (L + E) + if tac { 34.0 } else { 46.0 };
     m.ui().etiqueta("A mano", v2(b.x, fila2 - 20.0), 9.0, Alinear::Izquierda);
     for i in 0..36 {
@@ -405,6 +428,7 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
         let r = rect(b.x + col as f32 * (L + E - 2.0), y, L, L);
         let u = &mut m.ui();
         let (s, c) = u.zona(&format!("bolsa{i}"), r);
+        let c = c || s && rapido;
         casilla(a, u.p, r, a.partida.bolsa.p[i], s, i == a.partida.bolsa.mano, !libre);
         if s {
             if let Some(q) = a.partida.bolsa.p[i] { globo = Some(def(q.0).nombre.into()); }
@@ -437,7 +461,7 @@ pub fn pausa(a: &mut App, m: &mut Motor) {
     velo(m, 0.5);
     let t = m.pintor.tamano();
     let r = rect(t.x / 2.0 - 180.0, t.y / 2.0 - 180.0, 360.0, 360.0);
-    let esc = m.entrada.pulsada(Tecla::Escape);
+    let esc = m.entrada.pulsada(Tecla::Escape) || m.entrada.mando().pulsado(BotonMando::Inicio);
     let mut u = m.ui();
     u.panel(r);
     u.titulo("Pausa", v2(t.x / 2.0, r.y + 28.0), 18.0, Alinear::Centro);
@@ -477,7 +501,7 @@ pub fn opciones(a: &mut App, m: &mut Motor) {
     c |= u.deslizador("Volumen general", rect(x2, r.y + 98.0, w, 36.0), &mut o.general, 0.0, 1.0, 0.05, pc);
     c |= u.deslizador("Música", rect(x2, r.y + 146.0, w, 36.0), &mut o.musica, 0.0, 1.0, 0.05, pc);
     c |= u.deslizador("Efectos y ambiente", rect(x2, r.y + 194.0, w, 36.0), &mut o.efectos, 0.0, 1.0, 0.05, pc);
-    c |= u.deslizador(if tac { "Sensibilidad al mirar" } else { "Sensibilidad del mouse" }, rect(x2, r.y + 242.0, w, 36.0), &mut o.sens, 0.1, 3.0, 0.05, pc);
+    c |= u.deslizador("Sensibilidad al mirar", rect(x2, r.y + 242.0, w, 36.0), &mut o.sens, 0.1, 3.0, 0.05, pc);
     if tac { c |= u.deslizador("Tamaño de los botones", rect(x2, r.y + 290.0, w, 36.0), &mut o.botones, 0.8, 1.3, 0.05, pc); c |= u.interruptor("Modo zurdo", rect(x2, r.y + 352.0, w, 28.0), &mut o.zurdo); } else { c |= u.interruptor("Balanceo al caminar", rect(x2, r.y + 298.0, w, 28.0), &mut o.balanceo); }
     let listo = u.boton("Listo", rect(r.x + 32.0, r.abajo() - 74.0, 636.0, 46.0), Estilo::Principal) || esc;
     a.op = o;

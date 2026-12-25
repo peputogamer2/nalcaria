@@ -145,6 +145,7 @@ impl Partida {
         if self.modo == Modo::Supervivencia {
             let v = self.vida.salud;
             self.vida.pasar(dt, Esfuerzo { camina: v2(p.x - antes.x, p.z - antes.z).largo().min(2.0), corre: self.jug.corre, salta: c.salto_nuevo && self.jug.v.y > 0.0, nada: self.jug.en_agua, caida: if self.jug.en_agua { 0.0 } else { s.aterriza }, sin_aire: self.jug.ojos_en_agua, en_lava: self.jug.en_lava });
+            if self.vida.salud < v && m.entrada.con_mando { m.vibrar(m.entrada.cual_mando(), 0.7, 0.4, 0.22); }
             if self.vida.salud < v { m.audio.tocar(&son.dolor, Bus::Efectos, 0.6, 1.0); }
             if self.vida.hambre < 6.0 { self.jug.corre = false; }
         }
@@ -250,6 +251,7 @@ impl Partida {
             };
             if rompe && !self.vaciar(i.celda) { self.avisos.push("Está lleno: haz espacio en tu bolsa primero".into()); self.progreso = 0.0; self.espera = 0.8; return; }
             if rompe {
+                if m.entrada.con_mando { m.vibrar(m.entrada.cual_mando(), 0.0, 0.3, 0.05); }
                 // si toca el mar, el espacio se llena de agua en vez de quedar un hueco seco
                 let agua = y <= MAR && [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].iter().any(|d| matches!(self.mundo.leer(x + d[0], y + d[1], z + d[2]), AGUA | HUIRO));
                 let mut v = vec![(i.celda, if agua { AGUA } else { AIRE })];
@@ -285,7 +287,7 @@ impl Partida {
         dib.cuadro(m.tamano(), &self.mundo, &cam, &hora(self.hora), cal, m.tiempo as f32, self.jug.ojos_en_agua && !self.menu, self.sol_directo, &self.chispas, &self.fauna.v);
         if self.menu { return; }
         // Contorno del bloque apuntado: solo las aristas de las caras que miran a la cámara
-        if let Some(i) = self.mira.filter(|_| self.vista < 2).filter(|_| !m.entrada.tactil || self.punto.is_some() || !op.gestos) {
+        if let Some(i) = self.mira.filter(|_| self.vista < 2).filter(|_| !m.entrada.tactil || m.entrada.con_mando || self.punto.is_some() || !op.gestos) {
             let t = m.tamano();
             let vp = cam.matriz_local(t.0 as f32 / t.1 as f32);
             let s = m.pintor.tamano();

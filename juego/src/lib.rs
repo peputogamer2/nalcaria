@@ -58,7 +58,7 @@ impl Opciones {
 pub enum Pantalla { Cofre, Muerte, Novedades, Inicio, Mundos, Nuevo, Opciones, Jugando, Pausa, Inventario }
 
 pub struct Vista { semilla: u64, x: f32, z: f32, hora: f32, giro: f32, inc: f32, alto: f32, archivo: String }
-pub struct App { pub dib: Dibujante, pub son: sonidos::Sonidos, pub op: Opciones, pub pantalla: Pantalla, pub vuelve: Pantalla, pub partida: Partida, pub form: pantallas::Formulario, pub info: bool, pub aviso: (String, f32), vista: Option<Vista>, pub medir: Option<(f32, u32)>, pub tactil: tactil::Tactil, reloj: Option<std::time::Instant>, pub act: actualiza::Actualizador }
+pub struct App { pub dib: Dibujante, pub son: sonidos::Sonidos, pub op: Opciones, pub pantalla: Pantalla, pub vuelve: Pantalla, pub partida: Partida, pub form: pantallas::Formulario, pub info: bool, pub aviso: (String, f32), vista: Option<Vista>, pub medir: Option<(f32, u32)>, pub tactil: tactil::Tactil, reloj: Option<std::time::Instant>, pub act: actualiza::Actualizador, corre: bool, palanca: Option<usize> }
 
 impl App {
     pub fn avisar(&mut self, s: impl Into<String>) { self.aviso = (s.into(), 2.6); }
@@ -89,6 +89,9 @@ impl Juego for App {
         self.atajos(m);
         self.act.actualizar(m.entrada.tactil, m.entrada.foco);
         let jugando = self.pantalla == Pantalla::Jugando;
+        // si al mando se le acaba la pila, el juego espera
+        if jugando && self.palanca.is_some_and(|i| !m.entrada.mandos[i].conectado) { self.pantalla = Pantalla::Pausa; self.partida.guardar(); self.avisar("Se desconectó el mando"); }
+        self.palanca = m.entrada.con_mando.then(|| m.entrada.cual_mando());
         // perder el foco pausa el juego, para no volver con el personaje en el fondo del mar
         if jugando && !m.entrada.foco && self.vista.is_none() && self.medir.is_none() { self.pantalla = Pantalla::Pausa; }
         let lista = self.partida.lista;
@@ -109,7 +112,7 @@ impl Juego for App {
         self.partida.dibujar(m, &mut self.dib, &self.op, cal);
         match self.pantalla {
             Pantalla::Jugando if !lista => pantallas::cargando(self, m),
-            Pantalla::Jugando => { if self.vista.is_none() { pantallas::hud(self, m); if m.entrada.tactil { self.tactil.dibujar(&mut m.pintor, &self.op, self.partida.jug.vuela, self.partida.libre); } } self.controles(m); }
+            Pantalla::Jugando => { if self.vista.is_none() { pantallas::hud(self, m); if m.entrada.tactil && !m.entrada.con_mando { self.tactil.dibujar(&mut m.pintor, &self.op, self.partida.jug.vuela, self.partida.libre); } } self.controles(m); }
             Pantalla::Inventario => { pantallas::hud(self, m); pantallas::inventario(self, m); }
             Pantalla::Cofre => { pantallas::hud(self, m); pantallas::inventario(self, m); }
             Pantalla::Pausa => pantallas::pausa(self, m),
@@ -117,6 +120,7 @@ impl Juego for App {
             Pantalla::Opciones => pantallas::opciones(self, m),
             _ => pantallas::inicio(self, m),
         }
+        m.interfaz.mando = self.pantalla != Pantalla::Jugando;
         if self.info { pantallas::info(self, m); }
         pantallas::aviso(self, m);
         if let Some(v) = &self.vista { if lista && self.partida.mundo.estado().1 == 0 { self.form.espera += 1; if self.form.espera == 40 { m.capturar(v.archivo.clone()); } if self.form.espera > 41 { m.salir(); } } }
@@ -127,12 +131,16 @@ impl Juego for App {
 }
 impl App {
     fn controles(&mut self, m: &mut Motor) {
-        if m.entrada.pulsada(Tecla::Escape) { self.pantalla = Pantalla::Pausa; self.partida.guardar(); }
-        if m.entrada.pulsada(Tecla::E) || m.entrada.pulsada(Tecla::I) { self.abrir_inventario(); }
+        if m.entrada.pulsada(Tecla::Escape) || m.entrada.mando().pulsado(BotonMando::Inicio) { self.pantalla = Pantalla::Pausa; self.partida.guardar(); }
+        if m.entrada.pulsada(Tecla::E) || m.entrada.pulsada(Tecla::I) || m.entrada.mando().pulsado(BotonMando::Y) { self.abrir_inventario(); }
     }
     fn abrir_inventario(&mut self) { self.pantalla = Pantalla::Inventario; self.form.busca.clear(); self.form.baja = 0.0; self.form.una = false; }
-    /// Junta teclado, mouse y dedos en una sola orden para el juego.
+    /// Junta teclado, mouse, dedos y mando en una sola orden para el juego.
     fn mando(&mut self, m: &Motor) -> tactil::Mando {
+        let p = tactil::de_mando(m.entrada.mando(), &mut self.corre, self.op.sens, m.dt, self.partida.bolsa.mano);
+        self.sin_mando(m).mas(p)
+    }
+    fn sin_mando(&mut self, m: &Motor) -> tactil::Mando {
         let e = &m.entrada;
         if e.tactil { return self.tactil.leer(e, m.escala(), m.pintor.tamano(), &self.op, self.partida.jug.vuela, self.partida.libre); }
         let s = 0.0022 * self.op.sens;
@@ -161,7 +169,7 @@ pub fn iniciar() {
         m.audio.musica(Some(son.musica()));
         m.rendimiento.nivel = op.nivel;
         op.aplicar(m);
-        let mut app = App { dib: Dibujante::nuevo()?, son, op, pantalla: Pantalla::Inicio, vuelve: Pantalla::Inicio, partida: Partida::de_menu(), form: Default::default(), info: false, aviso: (String::new(), 0.0), vista, medir: medir.then_some((0.0, 0)), tactil: Default::default(), reloj: None, act: Default::default() };
+        let mut app = App { dib: Dibujante::nuevo()?, son, op, pantalla: Pantalla::Inicio, vuelve: Pantalla::Inicio, partida: Partida::de_menu(), form: Default::default(), info: false, aviso: (String::new(), 0.0), vista, medir: medir.then_some((0.0, 0)), tactil: Default::default(), reloj: None, act: Default::default(), corre: false, palanca: None };
         if app.vista.is_none() && !medir { app.act.revisar(); }
         if let Some(v) = &app.vista { app.partida = Partida::nueva(None, "Vista".into(), v.semilla, partida::Modo::Libre); app.partida.jug.caja.pies = v3(v.x, 100.0, v.z); app.pantalla = Pantalla::Jugando; }
         if medir { app.partida = Partida::nueva(None, "Medir".into(), 11, partida::Modo::Libre); app.partida.jug.caja.pies.y += 25.0; app.partida.jug.vuela = true; app.pantalla = Pantalla::Jugando; }

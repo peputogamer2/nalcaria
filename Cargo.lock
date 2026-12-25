@@ -4,18 +4,18 @@ version = 4
 
 [[package]]
 name = "lanzador"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "puelche",
 ]
 
 [[package]]
 name = "nalcaria"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "puelche",
 ]
 
 [[package]]
 name = "puelche"
-version = "0.4.0"
+version = "0.4.1"

@@ -45,6 +45,26 @@ pub fn casillas(t: Vec2, tactil: bool) -> [Rect; 9] {
 
 /// Lugar de descanso de la palanca, y fijo de la cruceta.
 fn centro_palanca(t: Vec2, op: &Opciones) -> Vec2 { v2(if op.zurdo { t.x - 138.0 } else { 138.0 }, t.y - 132.0) }
+/// Palancas y botones de un mando, en órdenes para el juego. `corre` se prende con L3 y dura hasta dejar de caminar.
+pub fn de_mando(p: &puelche::entrada::Mando, corre: &mut bool, sens: f32, dt: f32, mano: usize) -> Mando {
+    use BotonMando::*;
+    if p.pulsado(L3) { *corre = !*corre; }
+    if p.izq.largo() < 0.3 { *corre = false; }
+    // empujar poco da precisión y empujar a fondo gira rápido
+    let g = p.der * p.der.largo();
+    let paso = (p.pulsado(R1) || p.pulsado(Derecha)) as i32 - (p.pulsado(L1) || p.pulsado(Izquierda)) as i32;
+    Mando { lado: p.izq.x, frente: p.izq.y, salto: p.baja(A), salto_nuevo: p.pulsado(A), abajo: p.baja(B), correr: *corre, volar: p.pulsado(Arriba), mira: v2(g.x * 3.4, -g.y * 2.3) * (sens * dt),
+        romper: p.baja(R2), romper_nuevo: p.pulsado(R2), colocar: p.baja(L2), colocar_nuevo: p.pulsado(L2), tomar: p.pulsado(X), vista: p.pulsado(R3), casilla: (paso != 0).then(|| (mano as i32 + paso).rem_euclid(9) as usize), ..Default::default() }
+}
+impl Mando {
+    /// Junta dos formas de jugar a la vez: nada impide usar mando y teclado.
+    pub fn mas(self, o: Mando) -> Mando {
+        let s = self;
+        Mando { lado: (s.lado + o.lado).clamp(-1.0, 1.0), frente: (s.frente + o.frente).clamp(-1.0, 1.0), salto: s.salto || o.salto, salto_nuevo: s.salto_nuevo || o.salto_nuevo, abajo: s.abajo || o.abajo, correr: s.correr || o.correr, volar: s.volar || o.volar, vuelo_libre: s.vuelo_libre || o.vuelo_libre,
+            mira: s.mira + o.mira, romper: s.romper || o.romper, romper_nuevo: s.romper_nuevo || o.romper_nuevo, colocar: s.colocar || o.colocar, colocar_nuevo: s.colocar_nuevo || o.colocar_nuevo, tomar: s.tomar || o.tomar,
+            casilla: o.casilla.or(s.casilla), inventario: s.inventario || o.inventario, pausa: s.pausa || o.pausa, vista: s.vista || o.vista, punto: s.punto }
+    }
+}
 impl Tactil {
     /// Círculo bajo el dedo: se cierra al apoyar y luego se llena mientras se rompe el bloque.
     pub fn cursor(&self, g: &mut Pintor, progreso: f32) {
@@ -168,6 +188,21 @@ impl Tactil {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    #[test]
+    fn el_mando_da_ordenes_y_se_suma_al_teclado() {
+        let mut e = Entrada::default();
+        let mut q = EstadoMando { izq: v2(0.0, 1.0), der: v2(1.0, -1.0), r2: 1.0, ..Default::default() };
+        q.poner(BotonMando::L3, true); q.poner(BotonMando::L1, true);
+        e.recibir(Evento::Mando(1, Some(q)));
+        let mut corre = false;
+        let m = de_mando(e.mando(), &mut corre, 1.0, 0.016, 0);
+        assert!(m.correr && m.romper_nuevo && m.frente > 0.99 && m.mira.x > 0.0 && m.mira.y > 0.0 && m.casilla == Some(8));
+        e.recibir(Evento::Mando(1, Some(EstadoMando::default())));
+        assert!(!de_mando(e.mando(), &mut corre, 1.0, 0.016, 0).correr);
+        let t = Mando { frente: 1.0, casilla: Some(3), ..Default::default() };
+        let r = t.mas(m);
+        assert!(r.frente == 1.0 && r.casilla == Some(8) && t.mas(Mando::default()).casilla == Some(3));
+    }
     const T: Vec2 = v2(1100.0, 500.0);
     fn op() -> Opciones { Opciones { gestos: false, ..Opciones::de_fabrica(true) } }
     #[test]
