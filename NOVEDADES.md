@@ -1,6 +1,9 @@
 # 0.7.2
 - Celular: romper es más cómodo. El dedo puede temblar sin cortar el golpe, parte más rápido y puedes arrastrar para seguir con el bloque de al lado
 - Celular: si giras la cámara y te detienes, un anillo avisa antes de empezar a romper; un barrido rápido lo corta
+- Movimiento rehecho con las cuentas exactas de Minecraft: caminar, correr, saltar, frenar, nadar, volar, trepar, hielo, caídas y empujones
+- El campo de visión al correr, el vaivén de la cámara y la sensibilidad del mouse también son los de Minecraft
+- Romper en el aire o bajo el agua cuesta más, y hay una pequeña pausa entre bloque y bloque
 
 # 0.7.1
 - Celular: fuera los botones de romper y colocar. Un toque usa, coloca o pega; mantener el dedo quieto rompe

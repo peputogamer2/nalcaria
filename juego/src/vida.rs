@@ -45,7 +45,7 @@ impl Vida {
         if !self.viva() { return; }
         self.golpe = (self.golpe - dt * 2.5).max(0.0);
         // caer hasta tres bloques no duele
-        if e.caida > 13.6 { self.herir(((e.caida * e.caida / 64.0) - 3.0).max(1.0).round(), "Te caíste de muy alto"); }
+        if e.caida > 3.0 { self.herir((e.caida - 3.0).ceil(), "Te caíste de muy alto"); }
         // las mismas cuentas que Minecraft: caminar no cansa, correr sí, y cada 4 puntos se gasta uno de reserva o de hambre
         self.cansancio += e.camina * if e.nada { 0.01 } else if e.corre { 0.1 } else { 0.0 } + if e.salta { if e.corre { 0.2 } else { 0.05 } } else { 0.0 };
         if self.cansancio >= 4.0 { self.cansancio -= 4.0; if self.saciedad > 0.0 { self.saciedad = (self.saciedad - 1.0).max(0.0); } else { self.hambre = (self.hambre - 1.0).max(0.0); } }
@@ -64,7 +64,7 @@ impl Vida {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    fn caer(alto: f32) -> f32 { let mut v = 0.0f32; let mut y = 0.0; while y < alto { v += 32.0 / 240.0; y += v / 240.0; } let mut q = Vida::default(); q.pasar(0.01, Esfuerzo { caida: v, ..Default::default() }); MAX - q.salud }
+    fn caer(alto: f32) -> f32 { let mut q = Vida::default(); q.pasar(0.01, Esfuerzo { caida: alto, ..Default::default() }); MAX - q.salud }
     #[test]
     fn caidas() { assert_eq!((caer(1.25), caer(2.9)), (0.0, 0.0)); assert!((1.0..=2.0).contains(&caer(4.2)) && (5.0..=9.0).contains(&caer(10.0)) && caer(30.0) >= MAX); }
     #[test]

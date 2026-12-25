@@ -196,7 +196,7 @@ impl App {
     fn sin_mando(&mut self, m: &Motor) -> tactil::Mando {
         let e = &m.entrada;
         if e.tactil { self.tactil.trato = self.partida.trato(); return self.tactil.leer(e, m.escala(), m.pintor.tamano(), &self.op, self.partida.jug.vuela, self.partida.libre); }
-        let s = 0.0022 * self.op.sens;
+        let s = 0.00262 * self.op.sens;
         use teclas::Accion::*;
         let (baja, nueva) = (|a| self.op.teclas.baja(e, a), |a| self.op.teclas.pulsada(e, a));
         if nueva(Adelante) { self.trote = (self.partida.reloj, self.partida.reloj - self.trote.0 < 0.3); } else if !baja(Adelante) { self.trote.1 = false; }

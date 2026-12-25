@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 pub const DIA: f32 = 1200.0; // un día completo dura 20 minutos
 /// Bloques a los que se llega: 4,5 como en Minecraft, y algo más construyendo en Libre.
-fn alcance(libre: bool) -> f32 { if libre { 6.0 } else { 4.5 } }
+fn alcance(libre: bool) -> f32 { if libre { 5.0 } else { 4.5 } }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Modo { Libre, Exploracion, Supervivencia }
@@ -107,7 +107,7 @@ impl Partida {
     }
     pub fn camara(&self, op: &Opciones) -> Camara {
         let mut c = Camara { ojo: self.jug.ojo(), giro: self.jug.giro, inclinacion: self.jug.inc, fov: self.fov.to_radians(), cerca: 0.07, lejos: 900.0 };
-        if op.balanceo && !self.menu && !self.jug.vuela { let a = self.jug.paso * std::f32::consts::PI / 2.1; let v = v2(self.jug.v.x, self.jug.v.z).largo().min(5.0) / 5.0; c.ojo += c.derecha() * (a.sin() * 0.035 * v) + v3(0.0, -(a.cos().abs()) * 0.045 * v, 0.0); }
+        if op.balanceo && !self.menu { let (a, k) = self.jug.vaiven(); c.ojo += c.derecha() * (a.sin() * k * -0.5) + v3(0.0, a.cos().abs() * k, 0.0); c.inclinacion -= (a - 0.2).cos().abs() * k * 0.0873; }
         if self.temblor > 0.0 { let t = self.reloj * 47.0; c.ojo += v3(t.sin(), (t * 1.3).cos(), (t * 0.8).sin()) * (self.temblor * self.temblor * 0.22); c.inclinacion += (t * 1.1).sin() * self.temblor * 0.012; }
         if self.vista > 0 && !self.menu {
             // la cámara se aleja hasta 4 bloques, o menos si hay un muro detrás
@@ -160,8 +160,7 @@ impl Partida {
         let e = &m.entrada;
         self.jug.auto_salto = op.auto_salto; self.jug.puede_volar = self.libre;
         self.conserva = op.conserva;
-        let lento = if self.comiendo > 0.0 { 0.3 } else { 1.0 };
-        let o = Orden { lado: c.lado * lento, frente: c.frente * lento, salto: c.salto, salto_nuevo: c.salto_nuevo, abajo: c.abajo, correr: c.correr && self.comiendo == 0.0, volar: c.volar, vuelo_libre: c.vuelo_libre };
+        let o = Orden { lado: c.lado, frente: c.frente, salto: c.salto, salto_nuevo: c.salto_nuevo, abajo: c.abajo, correr: c.correr && !(self.modo == Modo::Supervivencia && self.vida.hambre <= 6.0), volar: c.volar, vuelo_libre: c.vuelo_libre, usa: self.comiendo > 0.0 };
         {
             self.jug.giro = (self.jug.giro + c.mira.x).rem_euclid(std::f32::consts::TAU);
             self.jug.inc = (self.jug.inc - c.mira.y).clamp(-1.55, 1.55);
@@ -170,23 +169,22 @@ impl Partida {
             if let Some(i) = c.casilla { self.bolsa.mano = i; }
             if self.bolsa.mano != antes { self.cambio_mano = 0.0; m.audio.tocar(&son.encima, Bus::Interfaz, 0.8, 1.0); }
         }
-        let (antes, en_suelo) = (self.jug.caja.pies, self.jug.suelo);
+        let antes = self.jug.caja.pies;
         if self.asiento.is_some() && (o.salto_nuevo || o.abajo || o.lado.abs() + o.frente.abs() > 0.4) { self.parar(); self.espera = 0.3; }
         let s = if let Some((a, _)) = self.asiento { self.jug.caja.pies = a; self.jug.v = Vec3::CERO; self.jug.paso = 0.0; Suceso::default() } else if self.dormir > 0.0 { Suceso::default() } else { self.jug.mover(&self.mundo, o, dt) };
         if self.asiento.is_none() && self.dormir == 0.0 && !self.jug.vuela { let e = self.fauna.apreton(self.jug.caja.pies); self.jug.v += e * (22.0 * dt); }
         let p = self.jug.caja.pies;
         if self.modo == Modo::Supervivencia {
             let v = self.vida.salud;
-            self.vida.pasar(dt, Esfuerzo { camina: v2(p.x - antes.x, p.z - antes.z).largo().min(2.0), corre: self.jug.corre, salta: c.salto && en_suelo && !self.jug.suelo && self.jug.v.y > 0.0, nada: self.jug.en_agua, caida: if self.jug.en_agua { 0.0 } else { s.aterriza }, sin_aire: self.jug.ojos_en_agua, en_lava: self.jug.en_lava, dif: self.dif });
+            self.vida.pasar(dt, Esfuerzo { camina: v2(p.x - antes.x, p.z - antes.z).largo().min(2.0), corre: self.jug.corre, salta: s.salto, nada: self.jug.en_agua, caida: if self.jug.en_agua { 0.0 } else { s.cayo }, sin_aire: self.jug.ojos_en_agua, en_lava: self.jug.en_lava, dif: self.dif });
             if self.vida.salud < v && m.entrada.con_mando { m.vibrar(m.entrada.cual_mando(), 0.7, 0.4, 0.22); }
             if self.vida.salud < v { m.audio.tocar(&son.dolor, Bus::Efectos, 0.6, 1.0); }
-            if self.vida.hambre <= 6.0 { self.jug.corre = false; }
         }
         let bajo = self.mundo.leer(p.x.floor() as i32, (p.y - 0.1).floor() as i32, p.z.floor() as i32);
         if (s.paso || s.aterriza > 0.0) && bajo != AIRE { son.pisar(&m.audio, def(bajo).mat, p, if s.aterriza > 0.0 { (s.aterriza * 0.05).min(0.8) } else if self.jug.agachado { 0.1 } else { 0.26 }); }
         if s.entra_agua { son.salpicar(&m.audio, s.aterriza > 4.0 || self.jug.v.y < -7.0, 0.6); self.chispear(dib, [p.x as i32, MAR + 1, p.z as i32], AGUA, 26); }
-        let meta = op.fov * if self.jug.corre && v2(self.jug.v.x, self.jug.v.z).largo() > 5.0 { 1.09 } else { 1.0 } * if self.jug.ojos_en_agua { 0.94 } else { 1.0 };
-        self.fov += (meta - self.fov) * (1.0 - (-9.0 * dt).exp());
+        let meta = op.fov * if self.jug.corre { 1.15 } else { 1.0 } * if self.jug.vuela { 1.1 } else { 1.0 } * if self.jug.ojos_en_agua { 0.857 } else { 1.0 };
+        self.fov += (meta - self.fov) * (1.0 - (-13.86 * dt).exp());
         self.golpe = (self.golpe - dt * 4.5).max(0.0);
         self.cambio_mano += dt;
         self.punto = c.punto;
@@ -304,7 +302,7 @@ impl Partida {
             let nuevo = c.romper_nuevo;
             let rompe = if self.libre { nuevo || self.espera <= 0.0 } else {
                 let t = if self.modo == Modo::Supervivencia { crate::utiles::romper(b, self.bolsa.actual()).0 } else { def(b).dureza };
-                self.progreso += dt / (t * if self.jug.ojos_en_agua { 3.0 } else { 1.0 }).max(0.05);
+                self.progreso += dt / (t * if self.jug.ojos_en_agua { 5.0 } else { 1.0 } * if self.jug.suelo || self.jug.vuela { 1.0 } else { 5.0 }).max(0.05);
                 self.reloj_golpe -= dt;
                 if self.reloj_golpe <= 0.0 { self.reloj_golpe = 0.24; self.golpe = 1.0; son.tocar(&m.audio, def(b).mat, centro, 0.3); self.chispear(dib, i.celda, b, 2); }
                 self.progreso >= 1.0
@@ -326,7 +324,7 @@ impl Partida {
                 if self.modo == Modo::Supervivencia && def(b).dureza > 0.0 { self.desgastar(1.0); }
                 if !self.libre { for (b, n) in v { self.esparcir(b, n, centro); } }
                 if self.modo == Modo::Supervivencia { self.vida.cansar(0.005); }
-                self.progreso = 0.0; self.golpe = 1.0; self.espera = if nuevo { 0.32 } else { 0.14 };
+                self.progreso = 0.0; self.golpe = 1.0; self.espera = 0.3;
             }
         } else { self.progreso = 0.0; }
         if c.colocar_nuevo || (c.colocar && self.espera <= 0.0) {
@@ -341,7 +339,7 @@ impl Partida {
             self.mundo.poner(&v);
             son.tocar(&m.audio, def(q).mat, v3(c[0] as f32 + 0.5, c[1] as f32 + 0.5, c[2] as f32 + 0.5), 0.7);
             if !self.libre { self.bolsa.gastar(); }
-            self.golpe = 1.0; self.espera = if nuevo { 0.32 } else { 0.16 };
+            self.golpe = 1.0; self.espera = 0.2;
         }
     }
     /// Pone algo en el suelo; en multijugador lo decide el servidor.
@@ -402,7 +400,7 @@ impl Partida {
         let b = self.bolsa.actual().unwrap_or(0);
         if b != self.mano_b { if self.mano.abajo() { self.mano_b = b; } else { self.mano.cambiar(); } }
         let v = v2(self.jug.v.x, self.jug.v.z).largo().min(5.0) / 5.0;
-        self.mano.mover(dt, self.jug.giro, self.jug.inc, self.jug.paso / 2.1, if self.jug.suelo && !self.jug.vuela && self.asiento.is_none() { v } else { 0.0 });
+        self.mano.mover(dt, self.jug.giro, self.jug.inc, self.jug.paso * 0.3, if self.jug.suelo && !self.jug.vuela && self.asiento.is_none() { v } else { 0.0 });
         self.mano.comer = self.comiendo / vida::COMER;
         self.luz_mano.0 -= dt;
         if self.luz_mano.0 <= 0.0 { let p = self.jug.ojo(); self.luz_mano = (0.3, if self.techado(p) { 0.6 } else { 1.0 }, crate::fauna::foco_en(&self.mundo, p)); for o in &mut self.objetos.v { if (o.s.caja.pies - p).largo() < 26.0 { let q = o.s.caja.pies + v3(0.0, 0.3, 0.0); o.luz = (if crate::objetos::techado(&self.mundo, q) { 0.6 } else { 1.0 }, crate::fauna::foco_en(&self.mundo, q)); } } }
@@ -440,7 +438,7 @@ impl Partida {
         let t = m.tamano();
         let j = &self.jug;
         let sentado = self.asiento.is_some();
-        self.fauna.verme((self.vista > 0 && !self.menu && self.dormir == 0.0).then(|| (j.caja.pies - v3(0.0, if sentado { 0.24 } else { 0.0 }, 0.0), j.giro, j.inc, j.v, j.paso * 1.7, sentado, if self.vida.golpe > 0.4 { 0.1 } else { 0.0 })), self.bolsa.actual().unwrap_or(0), self.mano.avance());
+        self.fauna.verme((self.vista > 0 && !self.menu && self.dormir == 0.0).then(|| (j.a_la_vista() - v3(0.0, if sentado { 0.24 } else { 0.0 }, 0.0), j.giro, j.inc, j.v, j.paso * 1.7, sentado, if self.vida.golpe > 0.4 { 0.1 } else { 0.0 })), self.bolsa.actual().unwrap_or(0), self.mano.avance());
         self.fauna.armar(&self.mundo, &cam, t.0 as f32 / t.1.max(1) as f32, m.tiempo as f32);
         if let (Some(i), true) = (self.mira, self.progreso > 0.0) {
             let b = self.mundo.leer(i.celda[0], i.celda[1], i.celda[2]);
