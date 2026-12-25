@@ -1,5 +1,56 @@
 [
  {
+  "tag_name": "v0.7.2",
+  "body": "- Celular: romper es más cómodo. El dedo puede temblar sin cortar el golpe, parte más rápido y puedes arrastrar para seguir con el bloque de al lado\n- Celular: si giras la cámara y te detienes, un anillo avisa antes de empezar a romper; un barrido rápido lo corta\n- Movimiento rehecho con las cuentas exactas de Minecraft: caminar, correr, saltar, frenar, nadar, volar, trepar, hielo, caídas y empujones\n- El campo de visión al correr, el vaivén de la cámara y la sensibilidad del mouse también son los de Minecraft\n- Romper en el aire o bajo el agua cuesta más, y hay una pequeña pausa entre bloque y bloque",
+  "published_at": "2026-12-25T18:16:37Z",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "Nalcaria-Launcher.exe",
+    "size": 665600,
+    "digest": "sha256:d7db4de42f80c53bd085e1123ba7ebd840556e83fe10fa5fafc4745e3417821e",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.2/Nalcaria-Launcher.exe"
+   },
+   {
+    "name": "Nalcaria-Servidor-linux",
+    "size": 2732064,
+    "digest": "sha256:543d39ad4b20ea6c4b1fbba442a6638bf31eaecefbd21c71a57ea66bf45cf9aa",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.2/Nalcaria-Servidor-linux"
+   },
+   {
+    "name": "Nalcaria-Servidor.exe",
+    "size": 1586176,
+    "digest": "sha256:43d491938fd77f7b7a7a99a3fafc01127ed87e3ffeec4260506ce9ef665cb8b0",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.2/Nalcaria-Servidor.exe"
+   },
+   {
+    "name": "Nalcaria.apk",
+    "size": 15815643,
+    "digest": "sha256:5a87cd9c5dd24fd73043726740ea2d581e9609f25678b67ac6617cfefb99b495",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.2/Nalcaria.apk"
+   },
+   {
+    "name": "Nalcaria.exe",
+    "size": 9964544,
+    "digest": "sha256:05456a1b7c24f4703a94d4ed9034897715a2f0105c80561f8d5f17f8591cef9e",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.2/Nalcaria.exe"
+   },
+   {
+    "name": "juego-arm64-b1.so",
+    "size": 9292272,
+    "digest": "sha256:5267496ec393174723bb2a8d45a66866b4067ea8d397c04c742715d884545953",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.2/juego-arm64-b1.so"
+   },
+   {
+    "name": "juego-armv7-b1.so",
+    "size": 8895704,
+    "digest": "sha256:f5feb6deddeaaf171f6d286aeb39121180d020ae2c3ae0ece97a747a03e547d5",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.2/juego-armv7-b1.so"
+   }
+  ]
+ },
+ {
   "tag_name": "v0.7.1",
   "body": "- Celular: fuera los botones de romper y colocar. Un toque usa, coloca o pega; mantener el dedo quieto rompe\n- Celular: girar la cámara ya no rompe bloques, aunque dejes el dedo quieto a mitad de camino\n- Celular: al acercarte a un vecino o animal aparece un botón para hablar, alimentar, esquilar u ordeñar\n- La comida, la lana y el cuero ya no se pueden poner como si fueran bloques",
   "published_at": "2026-12-25T18:01:10Z",
