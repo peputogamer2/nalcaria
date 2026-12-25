@@ -1,5 +1,56 @@
 [
  {
+  "tag_name": "v0.7.1",
+  "body": "- Celular: fuera los botones de romper y colocar. Un toque usa, coloca o pega; mantener el dedo quieto rompe\n- Celular: girar la cámara ya no rompe bloques, aunque dejes el dedo quieto a mitad de camino\n- Celular: al acercarte a un vecino o animal aparece un botón para hablar, alimentar, esquilar u ordeñar\n- La comida, la lana y el cuero ya no se pueden poner como si fueran bloques",
+  "published_at": "2026-12-25T18:01:10Z",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "Nalcaria-Launcher.exe",
+    "size": 665600,
+    "digest": "sha256:15a417a7bb5517058f2ce34b396c4388d7108d5ef57b2683066d15a2b4772f0f",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.1/Nalcaria-Launcher.exe"
+   },
+   {
+    "name": "Nalcaria-Servidor-linux",
+    "size": 2731936,
+    "digest": "sha256:450b47d061b74f7dbd3a224a3371cf06dfb614a5182e577643c67a8ed8bdbfb9",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.1/Nalcaria-Servidor-linux"
+   },
+   {
+    "name": "Nalcaria-Servidor.exe",
+    "size": 1586176,
+    "digest": "sha256:5eb664fe1d95ae9fd0211e19ea22707108515aa4e05191fc18ddd415fe05a081",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.1/Nalcaria-Servidor.exe"
+   },
+   {
+    "name": "Nalcaria.apk",
+    "size": 15811547,
+    "digest": "sha256:39db2078d2e1d516f54ce9e63c30e6f01a29df12eaa7390756d4aef24adda244",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.1/Nalcaria.apk"
+   },
+   {
+    "name": "Nalcaria.exe",
+    "size": 9956352,
+    "digest": "sha256:4bc62cbb9a0a8b8a6b422719c3f487b93f23a1ef37e7240e2df2bc6f3d53205d",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.1/Nalcaria.exe"
+   },
+   {
+    "name": "juego-arm64-b1.so",
+    "size": 9286048,
+    "digest": "sha256:24a3804e2f4f817c7807a5e7f3dccf373fe120f76b31db5467c03577131d6931",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.1/juego-arm64-b1.so"
+   },
+   {
+    "name": "juego-armv7-b1.so",
+    "size": 8889832,
+    "digest": "sha256:c08edd96336049c1de49b41711995ebf3885e74318777f5d00b4ac781e949a80",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.1/juego-armv7-b1.so"
+   }
+  ]
+ },
+ {
   "tag_name": "v0.7.0",
   "body": "- Llegó el choripán: marraqueta, longaniza asada y pebre. Es la mejor comida del juego\n- Todas las texturas rehechas: baldosa hidráulica, maderas, piedras, hojas, techos, comidas, herramientas y plantas\n- Animales y personas con pelaje, plumas, lana y ropa\n- Al matar un animal o enemigo, lo que suelta queda girando en el suelo y lo recoges al pasar\n- Suelta lo que llevas con Q (Ctrl+Q la pila entera), arrastrándolo fuera de la bolsa o manteniendo el dedo sobre la casilla\n- Mano y objetos en primera persona, con animaciones al pegar, cambiar, colocar y comer\n- Hambre y vida con las reglas de Minecraft: la comida dura harto más y la vida se recupera sola si estás satisfecho\n- Dificultades: Pacífico, Fácil, Normal, Difícil y Hardcore, con una sola vida\n- Nado, escalas, hielo y telarañas con velocidades de Minecraft\n- Pueblos tan separados como las aldeas de Minecraft, solo en mundos nuevos\n- Baúles, barriles y roperos con cosas según la zona, y pirquenes abandonados bajo tierra\n- Semillas y tierra arada con la echona: cosecha y vuelve a plantar\n- Sonidos grabados de verdad para pasos, golpes, animales, puertas, lluvia, truenos, mar, fuego y cuevas\n- Música nueva: once temas propios de piano, cuerdas y cajita de música, y ocho grabados que regalaron sus autores\n- Cielo nocturno sin líneas ni cuadrados\n- Opciones para apagar las indicaciones de supervivencia y para conservar la bolsa al morir\n- La app de servidores permite elegir la dificultad",
   "published_at": "2026-12-25T07:46:32Z",
