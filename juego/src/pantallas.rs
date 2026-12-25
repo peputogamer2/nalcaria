@@ -416,7 +416,7 @@ pub fn hud(a: &mut App, m: &mut Motor) {
         }
         let sube = if p.modo == Modo::Supervivencia && !tac { 26.0 } else { 0.0 };
         if p.jug.vuela && !tac { g.caja_redonda(rect(c.x + 142.0, 14.0, 66.0, 26.0), 9.0, Color::hex(0x101d23).alfa(0.62)); g.texto("Volando", v2(c.x + 175.0, 23.0), 8.2, COBRE, Alinear::Centro); }
-        if p.reloj < 14.0 { let k = (14.0 - p.reloj).min(1.0); g.texto(if m.entrada.con_mando { if p.libre { "R2 rompe  ·  L2 coloca o usa  ·  Y abre el inventario  ·  A dos veces para volar" } else { "R2 rompe  ·  L2 coloca o usa  ·  Y abre el inventario y el taller" } } else if tac { if a.op.gestos { "Toca para poner un bloque  ·  mantén apretado para romper" } else { "Desliza a la derecha para mirar  ·  empuja la palanca a fondo para correr" } } else { if p.libre { "Espacio dos veces para volar  ·  E abre el inventario" } else { "Junta materiales  ·  E abre el inventario y el taller" } }, v2(c.x, cs[0].y - 62.0 - sube), 9.5, CREMA.alfa(k), Alinear::Centro); }
+        if p.reloj < 14.0 { let k = (14.0 - p.reloj).min(1.0); g.texto(if m.entrada.con_mando { if p.libre { "R2 rompe  ·  L2 coloca o usa  ·  Y abre el inventario  ·  A dos veces para volar" } else { "R2 rompe  ·  L2 coloca o usa  ·  Y abre el inventario y el taller" } } else if tac { "Toca para poner, usar o pegar  ·  mantén apretado para romper" } else { if p.libre { "Espacio dos veces para volar  ·  E abre el inventario" } else { "Junta materiales  ·  E abre el inventario y el taller" } }, v2(c.x, cs[0].y - 62.0 - sube), 9.5, CREMA.alfa(k), Alinear::Centro); }
     }
 }
 pub fn inventario(a: &mut App, m: &mut Motor) {

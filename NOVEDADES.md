@@ -1,3 +1,9 @@
+# 0.7.1
+- Celular: fuera los botones de romper y colocar. Un toque usa, coloca o pega; mantener el dedo quieto rompe
+- Celular: girar la cámara ya no rompe bloques, aunque dejes el dedo quieto a mitad de camino
+- Celular: al acercarte a un vecino o animal aparece un botón para hablar, alimentar, esquilar u ordeñar
+- La comida, la lana y el cuero ya no se pueden poner como si fueran bloques
+
 # 0.7.0
 - Llegó el choripán: marraqueta, longaniza asada y pebre. Es la mejor comida del juego
 - Todas las texturas rehechas: baldosa hidráulica, maderas, piedras, hojas, techos, comidas, herramientas y plantas

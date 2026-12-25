@@ -195,13 +195,13 @@ impl App {
     }
     fn sin_mando(&mut self, m: &Motor) -> tactil::Mando {
         let e = &m.entrada;
-        if e.tactil { return self.tactil.leer(e, m.escala(), m.pintor.tamano(), &self.op, self.partida.jug.vuela, self.partida.libre); }
+        if e.tactil { self.tactil.trato = self.partida.trato(); return self.tactil.leer(e, m.escala(), m.pintor.tamano(), &self.op, self.partida.jug.vuela, self.partida.libre); }
         let s = 0.0022 * self.op.sens;
         use teclas::Accion::*;
         let (baja, nueva) = (|a| self.op.teclas.baja(e, a), |a| self.op.teclas.pulsada(e, a));
         if nueva(Adelante) { self.trote = (self.partida.reloj, self.partida.reloj - self.trote.0 < 0.3); } else if !baja(Adelante) { self.trote.1 = false; }
         let eje = |a, b| baja(b) as i32 as f32 - baja(a) as i32 as f32;
-        tactil::Mando { chat: false, punto: None, vuelo_libre: self.op.vuelo_libre, lado: eje(Izquierda, Derecha), frente: eje(Atras, Adelante), salto: baja(Saltar), salto_nuevo: nueva(Saltar), abajo: baja(Agacharse), correr: baja(Correr) || self.trote.1, volar: nueva(Volar),
+        tactil::Mando { chat: false, punto: None, dedo: false, tratar: false, vuelo_libre: self.op.vuelo_libre, lado: eje(Izquierda, Derecha), frente: eje(Atras, Adelante), salto: baja(Saltar), salto_nuevo: nueva(Saltar), abajo: baja(Agacharse), correr: baja(Correr) || self.trote.1, volar: nueva(Volar),
             mira: e.mov * s, romper: baja(Romper), romper_nuevo: nueva(Romper), colocar: baja(Colocar), colocar_nuevo: nueva(Colocar), tomar: nueva(Tomar), soltar: nueva(Soltar) && !e.baja(Tecla::Control), soltar_todo: nueva(Soltar) && e.baja(Tecla::Control),
             casilla: (0..9).find(|i| e.pulsada(Tecla::TODAS[Tecla::N1 as usize + i])), inventario: false, pausa: false, vista: false }
     }

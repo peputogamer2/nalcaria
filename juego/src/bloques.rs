@@ -19,6 +19,8 @@ pub enum Grupo { Terreno, Madera, Construccion, Naturaleza, Muebles, Comida, Her
 #[derive(Clone, Copy)]
 pub struct Def { pub nombre: &'static str, pub arriba: T, pub lado: T, pub abajo: T, pub forma: Figura, pub luz: u8, pub dureza: f32, pub mat: Material, pub grupo: Grupo, pub tinte: bool }
 
+/// ¿Se puede dejar puesto en el mundo? La comida, la lana y el cuero no: son cosas para llevar.
+pub fn se_coloca(b: Bloque) -> bool { let d = def(b); d.grupo != Grupo::Herramientas && !(d.forma == Figura::Planta && (d.grupo == Grupo::Comida || matches!(b, LANA | CUERO))) }
 macro_rules! bloques { ($($c:ident $nombre:literal $a:ident $l:ident $b:ident $f:ident $luz:literal $dur:literal $m:ident $g:ident $t:literal;)+) => {
     #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
     #[allow(dead_code)]

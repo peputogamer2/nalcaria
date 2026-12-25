@@ -114,6 +114,26 @@ impl Partida {
             if estado(b) & ACTIVO > 0 && matches!(familia(b), Some((F::Fogon | F::Parrilla | F::Horno | F::Tostador | F::Hervidor, _))) { self.humo(v3(c[0] as f32 + 0.5, c[1] as f32 + 0.7, c[2] as f32 + 0.5), 1); }
         }
     }
+    /// Qué se le puede hacer a quien se tiene al frente, sin contar pegarle.
+    pub fn trato(&self) -> Option<&'static str> {
+        let (i, _) = self.fauna.en_mira(self.jug.ojo(), self.jug.dir(), self.mira.map_or(4.0, |i| i.distancia).min(4.0))?;
+        let s = &self.fauna.seres[i];
+        if s.vecino.is_some() { return Some("Hablar"); }
+        if s.e.aguante() == 0 { return None; }
+        if self.bolsa.actual() == Some(TRIGO) { return Some("Alimentar"); }
+        if s.cria > 0.0 || s.da > 0.0 { return None; }
+        match s.e { crate::fauna::Especie::Oveja | crate::fauna::Especie::Llama => Some("Esquilar"), crate::fauna::Especie::Vaca => Some("Ordeñar"), _ => None }
+    }
+    /// Un toque con el dedo: a un enemigo o animal se le pega, con un vecino se conversa. Perdona unos grados, porque el dedo tapa.
+    pub fn tocar_ser(&mut self, m: &Motor, son: &Sonidos, dib: &Dibujante, dir: Vec3, tope: f32) -> bool {
+        let der = dir.cruz(v3(0.0, 1.0, 0.0)).unitario(); let arr = der.cruz(dir);
+        for (a, b) in [(0.0, 0.0), (0.07, 0.0), (-0.07, 0.0), (0.0, 0.07), (0.0, -0.07)] {
+            let d = (dir + der * a + arr * b).unitario();
+            let habla = self.fauna.en_mira(self.jug.ojo(), d, tope.min(4.0)).is_some_and(|(i, _)| { let s = &self.fauna.seres[i]; s.vecino.is_some() || (s.e.aguante() == 0 && s.e.fuerza().is_none()) });
+            if self.animal(m, son, dib, d, tope, !habla, habla) { return true; }
+        }
+        false
+    }
     /// Pegar o tratar con el animal que se tiene delante. Devuelve si lo hubo.
     pub fn animal(&mut self, m: &Motor, son: &Sonidos, dib: &Dibujante, dir: Vec3, tope: f32, pega: bool, trata: bool) -> bool {
         if pega && self.duelo(m, son, dir, tope) { return true; }
@@ -160,6 +180,8 @@ impl Partida {
         if !reemplazable(ahi) || q == ahi || !dentro(c[1]) { return None; }
         // sembrar: lo comestible de la huerta, puesto sobre tierra o pasto
         if let (Some(s), true) = (semilla(q), matches!(en([0, -1, 0]), TIERRA | PASTO | SURCO)) { let mut v = vec![(c, s)]; if en([0, -1, 0]) == PASTO { v.push(([c[0], c[1] - 1, c[2]], TIERRA)); } return Some(v); }
+        // la comida y los materiales se llevan en la mano o se sueltan: no son bloques
+        if !se_coloca(q) { return None; }
         if def(q).forma == Figura::Planta && !(sostiene(en([0, -1, 0])) || (q == HUIRO && en([0, -1, 0]) == HUIRO)) { return None; }
         if def(q).forma != Figura::Mueble { return Some(vec![(c, q)]); }
         let mira = ((self.jug.giro / std::f32::consts::FRAC_PI_2).round() as i32 + 2).rem_euclid(4) as u16; // el frente queda hacia el jugador

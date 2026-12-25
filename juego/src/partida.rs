@@ -285,7 +285,9 @@ impl Partida {
         if let Some(i) = &mut self.mira { let b = self.mundo.leer(i.celda[0], i.celda[1], i.celda[2]); if def(b).forma == Figura::Mueble { if let Some((d, c)) = figura(i.celda, b) { i.distancia = d; if c != [0; 3] { i.cara = c; } } } }
         self.espera -= dt;
         // los animales van primero: pegar, dar de comer, esquilar u ordeñar
-        if (c.romper_nuevo || c.colocar_nuevo) && self.asiento.is_none() { let tope = self.mira.map_or(9.0, |i| i.distancia); if self.animal(m, son, dib, dir, tope, c.romper_nuevo, c.colocar_nuevo) { return; } }
+        if c.tratar { let d = self.jug.dir(); if self.animal(m, son, dib, d, 4.0, false, true) { return; } }
+        if c.dedo && c.colocar_nuevo && self.asiento.is_none() { let tope = self.mira.map_or(9.0, |i| i.distancia); if self.tocar_ser(m, son, dib, dir, tope) { return; } }
+        else if (c.romper_nuevo || c.colocar_nuevo) && self.asiento.is_none() { let tope = self.mira.map_or(9.0, |i| i.distancia); if self.animal(m, son, dib, dir, tope, c.romper_nuevo, c.colocar_nuevo) { return; } }
         // usar un mueble; agachado se construye encima en vez de usarlo
         if c.colocar_nuevo && !self.jug.agachado { if let Some(i) = self.mira { if self.usar(m, son, i.celda) { self.espera = 0.35; return; } } }
         if c.colocar_nuevo { if self.chispear_mecha() { m.audio.tocar(&son.perilla, Bus::Efectos, 0.8, 1.7); return; } if self.balde(dir) { son.salpicar(&m.audio, false, 0.4); return; } if self.lanzar() { m.audio.tocar(&son.golpe_animal, Bus::Efectos, 0.4, 1.8); return; } if self.vestir() { m.audio.tocar(&son.cajon, Bus::Efectos, 0.6, 1.4); return; } }
@@ -381,9 +383,9 @@ impl Partida {
     fn comer(&mut self, m: &Motor, dib: &Dibujante, son: &mut Sonidos, c: Mando, dt: f32) -> bool {
         let b = self.bolsa.actual().unwrap_or(0);
         if self.modo != Modo::Supervivencia { return false; }
-        if self.comiendo == 0.0 { if c.colocar_nuevo && !self.jug.agachado && vida::comida(b) > 0.0 && self.vida.con_hambre() { self.comiendo = 0.001; self.come_b = b; } else { return false; } }
+        if self.comiendo == 0.0 { if (c.colocar_nuevo || (c.dedo && c.romper_nuevo)) && !self.jug.agachado && vida::comida(b) > 0.0 && self.vida.con_hambre() { self.comiendo = 0.001; self.come_b = b; } else { return false; } }
         // con el dedo basta un toque; con mouse o mando hay que mantener
-        if b != self.come_b || !(c.colocar || c.colocar_nuevo || m.entrada.tactil) || c.romper_nuevo { self.comiendo = 0.0; return false; }
+        if b != self.come_b || !(c.colocar || c.colocar_nuevo || c.dedo) || (c.romper_nuevo && !c.dedo) { self.comiendo = 0.0; return false; }
         let antes = self.comiendo; self.comiendo += dt; self.progreso = 0.0;
         if (antes / 0.2) as i32 != (self.comiendo / 0.2) as i32 && self.comiendo < vida::COMER {
             son.morder(&m.audio, 0.5);

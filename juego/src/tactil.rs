@@ -6,15 +6,21 @@ use puelche::prelude::*;
 #[derive(Default, Clone, Copy, Debug)]
 pub struct Mando { pub chat: bool, pub lado: f32, pub frente: f32, pub salto: bool, pub salto_nuevo: bool, pub abajo: bool, pub correr: bool, pub volar: bool, pub mira: Vec2, pub romper: bool, pub romper_nuevo: bool, pub colocar: bool, pub colocar_nuevo: bool, pub tomar: bool, pub casilla: Option<usize>, pub inventario: bool, pub pausa: bool, pub vista: bool, pub vuelo_libre: bool, /// Soltar uno, o todo lo que hay en la mano.
     pub soltar: bool, pub soltar_todo: bool, /// Dónde se está tocando el mundo, de -1 a 1 desde el centro.
-    pub punto: Option<Vec2> }
+    pub punto: Option<Vec2>, /// La orden viene de un dedo: tocar a un animal o enemigo le pega.
+    pub dedo: bool, /// Apretó el botón de tratar: hablar, alimentar, esquilar u ordeñar.
+    pub tratar: bool }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Uso { Palanca, Mirar, Romper, Colocar, Subir, Bajar, Volar, Correr, Tomar, Inventario, Pausa, Camara, Chat, Casilla(usize) }
+pub enum Uso { Palanca, Mirar, Tratar, Subir, Bajar, Volar, Correr, Tomar, Inventario, Pausa, Camara, Chat, Casilla(usize) }
 #[derive(Default)]
-pub struct Tactil { dedos: Vec<(u32, Uso, Vec2)>, picando: Option<u32>, pub dedo: Option<Vec2>, /// Dedo apoyado sobre el mundo y cuánto falta para empezar a romper (0 a 1).
-    pub toque: Option<(Vec2, f32)>, fijo: bool, palanca: Option<(Vec2, Vec2)>, corre: bool }
+pub struct Tactil { dedos: Vec<(u32, Uso, Vec2, bool)>, picando: Option<u32>, pub dedo: Option<Vec2>, /// Dedo apoyado sobre el mundo y cuánto falta para empezar a romper (0 a 1).
+    pub toque: Option<(Vec2, f32)>, fijo: bool, palanca: Option<(Vec2, Vec2)>, corre: bool, /// Qué se le puede hacer al que está al frente; muestra un botón sobre la barra.
+    pub trato: Option<&'static str> }
 
 const RADIO: f32 = 58.0;
+/// Segundos con el dedo quieto para empezar a romper, y cuánto puede temblar sin contar como movimiento.
+const MANTENER: f32 = 0.34;
+const QUIETO: f32 = 9.0;
 
 /// Dónde va cada botón: (uso, centro, radio). Se adapta al ancho de pantalla, al tamaño elegido y a los zurdos.
 pub fn botones(t: Vec2, op: &Opciones, vuela: bool, puede: bool) -> Vec<(Uso, Vec2, f32)> {
@@ -31,10 +37,6 @@ pub fn botones(t: Vec2, op: &Opciones, vuela: bool, puede: bool) -> Vec<(Uso, Ve
     else { v.extend([(Uso::Subir, v2(x(44.0 + 54.0 * k), y(66.0 + 62.0 * k)), 52.0 * k), (Uso::Volar, v2(x(44.0 + 54.0 * k), y(66.0 + 154.0 * k)), 33.0 * k), (Uso::Bajar, v2(x(44.0 + 144.0 * k), y(66.0 + 34.0 * k)), 29.0 * k)]); }
     // como en Bedrock: correr va sobre la palanca, al alcance del otro pulgar
     v.push((Uso::Correr, centro_palanca(t, op) - v2(0.0, RADIO + 14.0 + 26.0 * k), 26.0 * k));
-    if !op.gestos {
-        let (a, b) = if vuela { (152.0, 48.0) } else { (150.0, 116.0) };
-        v.extend([(Uso::Romper, v2(x(44.0 + a * k), y(66.0 + b * k)), 42.0 * k), (Uso::Colocar, v2(x(44.0 + (a + if vuela { 0.0 } else { 8.0 }) * k), y(66.0 + (b + 92.0) * k)), 38.0 * k)]);
-    }
     if !puede { v.retain(|b| b.0 != Uso::Volar); }
     // nunca fuera de la pantalla, aunque los botones sean gigantes
     for b in &mut v { b.1.x = b.1.x.clamp(b.2 + 4.0, t.x - b.2 - 4.0); b.1.y = b.1.y.clamp(b.2 + 4.0, t.y - b.2 - 4.0); }
@@ -46,6 +48,8 @@ pub fn casillas(t: Vec2, tactil: bool) -> [Rect; 9] {
     std::array::from_fn(|i| rect(t.x / 2.0 + (i as f32 - 4.5) * (l + e) + e / 2.0, t.y - m - l, l, l))
 }
 
+/// Botón que aparece al mirar de cerca a alguien.
+fn boton_trato(t: Vec2) -> Rect { let c = casillas(t, true); Rect::centrado(v2(t.x / 2.0, c[0].y - 32.0), 132.0, 40.0) }
 /// Lugar de descanso de la palanca, y fijo de la cruceta.
 fn centro_palanca(t: Vec2, op: &Opciones) -> Vec2 { v2(if op.zurdo { t.x - 138.0 } else { 138.0 }, t.y - 132.0) }
 /// Palancas y botones de un mando, en órdenes para el juego. `corre` se prende con L3 y dura hasta dejar de caminar.
@@ -65,7 +69,7 @@ impl Mando {
         let s = self;
         Mando { lado: (s.lado + o.lado).clamp(-1.0, 1.0), frente: (s.frente + o.frente).clamp(-1.0, 1.0), salto: s.salto || o.salto, salto_nuevo: s.salto_nuevo || o.salto_nuevo, abajo: s.abajo || o.abajo, correr: s.correr || o.correr, volar: s.volar || o.volar, vuelo_libre: s.vuelo_libre || o.vuelo_libre,
             mira: s.mira + o.mira, romper: s.romper || o.romper, romper_nuevo: s.romper_nuevo || o.romper_nuevo, colocar: s.colocar || o.colocar, colocar_nuevo: s.colocar_nuevo || o.colocar_nuevo, tomar: s.tomar || o.tomar,
-            casilla: o.casilla.or(s.casilla), inventario: s.inventario || o.inventario, pausa: s.pausa || o.pausa, vista: s.vista || o.vista, soltar: s.soltar || o.soltar, soltar_todo: s.soltar_todo || o.soltar_todo, chat: s.chat || o.chat, punto: s.punto }
+            casilla: o.casilla.or(s.casilla), inventario: s.inventario || o.inventario, pausa: s.pausa || o.pausa, vista: s.vista || o.vista, soltar: s.soltar || o.soltar, soltar_todo: s.soltar_todo || o.soltar_todo, chat: s.chat || o.chat, punto: s.punto, dedo: s.dedo, tratar: s.tratar || o.tratar }
     }
 }
 impl Tactil {
@@ -78,27 +82,28 @@ impl Tactil {
         let n = (progreso.clamp(0.0, 1.0) * 60.0) as i32;
         for i in 0..n { let z = i as f32 / 60.0 * std::f32::consts::TAU - 1.5708; g.circulo(c + v2(z.cos(), z.sin()) * 48.0, 3.6, cobre); }
     }
-    pub fn soltar(&mut self) { *self = Tactil::default(); }
+    pub fn soltar(&mut self) { *self = Tactil { trato: self.trato, ..Default::default() }; }
     fn uso(&self, p: Vec2, t: Vec2, op: &Opciones, vuela: bool, puede: bool) -> Uso {
         // el botón más cercano gana, con un margen: el pulgar tapa lo que toca
         if let Some(b) = botones(t, op, vuela, puede).into_iter().map(|(u, c, r)| ((p - c).largo() - r, u)).filter(|b| b.0 < 9.0).min_by(|a, b| a.0.total_cmp(&b.0)) { return b.1; }
         if let Some(i) = casillas(t, true).iter().position(|r| r.crecer(3.0).contiene(p)) { return Uso::Casilla(i); }
+        if self.trato.is_some() && boton_trato(t).crecer(4.0).contiene(p) { return Uso::Tratar; }
         let palanca = if op.zurdo { p.x > t.x * 0.58 } else { p.x < t.x * 0.42 };
         if palanca && p.y > t.y * 0.3 && self.palanca.is_none() { Uso::Palanca } else { Uso::Mirar }
     }
     pub fn leer(&mut self, en: &Entrada, escala: f32, t: Vec2, op: &Opciones, vuela: bool, puede: bool) -> Mando {
-        let mut m = Mando { vuelo_libre: op.vuelo_libre, ..Default::default() };
+        let mut m = Mando { vuelo_libre: op.vuelo_libre, dedo: true, ..Default::default() };
         self.dedo = None; self.toque = None;
         for d in &en.dedos {
             let p = d.pos / escala;
             if d.nuevo {
                 let u = self.uso(d.inicio / escala, t, op, vuela, puede);
                 self.dedos.retain(|q| q.0 != d.id);
-                self.dedos.push((d.id, u, d.inicio / escala));
+                self.dedos.push((d.id, u, d.inicio / escala, false));
                 match u {
                     Uso::Palanca => { self.palanca = Some(if op.cruceta { (centro_palanca(t, op), p) } else { (p, p) }); self.corre = false; }
                     Uso::Correr => self.fijo = !self.fijo,
-                    Uso::Romper => m.romper_nuevo = true, Uso::Colocar => m.colocar_nuevo = true, Uso::Volar => m.volar = true, Uso::Tomar => m.tomar = true,
+                    Uso::Tratar => m.tratar = true, Uso::Volar => m.volar = true, Uso::Tomar => m.tomar = true,
                     Uso::Casilla(i) => m.casilla = Some(i), Uso::Inventario => m.inventario = true, Uso::Pausa => m.pausa = true, Uso::Camara => m.vista = true, Uso::Chat => m.chat = true,
                     _ => {}
                 }
@@ -120,26 +125,24 @@ impl Tactil {
                     self.corre = (self.fijo || (n > 1.22 && !op.cruceta)) && -v.y > n * 0.6;
                     m.correr = self.corre;
                 },
-                // también se mira arrastrando desde Romper y Colocar: apuntar y picar con un solo pulgar
-                Uso::Mirar | Uso::Romper | Uso::Colocar => {
+                Uso::Mirar => {
                     let a = d.mov / escala;
                     // movimientos rápidos giran un poco más; los lentos dan precisión
                     let r = 0.75 + 0.55 * suave(2.0, 26.0, a.largo());
                     m.mira += a * (0.0062 * r * op.sens);
-                    if self.dedos[i].1 == Uso::Romper { m.romper = true; } else if self.dedos[i].1 == Uso::Colocar { m.colocar = true; }
-                    if op.gestos && self.dedos[i].1 == Uso::Mirar {
-                        // toque corto coloca; dejar el dedo quieto rompe, y se puede seguir arrastrando
-                        let lejos = (p - self.dedos[i].2).largo();
-                        let centro = |q: Vec2| v2(q.x / t.x * 2.0 - 1.0, 1.0 - q.y / t.y * 2.0);
-                        if d.soltado && !d.cancelado && d.edad < 0.24 && lejos < 12.0 { m.colocar_nuevo = true; m.punto = Some(centro(p)); }
-                        if lejos < 14.0 && !d.soltado && self.picando.is_none() { self.toque = Some((p, (d.edad / 0.26).min(1.0))); }
-                        if self.picando == Some(d.id) || (self.picando.is_none() && d.edad > 0.26 && lejos < 14.0 && !d.soltado) {
-                            m.romper_nuevo = self.picando.is_none();
-                            m.romper = true; m.punto = Some(centro(p));
-                            self.picando = Some(d.id); self.dedo = Some(p);
-                            // rompiendo, el dedo elige bloque: la cámara gira solo un poco
-                            m.mira = m.mira * 0.35;
-                        }
+                    // Como en Bedrock: un toque corto usa, coloca o pega; dejar el dedo quieto rompe.
+                    // Un dedo que ya se movió es para mirar hasta que se levante, aunque después se detenga.
+                    let lejos = (p - self.dedos[i].2).largo();
+                    let pica = self.picando == Some(d.id);
+                    if lejos > if !pica { QUIETO } else if puede { 26.0 } else { 84.0 } { self.dedos[i].3 = true; if pica { self.picando = None; } }
+                    if self.dedos[i].3 { continue; }
+                    let punto = op.gestos.then(|| v2(p.x / t.x * 2.0 - 1.0, 1.0 - p.y / t.y * 2.0));
+                    if d.soltado && !d.cancelado && d.edad < 0.28 && !pica { m.colocar_nuevo = true; m.punto = punto; }
+                    if !d.soltado && self.picando.is_none() { self.toque = Some((p, (d.edad / MANTENER).min(1.0))); }
+                    if !d.soltado && (pica || (self.picando.is_none() && d.edad > MANTENER)) {
+                        m.romper_nuevo = !pica; m.romper = true; m.punto = punto;
+                        self.picando = Some(d.id); self.dedo = Some(p);
+                        m.mira = m.mira * 0.35;
                     }
                 }
                 Uso::Subir => { m.salto = true; m.salto_nuevo |= d.nuevo; }
@@ -164,6 +167,7 @@ impl Tactil {
         let v = if v.largo() > RADIO { v.unitario() * RADIO } else { v };
         if op.cruceta { for (dx, dy) in [(0.0, -1.0), (0.0, 1.0), (1.0, 0.0), (-1.0, 0.0f32)] { let d = v2(dx, dy); let q = v2(-dy, dx); let k = if self.palanca.is_some() && v.largo() > 8.0 && v.unitario().punto(d) > 0.38 { cobre.alfa(0.95) } else { claro.alfa(0.7 * a) }; let (p0, p1, p2) = (base + d * 48.0, base + d * 28.0 + q * 13.0, base + d * 28.0 - q * 13.0); if dx + dy < 0.0 { g.triangulo(p0, p1, p2, k); } else { g.triangulo(p0, p1, p2, k); } } }
         else { g.circulo(base + v, 25.0, if self.corre { cobre } else { claro }.alfa(0.75 * a)); }
+        if let Some(q) = self.trato { let r = boton_trato(t); let ap = self.activo(Uso::Tratar); g.caja_redonda(r, 20.0, if ap { cobre } else { fondo.alfa(0.78) }); g.borde(r, 20.0, 1.6, claro.alfa(0.6)); g.texto(q, v2(r.centro().x, r.centro().y - 5.0), 10.5, claro, Alinear::Centro); }
         for (u, c, r) in botones(t, op, vuela, puede) {
             let ap = self.activo(u) || (u == Uso::Volar && vuela) || (u == Uso::Correr && self.fijo);
             g.circulo(c, r, if ap { cobre.alfa(0.72) } else { fondo.alfa(0.42) });
@@ -174,8 +178,6 @@ impl Tactil {
             let gr = (3.4 * k).max(2.0);
             let raya = |g: &mut Pintor, a: Vec2, b: Vec2| { g.linea(a, b, gr, q); g.circulo(a, gr / 2.0, q); g.circulo(b, gr / 2.0, q); };
             match u {
-                Uso::Romper => { g.borde(Rect::centrado(c, 32.0 * k, 32.0 * k), 5.0 * k, gr, q); for (a, b) in [(p(-4.0, -15.0), p(3.0, -5.0)), (p(3.0, -5.0), p(-5.0, 3.0)), (p(-5.0, 3.0), p(4.0, 15.0)), (p(3.0, -5.0), p(15.0, -2.0))] { raya(g, a, b); } }
-                Uso::Colocar => { g.borde(Rect::centrado(c, 32.0 * k, 32.0 * k), 5.0 * k, gr, q); raya(g, p(-8.0, 0.0), p(8.0, 0.0)); raya(g, p(0.0, -8.0), p(0.0, 8.0)); }
                 Uso::Subir => { raya(g, p(-13.0, 6.0), p(0.0, -8.0)); raya(g, p(0.0, -8.0), p(13.0, 6.0)); }
                 Uso::Bajar => { raya(g, p(-13.0, -6.0), p(0.0, 8.0)); raya(g, p(0.0, 8.0), p(13.0, -6.0)); }
                 Uso::Volar => { for s in [-1.0, 1.0] { raya(g, p(0.0, 8.0), p(s * 11.0, -6.0)); raya(g, p(s * 11.0, -6.0), p(s * 24.0, -2.0)); } }
@@ -227,22 +229,41 @@ mod pruebas {
         } } }
     }
     #[test]
-    fn caminar_mirar_y_romper_a_la_vez() {
+    fn caminar_y_mirar_a_la_vez() {
         let (mut c, mut e, o) = (Tactil::default(), Entrada::default(), op());
-        let r = botones(T, &o, false, true).iter().find(|b| b.0 == Uso::Romper).unwrap().1;
-        for (i, p) in [v2(150.0, 350.0), v2(600.0, 200.0), r].iter().enumerate() { e.recibir(Evento::Dedo(i as u32, Fase::Baja, p.x * 2.0, p.y * 2.0)); }
-        let m = c.leer(&e, 2.0, T, &o, false, true);
-        assert!(m.romper_nuevo && m.romper && m.frente == 0.0);
+        for (i, p) in [v2(150.0, 350.0), v2(600.0, 200.0)].iter().enumerate() { e.recibir(Evento::Dedo(i as u32, Fase::Baja, p.x * 2.0, p.y * 2.0)); }
+        assert!(c.leer(&e, 2.0, T, &o, false, true).frente == 0.0);
         for d in &mut e.dedos { d.nuevo = false; }
         e.recibir(Evento::Dedo(0, Fase::Mueve, 300.0, 700.0 - RADIO * 2.0));
         e.recibir(Evento::Dedo(1, Fase::Mueve, 1280.0, 400.0));
         let m = c.leer(&e, 2.0, T, &o, false, true);
-        assert!(m.frente > 0.95 && m.lado.abs() < 0.01 && m.mira.x > 0.1 && m.romper);
+        assert!(m.frente > 0.95 && m.lado.abs() < 0.01 && m.mira.x > 0.1 && !m.romper);
         e.recibir(Evento::Dedo(0, Fase::Mueve, 300.0, 700.0 - RADIO * 2.7));
         assert!(c.leer(&e, 2.0, T, &o, false, true).correr);
         e.recibir(Evento::Foco(false));
         c.leer(&e, 2.0, T, &o, false, true);
         assert!(c.dedos.is_empty() && c.palanca.is_none());
+    }
+    /// Girar la cámara nunca rompe ni coloca, aunque el dedo se detenga o vuelva a donde partió.
+    #[test]
+    fn girar_la_camara_no_rompe() {
+        for gestos in [true, false] { for libre in [true, false] {
+            let o = Opciones { gestos, ..op() };
+            let (mut c, mut e) = (Tactil::default(), Entrada::default());
+            e.recibir(Evento::Dedo(0, Fase::Baja, 700.0, 200.0)); c.leer(&e, 1.0, T, &o, false, libre); e.dedos[0].nuevo = false;
+            for x in [712.0, 730.0, 712.0, 700.0] { e.recibir(Evento::Dedo(0, Fase::Mueve, x, 200.0)); e.dedos[0].edad += 0.3; let m = c.leer(&e, 1.0, T, &o, false, libre); assert!(!m.romper && !m.romper_nuevo && c.toque.is_none()); }
+            e.dedos[0].edad = 0.2; e.recibir(Evento::Dedo(0, Fase::Sube, 700.0, 200.0)); assert!(!c.leer(&e, 1.0, T, &o, false, libre).colocar_nuevo);
+            // y si ya estaba rompiendo, un barrido lo corta
+            let (mut c, mut e) = (Tactil::default(), Entrada::default());
+            e.recibir(Evento::Dedo(0, Fase::Baja, 700.0, 200.0)); c.leer(&e, 1.0, T, &o, false, libre); e.dedos[0].nuevo = false; e.dedos[0].edad = 0.5;
+            assert!(c.leer(&e, 1.0, T, &o, false, libre).romper_nuevo);
+            e.recibir(Evento::Dedo(0, Fase::Mueve, 800.0, 200.0)); assert!(!c.leer(&e, 1.0, T, &o, false, libre).romper && !c.leer(&e, 1.0, T, &o, false, libre).romper);
+        } }
+    }
+    #[test]
+    fn el_boton_de_tratar_aparece_solo_si_hay_a_quien() {
+        let p = boton_trato(T).centro();
+        for q in [None, Some("Hablar")] { let (mut c, mut e) = (Tactil { trato: q, ..Default::default() }, Entrada::default()); e.recibir(Evento::Dedo(0, Fase::Baja, p.x, p.y)); assert!(c.leer(&e, 1.0, T, &op(), false, false).tratar == q.is_some()); }
     }
     #[test]
     fn cruceta_y_boton_de_correr() {
@@ -256,7 +277,7 @@ mod pruebas {
         assert!(c.leer(&e, 1.0, T, &o, false, true).correr);
         e.recibir(Evento::Dedo(0, Fase::Mueve, 178.0, 500.0 - 132.0 - 40.0));
         let m = c.leer(&e, 1.0, T, &o, false, true); assert!((m.frente - m.lado).abs() < 0.01 && m.lado > 0.7);
-        e.recibir(Evento::Dedo(2, Fase::Baja, 600.0, 200.0)); e.dedos[2].edad = 0.2; e.dedos[2].nuevo = true;
+        e.recibir(Evento::Dedo(2, Fase::Baja, 600.0, 200.0)); e.dedos[2].edad = 0.28; e.dedos[2].nuevo = true;
         c.leer(&e, 1.0, T, &o, false, true); assert!(c.toque.is_some_and(|t| t.1 > 0.7));
     }
     #[test]
@@ -269,14 +290,14 @@ mod pruebas {
             c.leer(&e, 1.0, T, &o, false, true);
             e.recibir(Evento::Dedo(0, Fase::Sube, 601.0, 200.0));
             let m = c.leer(&e, 1.0, T, &o, false, true);
-            assert!(m.colocar_nuevo == g && m.punto.is_some() == g);
+            assert!(m.colocar_nuevo && m.punto.is_some() == g);
             // mantener quieto rompe donde está el dedo
             let (mut c, mut e) = (Tactil::default(), Entrada::default());
             e.recibir(Evento::Dedo(0, Fase::Baja, 825.0, 125.0));
             c.leer(&e, 1.0, T, &o, false, true);
             e.dedos[0].nuevo = false; e.dedos[0].edad = 0.4;
             let m = c.leer(&e, 1.0, T, &o, false, true);
-            assert!(m.romper == g && (!g || m.punto == Some(v2(0.5, 0.5))));
+            assert!(m.romper && m.punto == g.then_some(v2(0.5, 0.5)));
         }
     }
 }
