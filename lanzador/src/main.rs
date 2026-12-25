@@ -13,7 +13,7 @@ fn raiz() -> PathBuf { puelche::plataforma::carpeta_datos("Nalcaria") }
 fn ruta(e: &str) -> PathBuf { raiz().join("versiones").join(e).join(EXE) }
 fn fecha(f: &str) -> String { match f.split('-').collect::<Vec<_>>()[..] { [a, m, d] => format!("{d}-{m}-{a}"), _ => String::new() } }
 
-struct Lanzador { v: Vec<Version>, puesta: Vec<bool>, sel: usize, eligio: bool, busca: Option<Espera<(Vec<Version>, String)>>, baja: Option<(String, u64, Espera<()>)>, jugar_al_llegar: bool, estado: String, corre: f32, lista: f32, borrar: Option<String>, propio: Option<Espera<bool>> }
+struct Lanzador { v: Vec<Version>, puesta: Vec<bool>, sel: usize, eligio: bool, busca: Option<Espera<(Vec<Version>, String)>>, baja: Option<(String, u64, Espera<()>)>, jugar_al_llegar: bool, estado: String, corre: f32, lista: f32, borrar: Option<String>, propio: Option<Espera<bool>>, anfitrion: Option<Espera<PathBuf>> }
 
 /// El launcher se cambia a sí mismo: Windows no deja borrar un programa abierto, pero sí cambiarle el nombre.
 fn renovar(v: &Version) -> Result<bool, String> {
@@ -32,7 +32,7 @@ impl Lanzador {
     fn nuevo() -> Lanzador {
         // sin internet se usa la última lista conocida
         let v = std::fs::read_to_string(raiz().join("versiones.json")).ok().and_then(|t| red::leer_versiones(&t, REPO).ok()).unwrap_or_default();
-        let mut l = Lanzador { v: vec![], puesta: vec![], sel: 0, eligio: false, busca: None, baja: None, jugar_al_llegar: false, estado: String::new(), corre: 0.0, lista: 0.0, borrar: None, propio: None };
+        let mut l = Lanzador { v: vec![], puesta: vec![], sel: 0, eligio: false, busca: None, baja: None, jugar_al_llegar: false, estado: String::new(), corre: 0.0, lista: 0.0, borrar: None, propio: None, anfitrion: None };
         if let Ok(y) = std::env::current_exe() { let _ = std::fs::remove_file(y.with_extension("viejo")); }
         l.poner(v); l.buscar(); l
     }
@@ -49,6 +49,18 @@ impl Lanzador {
         self.sel = if self.eligio { antes.and_then(|e| v.iter().position(|v| v.etiqueta == e)).unwrap_or(0) } else { 0 };
         self.v = v; self.revisar();
     }
+    /// Abre la app de servidores de la versión elegida; la primera vez hay que bajarla.
+    fn hostear(&mut self) {
+        const SRV: &str = "Nalcaria-Servidor.exe";
+        if self.anfitrion.is_some() { return; }
+        let Some(v) = self.v.get(self.sel) else { return };
+        let p = ruta(&v.etiqueta).with_file_name(SRV);
+        if p.is_file() { self.abrir(&p); return; }
+        let Some(f) = v.archivo(SRV).cloned() else { self.estado = "Los servidores existen desde la 0.6.0".into(); return };
+        self.estado = "Bajando la app de servidores…".into();
+        self.anfitrion = Some(Espera::nueva(move || red::bajar_archivo(&f, &p).map(|_| p)));
+    }
+    fn abrir(&mut self, p: &std::path::Path) { self.estado = match std::process::Command::new(p).current_dir(raiz()).spawn() { Ok(_) => String::new(), Err(e) => format!("No se pudo abrir: {e}") }; }
     fn revisar(&mut self) { self.puesta = self.v.iter().map(|v| ruta(&v.etiqueta).is_file()).collect(); }
     fn bajar(&mut self, i: usize) {
         if self.baja.is_some() { return; }
@@ -64,6 +76,7 @@ impl Lanzador {
         match c.current_dir(raiz()).spawn() { Ok(_) => m.salir(), Err(e) => self.estado = format!("No se pudo abrir: {e}") }
     }
     fn pasos(&mut self, m: &mut Motor) {
+        if let Some(r) = self.anfitrion.as_ref().and_then(|a| a.lista()) { self.anfitrion = None; match r { Ok(p) => self.abrir(&p), Err(e) => self.estado = e } }
         if let Some(r) = self.busca.as_ref().and_then(|b| b.lista()) {
             self.busca = None;
             match r {
@@ -152,7 +165,8 @@ impl Juego for Lanzador {
         if self.busca.is_none() && m.ui().boton("Buscar actualizaciones", rect(36.0, t.y - 44.0, 200.0, 32.0), Estilo::Fantasma) { self.buscar(); }
         if m.ui().boton("Mis capturas", rect(240.0, t.y - 44.0, 124.0, 32.0), Estilo::Fantasma) { let d = raiz().join("capturas"); let _ = std::fs::create_dir_all(&d); let _ = std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" }).arg(d).spawn(); }
         // novedades de la versión elegida
-        let r = rect(430.0, 28.0, t.x - 460.0, t.y - 56.0);
+        let r = rect(430.0, 28.0, t.x - 460.0, t.y - 120.0);
+        if m.ui().boton(if self.anfitrion.is_some() { "Bajando…" } else { "Abrir un servidor para jugar con amigos" }, rect(430.0, t.y - 78.0, t.x - 460.0, 48.0), Estilo::Normal) { self.hostear(); }
         m.ui().panel(r);
         let Some(v) = self.v.get(self.sel) else { m.ui().titulo("Novedades", v2(r.x + 28.0, r.y + 26.0), 16.0, Alinear::Izquierda); return };
         m.ui().titulo(&format!("Novedades de la {}", v.numero()), v2(r.x + 28.0, r.y + 26.0), 16.0, Alinear::Izquierda);

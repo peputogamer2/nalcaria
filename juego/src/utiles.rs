@@ -12,11 +12,11 @@ pub fn util(b: Bloque) -> Option<(Clase, u8)> {
     Some(([Clase::Picota, Clase::Hacha, Clase::Pala, Clase::Echona, Clase::Corvo][(i % 5) as usize], (i / 5 + 1) as u8))
 }
 /// Se gasta con el uso y va de a uno: su «cantidad» es lo que le queda, de 1 a 99.
-pub fn se_gasta(b: Bloque) -> bool { util(b).is_some() || coraza(b) > 0.0 }
+pub fn se_gasta(b: Bloque) -> bool { util(b).is_some() || coraza(b) > 0.0 || b == CHISPERO }
 /// Puntos de defensa. Cada uno quita 4 % del daño.
 pub fn coraza(b: Bloque) -> f32 { match b { MANTA_CUERO => 7.0, CORAZA_COBRE => 11.0, CORAZA_HIERRO => 15.0, CORAZA_LITIO => 20.0, _ => 0.0 } }
 /// Usos que aguanta.
-pub fn aguante(b: Bloque) -> f32 { match util(b) { Some((_, n)) => [59.0, 131.0, 190.0, 250.0, 1561.0][n as usize - 1], None => match b { MANTA_CUERO => 80.0, CORAZA_COBRE => 165.0, CORAZA_HIERRO => 240.0, _ => 528.0 } } }
+pub fn aguante(b: Bloque) -> f32 { match util(b) { Some((_, n)) => [59.0, 131.0, 190.0, 250.0, 1561.0][n as usize - 1], None => match b { MANTA_CUERO => 80.0, CORAZA_COBRE => 165.0, CORAZA_HIERRO => 240.0, CHISPERO => 64.0, _ => 528.0 } } }
 /// (daño, golpes por segundo)
 pub fn golpe(b: Option<Bloque>) -> (f32, f32) {
     match b.and_then(util) {
@@ -75,7 +75,10 @@ pub static UTILES: LazyLock<Vec<Receta>> = LazyLock::new(|| {
     v.extend([
         r(&[(CUERO, 6)], MANTA_CUERO, 99, None), r(&[(LINGOTE_COBRE, 8)], CORAZA_COBRE, 99, None), r(&[(LINGOTE_HIERRO, 8)], CORAZA_HIERRO, 99, None), r(&[(LITIO, 8), (LINGOTE_PLATA, 2)], CORAZA_LITIO, 99, None),
         r(&[(ROCA, 3), (CUERO, 1), (LANA, 1)], BOLEADORAS, 8, None), r(&[(ROCA, 3), (LINGOTE_PLATA, 1), (LANA, 1)], BOLEADORAS, 24, None),
-        r(&[(ROCA, 8)], muebles::mueble(F::Horno, 0), 1, None), r(&[(LINGOTE_ORO, 4)], ORO_PULIDO, 1, None), r(&[(ORO_PULIDO, 1)], LINGOTE_ORO, 4, None),
+        r(&[(ROCA, 8)], muebles::mueble(F::Horno, 0), 1, None), r(&[(LINGOTE_HIERRO, 3)], BALDE, 1, None), r(&[(LINGOTE_HIERRO, 1), (ROCA, 1)], CHISPERO, 99, None),
+        r(&[(SALITRE, 5), (ARENA, 4)], TRONADURA, 1, None), r(&[(TRONADURA, 9), (LINGOTE_HIERRO, 4)], TRONADURA_CHUQUI, 1, None),
+        // la grande pide el segundo corazón, el que deja Cai Cai Vilú
+        r(&[(CORAZON_FUEGO, 1), (TRONADURA_CHUQUI, 9), (ORO_PULIDO, 16), (LITIO, 32)], FURIA_CHERUFE, 1, None), r(&[(LINGOTE_ORO, 4)], ORO_PULIDO, 1, None), r(&[(ORO_PULIDO, 1)], LINGOTE_ORO, 4, None),
         r(&[(OBSIDIANA, 4), (LINGOTE_PLATA, 2), (LITIO, 1)], UMBRAL_MINCHE, 1, None), r(&[(CORAZON_FUEGO, 1), (ORO_PULIDO, 2), (LAPIS, 4)], UMBRAL_CESARES, 1, None),
     ]);
     // en el horno de barro

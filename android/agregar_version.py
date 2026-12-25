@@ -10,7 +10,7 @@ if any(x["tag_name"] == "v" + v for x in todas): sys.exit(f"La {v} ya está publ
 destino = rama / ("v" + v); destino.mkdir()
 archivos = []
 for f in sorted(origen.iterdir()):
-    if f.suffix not in (".exe", ".apk", ".so"): continue
+    if f.suffix not in (".exe", ".apk", ".so") and not f.name.endswith("-linux"): continue
     d = f.read_bytes(); (destino / f.name).write_bytes(d)
     archivos.append(dict(name=f.name, size=len(d), digest="sha256:" + hashlib.sha256(d).hexdigest(), browser_download_url=f"https://raw.githubusercontent.com/{REPO}/versiones/v{v}/{f.name}"))
 notas = (origen / "notas.md").read_text("utf-8").strip()

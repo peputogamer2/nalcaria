@@ -3,7 +3,7 @@ use crate::{bloques::*, dibujo::*, fauna::Fauna, genera::{Generador, MAR, VERSIO
 use puelche::prelude::*;
 use std::path::PathBuf;
 
-const DIA: f32 = 1200.0; // un día completo dura 20 minutos
+pub const DIA: f32 = 1200.0; // un día completo dura 20 minutos
 /// Bloques a los que se llega: 4,5 como en Minecraft, y algo más construyendo en Libre.
 fn alcance(libre: bool) -> f32 { if libre { 6.0 } else { 4.5 } }
 
@@ -13,7 +13,7 @@ impl Modo {
     pub fn nombre(self) -> &'static str { match self { Modo::Libre => "Libre", Modo::Exploracion => "Exploración", Modo::Supervivencia => "Supervivencia" } }
     /// Las partidas de la 0.1 solo dicen si eran libres.
     pub fn de(f: &Ficha) -> Modo { match f.texto("modo") { Some("supervivencia") => Modo::Supervivencia, Some("exploracion") => Modo::Exploracion, Some("libre") => Modo::Libre, _ => if f.num("libre", true) { Modo::Libre } else { Modo::Exploracion } } }
-    fn clave(self) -> &'static str { match self { Modo::Libre => "libre", Modo::Exploracion => "exploracion", Modo::Supervivencia => "supervivencia" } }
+    pub fn clave(self) -> &'static str { match self { Modo::Libre => "libre", Modo::Exploracion => "exploracion", Modo::Supervivencia => "supervivencia" } }
 }
 pub struct Partida {
     pub modo: Modo, pub vida: Vida,
@@ -30,18 +30,20 @@ pub struct Partida {
     /// Versión del mapa de arriba, desde dónde se cruzó un umbral, jefes vencidos y avance del camino.
     pub version: u32, pub regreso: Vec3, pub jefes: u8, pub hitos: u32, pub reloj_camino: f32, pub creditos: bool, pub taller: bool,
     /// Segundos desde el último golpe dado, y gracia tras recibir uno.
+    /// Fogonazo y temblor de una explosión, de 1 a 0.
+    pub destello: f32, pub temblor: f32,
     pub tras_golpe: f32, pub inmune: f32, era_noche: bool, /// Solo para fotos: deja a todas las criaturas en fila.
-    pub muestra: bool, pub remota: Option<()>,
+    pub muestra: bool, pub remota: Option<Box<crate::enlace::Enlace>>,
     pub dormir: f32, pub apagar: Vec<([i32; 3], f32)>, pub radio: Option<(puelche::audio::Voces, [i32; 3])>, pub nota: usize,
 }
 impl Partida {
     pub fn nueva(dir: Option<PathBuf>, nombre: String, semilla: u64, modo: Modo) -> Partida { Self::con_version(dir, nombre, semilla, modo, VERSION) }
-    fn con_version(dir: Option<PathBuf>, nombre: String, semilla: u64, modo: Modo, version: u32) -> Partida {
+    pub fn con_version(dir: Option<PathBuf>, nombre: String, semilla: u64, modo: Modo, version: u32) -> Partida {
         let libre = modo == Modo::Libre;
         let mundo = Mundo::nuevo(semilla, version, dir.clone(), 8);
         let inicio = mundo.gen.inicio();
         let jug = Jugador::nuevo(inicio);
-        Partida { modo, vida: Vida::default(), mundo, jug, bolsa: if libre { Bolsa::libre() } else { Bolsa::vacia() }, hora: 0.36, libre, nombre, semilla, menu: false, lista: false, mira: None, progreso: 0.0, picando: [0; 3], espera: 0.0, chispas: vec![], azar: Azar::nuevo(semilla), golpe: 0.0, reloj: 0.0, guardado: 0.0, sol_directo: true, mar: 0.0, reloj_mar: 0.0, cambio_mano: 9.0, dir, fov: 75.0, reloj_golpe: 0.0, fauna: Fauna::nueva(semilla), ficha: None, quema: 0.0, lugar: String::new(), rumbo: None, reloj_lugar: 0.0, inicio, punto: None, vista: 0, charla: 0, clima: Default::default(), avisos: vec![], cofre: None, asiento: None, version, regreso: inicio, jefes: 0, hitos: 0, reloj_camino: 0.0, creditos: false, taller: false, tras_golpe: 9.0, inmune: 0.0, era_noche: false, muestra: false, remota: None, dormir: 0.0, apagar: vec![], radio: None, nota: 0 }
+        Partida { modo, vida: Vida::default(), mundo, jug, bolsa: if libre { Bolsa::libre() } else { Bolsa::vacia() }, hora: 0.36, libre, nombre, semilla, menu: false, lista: false, mira: None, progreso: 0.0, picando: [0; 3], espera: 0.0, chispas: vec![], azar: Azar::nuevo(semilla), golpe: 0.0, reloj: 0.0, guardado: 0.0, sol_directo: true, mar: 0.0, reloj_mar: 0.0, cambio_mano: 9.0, dir, fov: 75.0, reloj_golpe: 0.0, fauna: Fauna::nueva(semilla), ficha: None, quema: 0.0, lugar: String::new(), rumbo: None, reloj_lugar: 0.0, inicio, punto: None, vista: 0, charla: 0, clima: Default::default(), avisos: vec![], cofre: None, asiento: None, version, regreso: inicio, jefes: 0, hitos: 0, reloj_camino: 0.0, creditos: false, taller: false, destello: 0.0, temblor: 0.0, tras_golpe: 9.0, inmune: 0.0, era_noche: false, muestra: false, remota: None, dormir: 0.0, apagar: vec![], radio: None, nota: 0 }
     }
     /// Paisaje vivo que se ve detrás del menú.
     pub fn de_menu() -> Partida {
@@ -62,39 +64,50 @@ impl Partida {
         let f = Ficha::leer(&dir.join("mundo.txt"));
         // las partidas anteriores a los pueblos no traen versión: siguen con su mapa de siempre
         let mut p = Partida::con_version(Some(dir), f.texto("nombre").unwrap_or("Mundo").into(), f.num("semilla", 1), Modo::de(&f), f.num("version", 1));
-        let n = |k: &str, d: f32| { let v: f32 = f.num(k, d); if v.is_finite() { v } else { d } };
-        p.jefes = f.num("jefes", 0); p.hitos = f.num("camino", 0);
+        p.jefes = f.num("jefes", 0); p.hora = f.num("hora", 0.36f32); if !p.hora.is_finite() { p.hora = 0.36; } p.hora = p.hora.rem_euclid(1.0);
+        p.reloj = f.num("jugado", 0.0f32).max(0.0);
         let dim: u32 = f.num("dimension", 0);
         if dim == crate::enemigos::MINCHE || dim == crate::enemigos::CESARES { p.cambiar_mundo(dim); p.jug.caja.pies = p.mundo.gen.inicio(); }
-        p.regreso = v3(n("regreso_x", p.inicio.x), n("regreso_y", p.inicio.y), n("regreso_z", p.inicio.z));
-        let q = p.jug.caja.pies;
-        p.jug.caja.pies = v3(n("x", q.x), n("y", q.y), n("z", q.z));
-        p.jug.giro = n("giro", 0.0); p.jug.inc = n("inclinacion", 0.0); p.jug.vuela = f.num("vuela", false); p.hora = n("hora", 0.36).rem_euclid(1.0); p.reloj = n("jugado", 0.0);
-        p.vida.salud = n("salud", vida::MAX).clamp(1.0, vida::MAX); p.vida.hambre = n("hambre", vida::MAX).clamp(0.0, vida::MAX);
-        p.inicio = v3(n("cama_x", p.inicio.x), n("cama_y", p.inicio.y), n("cama_z", p.inicio.z));
-        if let Some(d) = p.dir.clone().filter(|_| p.dim() == 0) { let l = |a: &str| std::fs::read_to_string(d.join(a)).unwrap_or_default(); p.cofres_de_texto(&l("cofres.txt")); p.fauna.de_texto(&l("animales.txt")); }
-        if let Some(t) = f.texto("bolsa") { p.bolsa = Bolsa::de_texto(t); p.bolsa.mano = f.num("mano", 0usize).min(8); }
-        if let Some(t) = f.texto("puesta") { let mut v = [None]; pilas_de_texto(t, &mut v); p.bolsa.puesta = v[0].filter(|q| crate::utiles::coraza(q.0) > 0.0); }
+        else if let Some(d) = p.dir.clone() { let l = |a: &str| std::fs::read_to_string(d.join(a)).unwrap_or_default(); p.cofres_de_texto(&l("cofres.txt")); p.fauna.de_texto(&l("animales.txt")); }
+        p.aplicar_ficha(&f);
         p
     }
+    /// Lo que es del jugador y no del mundo: sirve para la partida propia y para la que guarda un servidor.
+    pub fn aplicar_ficha(&mut self, f: &Ficha) {
+        let n = |k: &str, d: f32| { let v: f32 = f.num(k, d); if v.is_finite() { v } else { d } };
+        self.hitos = f.num("camino", 0);
+        let q = self.jug.caja.pies;
+        self.jug.caja.pies = v3(n("x", q.x), n("y", q.y), n("z", q.z));
+        self.jug.giro = n("giro", 0.0); self.jug.inc = n("inclinacion", 0.0); self.jug.vuela = f.num("vuela", false);
+        self.vida.salud = n("salud", vida::MAX).clamp(1.0, vida::MAX); self.vida.hambre = n("hambre", vida::MAX).clamp(0.0, vida::MAX);
+        self.inicio = v3(n("cama_x", self.inicio.x), n("cama_y", self.inicio.y), n("cama_z", self.inicio.z));
+        self.regreso = v3(n("regreso_x", self.inicio.x), n("regreso_y", self.inicio.y), n("regreso_z", self.inicio.z));
+        if let Some(t) = f.texto("bolsa") { self.bolsa = Bolsa::de_texto(t); self.bolsa.mano = f.num("mano", 0usize).min(8); }
+        if let Some(t) = f.texto("puesta") { let mut v = [None]; pilas_de_texto(t, &mut v); self.bolsa.puesta = v[0].filter(|q| crate::utiles::coraza(q.0) > 0.0); }
+    }
+    pub fn ficha_jugador(&self) -> Ficha {
+        let mut f = Ficha::default();
+        let j = &self.jug;
+        let pies = self.asiento.map_or(j.caja.pies, |a| a.1);
+        for (k, v) in [("salud", self.vida.salud), ("hambre", self.vida.hambre), ("cama_x", self.inicio.x), ("cama_y", self.inicio.y), ("cama_z", self.inicio.z), ("x", pies.x), ("y", pies.y), ("z", pies.z), ("giro", j.giro), ("inclinacion", j.inc), ("regreso_x", self.regreso.x), ("regreso_y", self.regreso.y), ("regreso_z", self.regreso.z)] { f.poner(k, v); }
+        f.poner("vuela", j.vuela); f.poner("dimension", self.dim()); f.poner("camino", self.hitos); f.poner("puesta", pilas_a_texto(&[self.bolsa.puesta])); f.poner("bolsa", self.bolsa.a_texto()); f.poner("mano", self.bolsa.mano);
+        f
+    }
     pub fn guardar(&mut self) {
+        if self.remota.is_some() { if let Some((b, n)) = self.bolsa.cursor.take() { self.bolsa.agregar(b, n); } self.mandar_ficha(); return; }
         let Some(d) = self.dir.clone() else { return };
         // lo que esté en el cursor vuelve a la bolsa: no se pierde al cerrar con el inventario abierto
         if let Some((b, n)) = self.bolsa.cursor.take() { let r = self.bolsa.agregar(b, n); if r > 0 && !self.libre { self.bolsa.cursor = Some((b, r)); } }
         self.mundo.guardar();
-        let mut f = Ficha::default();
-        let j = &self.jug;
-        let pies = self.asiento.map_or(j.caja.pies, |a| a.1);
-        f.poner("nombre", &self.nombre); f.poner("semilla", self.semilla); f.poner("libre", self.libre); f.poner("modo", self.modo.clave()); f.poner("salud", self.vida.salud); f.poner("hambre", self.vida.hambre); f.poner("version", self.version); f.poner("dimension", self.dim()); f.poner("jefes", self.jefes); f.poner("camino", self.hitos); f.poner("puesta", pilas_a_texto(&[self.bolsa.puesta]));
-        for (k, v) in [("regreso_x", self.regreso.x), ("regreso_y", self.regreso.y), ("regreso_z", self.regreso.z)] { f.poner(k, v); }
-        for (k, v) in [("cama_x", self.inicio.x), ("cama_y", self.inicio.y), ("cama_z", self.inicio.z), ("x", pies.x), ("y", pies.y), ("z", pies.z), ("giro", j.giro), ("inclinacion", j.inc), ("hora", self.hora), ("jugado", self.reloj)] { f.poner(k, v); }
-        f.poner("vuela", j.vuela); f.poner("bolsa", self.bolsa.a_texto()); f.poner("mano", self.bolsa.mano);
+        let mut f = self.ficha_jugador();
+        f.poner("nombre", &self.nombre); f.poner("semilla", self.semilla); f.poner("libre", self.libre); f.poner("modo", self.modo.clave()); f.poner("version", self.version); f.poner("jefes", self.jefes); f.poner("hora", self.hora); f.poner("jugado", self.reloj);
         for (a, t) in [("cofres.txt", self.cofres_a_texto()), ("animales.txt", self.fauna.a_texto())] { if let Err(e) = escribir_seguro(&self.mundo.dir.as_ref().unwrap_or(&d).join(a), t.as_bytes()) { eprintln!("No se pudo guardar {a}: {e}"); } }
         if let Err(e) = f.guardar(&d.join("mundo.txt")) { eprintln!("No se pudo guardar la partida: {e}"); }
     }
     pub fn camara(&self, op: &Opciones) -> Camara {
         let mut c = Camara { ojo: self.jug.ojo(), giro: self.jug.giro, inclinacion: self.jug.inc, fov: self.fov.to_radians(), cerca: 0.07, lejos: 900.0 };
         if op.balanceo && !self.menu && !self.jug.vuela { let a = self.jug.paso * std::f32::consts::PI / 2.1; let v = v2(self.jug.v.x, self.jug.v.z).largo().min(5.0) / 5.0; c.ojo += c.derecha() * (a.sin() * 0.035 * v) + v3(0.0, -(a.cos().abs()) * 0.045 * v, 0.0); }
+        if self.temblor > 0.0 { let t = self.reloj * 47.0; c.ojo += v3(t.sin(), (t * 1.3).cos(), (t * 0.8).sin()) * (self.temblor * self.temblor * 0.22); c.inclinacion += (t * 1.1).sin() * self.temblor * 0.012; }
         if self.vista > 0 && !self.menu {
             // la cámara se aleja hasta 4 bloques, o menos si hay un muro detrás
             let ojo = self.jug.ojo() + v3(0.0, 0.15, 0.0);
@@ -123,7 +136,9 @@ impl Partida {
     }
     pub fn actualizar(&mut self, m: &mut Motor, dib: &Dibujante, son: &mut Sonidos, op: &Opciones, c: Mando, activa: bool) {
         let dt = m.dt;
+        self.red_entra(m, son, dt);
         self.mundo.actualizar(self.jug.caja.pies, dt, &dib.ind);
+        self.red_sale(dt);
         if self.menu { self.lista = true; self.jug.giro += dt * 0.035; self.jug.inc = -0.13; self.fov = 65.0; return; }
         if !self.lista {
             if self.mundo.avance(self.jug.caja.pies, 3) < 1.0 { return; }
@@ -135,7 +150,8 @@ impl Partida {
         self.mover_chispas(dt);
         let cam = self.camara(op);
         m.audio.oyente(cam.ojo, cam.derecha());
-        if !activa { son.callar(&m.audio); return; }
+        // conectado a un servidor el mundo no se detiene, aunque haya un menú abierto
+        if !activa && self.remota.is_none() { son.callar(&m.audio); return; }
         self.reloj += dt;
         self.hora = (self.hora + dt / DIA).fract();
         self.guardado += dt;
@@ -154,6 +170,7 @@ impl Partida {
         let antes = self.jug.caja.pies;
         if self.asiento.is_some() && (o.salto_nuevo || o.abajo || o.lado.abs() + o.frente.abs() > 0.4) { self.parar(); self.espera = 0.3; }
         let s = if let Some((a, _)) = self.asiento { self.jug.caja.pies = a; self.jug.v = Vec3::CERO; self.jug.paso = 0.0; Suceso::default() } else if self.dormir > 0.0 { Suceso::default() } else { self.jug.mover(&self.mundo, o, dt) };
+        if self.asiento.is_none() && self.dormir == 0.0 && !self.jug.vuela { let e = self.fauna.apreton(self.jug.caja.pies); self.jug.v += e * (22.0 * dt); }
         let p = self.jug.caja.pies;
         if self.modo == Modo::Supervivencia {
             let v = self.vida.salud;
@@ -172,16 +189,21 @@ impl Partida {
         self.punto = c.punto;
         if self.dormir == 0.0 { self.apuntar(m, dib, son, c, dt); }
         self.muebles(m, son, dt);
+        self.explosiones(m, son, dt);
         self.aventura(m, son, dt);
         if self.fauna.noche && !self.era_noche && self.modo == Modo::Supervivencia { if let Some(t) = self.anochece() { self.avisos.push(t.into()); } }
         self.era_noche = self.fauna.noche;
         if self.muestra && self.reloj > 0.6 { self.muestra = false; self.fauna.fila(self.jug.caja.pies, self.jug.giro); }
-        self.fauna.actualizar(&self.mundo, Some(&m.audio), &if self.vida.viva() { vec![(0, self.jug.caja.pies)] } else { vec![(0, self.jug.caja.pies - v3(0.0, 90.0, 0.0))] }, dt, if m.entrada.tactil { 14 } else { 24 });
+        if self.remota.is_some() { self.fauna.suavizar(&m.audio, dt); }
+        else { self.fauna.actualizar(&self.mundo, Some(&m.audio), &if self.vida.viva() { vec![(0, self.jug.caja.pies)] } else { vec![(0, self.jug.caja.pies - v3(0.0, 90.0, 0.0))] }, dt, if m.entrada.tactil { 14 } else { 24 }); }
         self.ficha = self.fauna.mirado(self.jug.ojo(), self.jug.dir(), 9.0);
         for p in std::mem::take(&mut self.mundo.vapor) { let q = v3(p[0] as f32 + 0.5, p[1] as f32 + 0.8, p[2] as f32 + 0.5); m.audio.tocar_en(&son.vapor, Bus::Efectos, 0.5, 1.0, q, 30.0); self.humo(q, 6); }
         self.lava(m, son, dt);
         let mut z = self.azar.clone();
-        if self.dim() == 0 && self.clima.pasar(&mut self.mundo, self.jug.ojo(), self.reloj, dt, &mut z) { m.audio.tocar(&son.trueno, Bus::Ambiente, z.entre(0.5, 1.0) * if self.sol_directo { 1.0 } else { 0.45 }, z.entre(0.8, 1.1)); }
+        self.mundo.quieto = self.remota.is_some(); // la nieve la junta el servidor
+        let truena = self.dim() == 0 && self.clima.pasar(&mut self.mundo, self.jug.ojo(), self.reloj, dt, &mut z);
+        self.mundo.quieto = false;
+        if truena { m.audio.tocar(&son.trueno, Bus::Ambiente, z.entre(0.5, 1.0) * if self.sol_directo { 1.0 } else { 0.45 }, z.entre(0.8, 1.1)); }
         // salpicaduras de la lluvia cerca
         if self.clima.fuerza > 0.1 && !self.clima.nieve { for _ in 0..2 {
             let (x, y) = (p.x + z.entre(-9.0, 9.0), p.z + z.entre(-9.0, 9.0));
@@ -194,8 +216,8 @@ impl Partida {
     }
     /// Despertar en el pueblo de partida, con la bolsa intacta.
     pub fn revivir(&mut self) {
-        if self.dim() != 0 { self.guardar(); self.cambiar_mundo(0); }
-        self.inmune = 3.0; self.vida = Vida::default(); self.quema = 0.0; self.asiento = None; self.dormir = 0.0; self.jug.caja.pies = self.inicio; self.jug.v = Vec3::CERO; self.lista = false; self.guardar(); }
+        let arriba = self.dim() == 0;
+        self.inmune = 3.0; self.vida = Vida::default(); self.quema = 0.0; self.asiento = None; self.dormir = 0.0; self.jug.v = Vec3::CERO; if arriba { self.jug.caja.pies = self.inicio; self.lista = false; self.guardar(); } else { self.subir(self.inicio); } }
     pub fn humo(&mut self, q: Vec3, n: usize) { for _ in 0..n { let z = &mut self.azar; let g = z.entre(0.75, 0.95); self.chispas.push(Chispa { p: q + v3(z.entre(-0.4, 0.4), 0.2, z.entre(-0.4, 0.4)), v: v3(z.entre(-0.4, 0.4), z.entre(8.0, 11.0), z.entre(-0.4, 0.4)), vida: z.entre(0.5, 1.1), tam: z.entre(0.06, 0.14), c: Color::de_vec3(v3(g, g, g)) }); } }
     fn lava(&mut self, m: &Motor, son: &Sonidos, dt: f32) {
         // burbujas que saltan de la lava cercana
@@ -214,7 +236,7 @@ impl Partida {
             self.quema += dt;
             // en Exploración la lava te gana: vuelves al inicio con tu bolsa
             if self.modo == Modo::Exploracion && self.quema > 3.0 {
-                if self.dim() != 0 { self.guardar(); self.cambiar_mundo(0); }
+                if self.dim() != 0 { let p = self.inicio; self.quema = 0.0; self.subir(p); return; }
                 self.jug.caja.pies = self.inicio; self.jug.v = Vec3::CERO; self.quema = 0.0; self.lista = false; }
         } else { self.quema = (self.quema - dt * 2.0).max(0.0); }
     }
@@ -263,7 +285,7 @@ impl Partida {
         if (c.romper_nuevo || c.colocar_nuevo) && self.asiento.is_none() { let tope = self.mira.map_or(9.0, |i| i.distancia); if self.animal(m, son, dib, dir, tope, c.romper_nuevo, c.colocar_nuevo) { return; } }
         // usar un mueble; agachado se construye encima en vez de usarlo
         if c.colocar_nuevo && !self.jug.agachado { if let Some(i) = self.mira { if self.usar(m, son, i.celda) { self.espera = 0.35; return; } } }
-        if c.colocar_nuevo { if self.lanzar() { m.audio.tocar(&son.golpe_animal, Bus::Efectos, 0.4, 1.8); return; } if self.vestir() { m.audio.tocar(&son.cajon, Bus::Efectos, 0.6, 1.4); return; } }
+        if c.colocar_nuevo { if self.chispear_mecha() { m.audio.tocar(&son.perilla, Bus::Efectos, 0.8, 1.7); return; } if self.balde(dir) { m.audio.tocar(&son.chapuzon, Bus::Efectos, 0.4, 1.4); return; } if self.lanzar() { m.audio.tocar(&son.golpe_animal, Bus::Efectos, 0.4, 1.8); return; } if self.vestir() { m.audio.tocar(&son.cajon, Bus::Efectos, 0.6, 1.4); return; } }
         if c.romper_nuevo && self.mira.is_none() { self.golpe = 1.0; self.tras_golpe = 0.0; }
         // en Supervivencia, usar comida con hambre es comérsela
         if self.modo == Modo::Supervivencia && c.colocar_nuevo { if let Some(b) = self.bolsa.actual() { if self.vida.comer(b) { self.bolsa.gastar(); self.golpe = 1.0; self.espera = 0.4; m.audio.tocar(&son.comer, Bus::Efectos, 0.6, 1.0); return; } } }
@@ -285,9 +307,7 @@ impl Partida {
             if rompe && !self.vaciar(i.celda) { self.avisos.push("Está lleno: haz espacio en tu bolsa primero".into()); self.progreso = 0.0; self.espera = 0.8; return; }
             if rompe {
                 if m.entrada.con_mando { m.vibrar(m.entrada.cual_mando(), 0.0, 0.3, 0.05); }
-                // si toca el mar, el espacio se llena de agua en vez de quedar un hueco seco
-                let agua = y <= MAR && [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].iter().any(|d| matches!(self.mundo.leer(x + d[0], y + d[1], z + d[2]), AGUA | HUIRO));
-                let mut v = vec![(i.celda, if agua { AGUA } else { AIRE })];
+                let mut v = vec![(i.celda, AIRE)]; // si hay agua o lava al lado, entra sola
                 if let Some(d) = muebles::pareja(b) { let k = [x + d[0], y + d[1], z + d[2]]; if tipo(self.mundo.leer(k[0], k[1], k[2])) == tipo(b) { v.push((k, AIRE)); } }
                 self.mundo.poner(&v);
                 if self.asiento.is_some() { self.parar(); }
@@ -321,6 +341,12 @@ impl Partida {
         let sentado = self.asiento.is_some();
         self.fauna.verme((self.vista > 0 && !self.menu && self.dormir == 0.0).then(|| (j.caja.pies - v3(0.0, if sentado { 0.24 } else { 0.0 }, 0.0), j.giro, j.inc, j.v, j.paso * 1.7, sentado, if self.vida.golpe > 0.4 { 0.1 } else { 0.0 })));
         self.fauna.armar(&self.mundo, &cam, t.0 as f32 / t.1.max(1) as f32, m.tiempo as f32);
+        if let (Some(i), true) = (self.mira, self.progreso > 0.0) {
+            let b = self.mundo.leer(i.celda[0], i.celda[1], i.celda[2]);
+            let (lo, hi) = if def(b).forma == Figura::Mueble { muebles::contorno(muebles::visto(b, |dx, dz| self.mundo.leer(i.celda[0] + dx, i.celda[1], i.celda[2] + dz))) } else { (Vec3::CERO, v3(1.0, 1.0, 1.0)) };
+            let o = v3(i.celda[0] as f32, i.celda[1] as f32, i.celda[2] as f32);
+            self.fauna.grietas(cam.ojo, o + lo, o + hi, self.progreso);
+        }
         dib.cuadro(m.tamano(), &self.mundo, &cam, &crate::dimension::cielo(self.mundo.gen.version, m.tiempo as f32).unwrap_or_else(|| hora(self.hora).nublar(&self.clima)), cal, m.tiempo as f32, self.jug.ojos_en_agua && !self.menu, self.sol_directo, &self.chispas, &self.fauna.v, &self.clima);
         if self.menu { return; }
         // Contorno del bloque apuntado: solo las aristas de las caras que miran a la cámara

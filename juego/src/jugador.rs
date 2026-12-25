@@ -41,10 +41,12 @@ impl Jugador {
         if !m.cargada(p.x.floor() as i32, p.z.floor() as i32) { return s; }
         let leer = |q: Vec3| m.leer(q.x.floor() as i32, q.y.floor() as i32, q.z.floor() as i32);
         let antes_agua = self.en_agua;
-        self.en_agua = leer(p + v3(0.0, 0.55, 0.0)) == AGUA || leer(p + v3(0.0, 0.55, 0.0)) == HUIRO;
-        self.ojos_en_agua = matches!(leer(self.ojo() + v3(0.0, 0.16, 0.0)), AGUA | HUIRO);
+        // moja solo hasta donde llega el líquido, que baja con la corriente
+        let dentro = |q: Vec3, f: Bloque| { let b = leer(q); (tipo(b) == f && (tipo(leer(q + v3(0.0, 1.0, 0.0))) == f || q.y - q.y.floor() < crate::fluidos::altura(b))) || (f == AGUA && b == HUIRO) };
+        self.en_agua = dentro(p + v3(0.0, 0.4, 0.0), AGUA);
+        self.ojos_en_agua = dentro(self.ojo() + v3(0.0, 0.1, 0.0), AGUA);
         s.entra_agua = self.en_agua && !antes_agua && self.v.y < -3.0;
-        self.en_lava = leer(p + v3(0.0, 0.3, 0.0)) == LAVA || leer(p + v3(0.0, 1.0, 0.0)) == LAVA;
+        self.en_lava = dentro(p + v3(0.0, 0.1, 0.0), LAVA) || dentro(p + v3(0.0, 1.0, 0.0), LAVA);
         self.ultimo_salto += dt;
         if !self.puede_volar { self.vuela = false; }
         if o.salto_nuevo && self.puede_volar { if self.ultimo_salto < 0.3 { self.vuela = !self.vuela; self.v.y = 0.0; self.ultimo_salto = 9.0; } else { self.ultimo_salto = 0.0; } }
@@ -57,12 +59,13 @@ impl Jugador {
         if d.largo() > 1.0 { d = d.unitario(); }
         // Volar hacia donde se mira: para subir basta mirar arriba y avanzar.
         let mira_y = if o.vuelo_libre && self.vuela && self.inc.abs() > 0.2 { self.inc.sin() * o.frente } else { 0.0 };
-        let vel = if self.vuela { self.velocidad_vuelo * if self.corre { 2.0 } else { 1.0 } } else if self.en_lava { 1.2 } else if self.en_agua { if self.corre { 3.9 } else { 2.4 } } else if self.agachado { 1.295 } else if self.corre { 5.612 } else { 4.317 };
+        let vel = if self.vuela { self.velocidad_vuelo * if self.corre { 2.0 } else { 1.0 } } else if self.en_lava { 0.9 } else if self.en_agua { if self.corre { 3.9 } else { 2.4 } } else if self.agachado { 1.295 } else if self.corre { 5.612 } else { 4.317 };
         // En el suelo se responde al instante; en el aire se conserva el impulso y solo se corrige.
         let agarre = if self.vuela { if d.largo() > 0.05 { 6.0 } else { 9.0 } } else if self.en_agua || self.en_lava { 5.0 } else if self.suelo { 12.1 } else { 1.9 };
         let k = 1.0 - (-agarre * dt).exp();
         self.v.x += (d.x * vel - self.v.x) * k;
         self.v.z += (d.z * vel - self.v.z) * k;
+        if (self.en_agua || self.en_lava) && !self.vuela { let c = m.corriente(p.x.floor() as i32, (p.y + 0.1).floor() as i32, p.z.floor() as i32); self.v += c * (dt * if self.en_agua { 6.0 } else { 2.0 }); }
         // Margen al dejar un borde, y memoria del salto apretado justo antes de tocar el suelo.
         self.borde = if self.suelo { 0.09 } else { self.borde - dt };
         self.quiere_salto = if o.salto_nuevo { 0.12 } else { self.quiere_salto - dt };

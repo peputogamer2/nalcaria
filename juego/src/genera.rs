@@ -15,6 +15,8 @@ pub fn indice(x: usize, y: usize, z: usize) -> usize { y * 256 + z * 16 + x }
 pub enum Bioma { Oceano, Playa, Pradera, DesiertoFlorido, Salar, SelvaValdiviana, BosqueDeLengas, Araucania, Estepa, PatagoniaNevada, Cordillera, Volcan,
     DesiertoAtacama, Altiplano, MatorralCentral, ValleCentral, Chiloe, Arrayanes, CampoDeHielo, MincheMapu, CiudadCesares }
 impl Bioma {
+    /// De vuelta desde su número; lo desconocido es pradera.
+    pub fn de(n: u8) -> Bioma { use Bioma::*; const T: [Bioma; 21] = [Oceano, Playa, Pradera, DesiertoFlorido, Salar, SelvaValdiviana, BosqueDeLengas, Araucania, Estepa, PatagoniaNevada, Cordillera, Volcan, DesiertoAtacama, Altiplano, MatorralCentral, ValleCentral, Chiloe, Arrayanes, CampoDeHielo, MincheMapu, CiudadCesares]; T.get(n as usize).copied().unwrap_or(Pradera) }
     pub fn nombre(self) -> &'static str {
         match self { Bioma::Oceano => "Océano", Bioma::Playa => "Playa", Bioma::Pradera => "Pradera", Bioma::DesiertoFlorido => "Desierto florido", Bioma::Salar => "Salar", Bioma::SelvaValdiviana => "Selva valdiviana",
             Bioma::BosqueDeLengas => "Bosque de lengas", Bioma::Araucania => "Araucanía", Bioma::Estepa => "Estepa", Bioma::PatagoniaNevada => "Patagonia nevada", Bioma::Cordillera => "Cordillera", Bioma::Volcan => "Volcán",

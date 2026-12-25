@@ -60,6 +60,13 @@ impl Clima {
         if self.fuerza > 0.85 && !self.nieve { self.proximo -= dt; if self.proximo < 0.0 { self.proximo = z.entre(9.0, 34.0); self.rayo = 1.0; self.trueno = z.entre(0.5, 2.6); } }
         suena
     }
+    /// Servidor: solo junta y derrite nieve cerca de un jugador.
+    pub fn solo_nieve(&mut self, m: &mut Mundo, p: Vec3, t: f32, dt: f32, z: &mut Azar) {
+        let (x, zz) = (p.x.floor() as i32, p.z.floor() as i32);
+        let u = umbral(m.bioma(x, zz));
+        self.fuerza = suave(u, u + 0.22, frente(m.gen.semilla, t));
+        self.nevar(m, x, zz, dt, z);
+    }
     fn medir(&mut self, m: &Mundo, x: i32, z: i32) {
         if self.fuerza <= 0.0 { self.mapa.clear(); return; }
         let nuevo = self.mapa.is_empty() || (x - self.origen.0 - LADO / 2).abs() > 3 || (z - self.origen.1 - LADO / 2).abs() > 3;

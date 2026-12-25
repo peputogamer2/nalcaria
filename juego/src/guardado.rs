@@ -10,7 +10,9 @@ pub fn partidas() -> PathBuf { raiz().join("partidas") }
 #[derive(Default, Clone, Debug)]
 pub struct Ficha(Vec<(String, String)>);
 impl Ficha {
-    pub fn leer(p: &Path) -> Ficha { Ficha(std::fs::read_to_string(p).unwrap_or_default().lines().filter_map(|l| l.split_once('=')).map(|(a, b)| (a.trim().into(), b.trim().into())).collect()) }
+    pub fn leer(p: &Path) -> Ficha { Self::de_texto(&std::fs::read_to_string(p).unwrap_or_default()) }
+    pub fn a_texto(&self) -> String { self.0.iter().map(|(a, b)| format!("{a}={b}\n")).collect() }
+    pub fn de_texto(t: &str) -> Ficha { Ficha(t.lines().filter_map(|l| l.split_once('=')).map(|(a, b)| (a.trim().into(), b.trim().into())).collect()) }
     pub fn texto(&self, k: &str) -> Option<&str> { self.0.iter().find(|x| x.0 == k).map(|x| x.1.as_str()) }
     pub fn num<T: std::str::FromStr>(&self, k: &str, defecto: T) -> T { self.texto(k).and_then(|v| v.parse().ok()).unwrap_or(defecto) }
     pub fn poner(&mut self, k: &str, v: impl ToString) { let v = v.to_string().replace(['\n', '\r'], " "); if let Some(x) = self.0.iter_mut().find(|x| x.0 == k) { x.1 = v; } else { self.0.push((k.into(), v)); } }

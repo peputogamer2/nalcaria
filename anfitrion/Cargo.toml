@@ -1,0 +1,13 @@
+[package]
+name = "anfitrion"
+version = "0.6.0"
+edition = "2021"
+description = "Nalcaria Servidor: para hostear mundos en tu PC o en un equipo arrendado"
+
+[[bin]]
+name = "Nalcaria-Servidor"
+path = "src/main.rs"
+
+[dependencies]
+puelche = { path = "../../puelche/motor" }
+nalcaria = { path = "../juego" }

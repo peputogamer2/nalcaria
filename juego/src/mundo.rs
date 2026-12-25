@@ -1,7 +1,7 @@
 //! Mundo infinito: carga y descarga columnas alrededor del jugador usando varios hilos.
 use crate::{bloques::*, genera::*, guardado, inventario::{Pila, COFRE}, malla::*, muebles};
 use puelche::prelude::*;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{mpsc::*, Arc};
 
@@ -9,7 +9,7 @@ pub type Col = (i32, i32);
 pub const VERTICE: &[Atributo] = &[Atributo::U32(2)];
 pub const VERTICE_M: &[Atributo] = &[Atributo::U32(3)];
 pub struct MallaCol { pub mueble: Option<Malla>, pub tm: [Tramo; SECCIONES], pub to: [Tramo; SECCIONES], pub solido: Option<Malla>, pub agua: Option<Malla>, pub ts: [Tramo; SECCIONES], pub th: [Tramo; SECCIONES], pub tf: [Tramo; SECCIONES], pub ta: [Tramo; SECCIONES], pub oscura: [bool; SECCIONES] }
-struct Columnas { b: Arc<Bloques>, tinte: Arc<[u16; 256]>, bioma: [Bioma; 256], modificada: bool, version: u32, pedida: u32, lista: u32, malla: Option<MallaCol>, nacio: f32 }
+struct Columnas { b: Arc<Bloques>, tinte: Arc<[u16; 256]>, bioma: [Bioma; 256], modificada: bool, sucia: bool, version: u32, pedida: u32, lista: u32, malla: Option<MallaCol>, nacio: f32 }
 /// Suelta el aire de arriba: ahorra más de la mitad de la memoria.
 fn recortar(b: &mut Bloques) { let n = b.iter().rposition(|q| *q != AIRE).map_or(1, |i| i / 256 + 1); b.truncate(n * 256); b.shrink_to_fit(); }
 
@@ -18,20 +18,24 @@ struct Grupo { faltan: usize, partes: Vec<(Col, u32, Box<Triangulos>)> }
 
 pub struct Mundo {
     pub gen: Arc<Generador>, pub dir: Option<PathBuf>, cols: HashMap<Col, Columnas>, en_camino: HashSet<Col>, tx: Sender<Listo>, rx: Receiver<Listo>, tareas: Tareas,
-    pub radio: i32, espiral: Vec<Col>, grupos: HashMap<u32, Grupo>, sig_grupo: u32, mallas_en_camino: usize, flujo: VecDeque<([i32; 3], u8)>, lava: VecDeque<([i32; 3], u8)>, reloj_lava: f32,
+    pub radio: i32, espiral: Vec<Col>, grupos: HashMap<u32, Grupo>, sig_grupo: u32, mallas_en_camino: usize, pub citas: crate::fluidos::Citas, pub mechas: crate::tronadura::Mechas,
     /// Siembras que todavía crecen.
     pub matas: HashSet<[i32; 3]>, reloj_matas: f32,
     /// Lo guardado en baúles, roperos y demás.
     pub cofres: HashMap<[i32; 3], [Pila; COFRE]>,
     /// Lugares donde la lava tocó agua: vapor y chirrido.
-    pub vapor: Vec<[i32; 3]>, reloj_flujo: f32, pub tiempo: f32,
+    pub vapor: Vec<[i32; 3]>, pub tiempo: f32,
+    /// El servidor no arma mallas; el cliente no genera ni guarda, y pide las columnas que le faltan.
+    pub mudo: bool, pub remoto: bool, pub pedidos: Vec<Col>, /// Cambios hechos desde la última vez, para contarlos por la red.
+    pub cambios: Option<Vec<([i32; 3], Bloque)>>, /// Mientras está puesto, nadie cambia nada.
+    pub quieto: bool,
 }
 fn partir(x: i32, z: i32) -> (Col, usize, usize) { ((x >> 4, z >> 4), (x & 15) as usize, (z & 15) as usize) }
 
 impl Mundo {
     pub fn nuevo(semilla: u64, version: u32, dir: Option<PathBuf>, radio: i32) -> Mundo {
         let (tx, rx) = channel();
-        let mut m = Mundo { gen: Arc::new(Generador::con_version(semilla, version)), dir, cols: HashMap::new(), en_camino: HashSet::new(), tx, rx, tareas: Tareas::nuevas(0), radio: 0, espiral: vec![], grupos: HashMap::new(), sig_grupo: 1, mallas_en_camino: 0, flujo: VecDeque::new(), lava: VecDeque::new(), reloj_lava: 0.0, vapor: vec![], reloj_flujo: 0.0, tiempo: 0.0, cofres: HashMap::new(), matas: HashSet::new(), reloj_matas: 0.0 };
+        let mut m = Mundo { gen: Arc::new(Generador::con_version(semilla, version)), dir, cols: HashMap::new(), en_camino: HashSet::new(), tx, rx, tareas: Tareas::nuevas(0), radio: 0, espiral: vec![], grupos: HashMap::new(), sig_grupo: 1, mallas_en_camino: 0, citas: Default::default(), mechas: Default::default(), vapor: vec![], tiempo: 0.0, cofres: HashMap::new(), matas: HashSet::new(), reloj_matas: 0.0, mudo: false, remoto: false, pedidos: vec![], cambios: None, quieto: false };
         m.cambiar_radio(radio);
         m
     }
@@ -62,6 +66,8 @@ impl Mundo {
 
     /// Cambia bloques y rehace solo lo afectado. Todo el lote aparece en el mismo cuadro.
     pub fn poner(&mut self, cambios: &[([i32; 3], Bloque)]) {
+        if self.quieto { return; }
+        if let Some(v) = &mut self.cambios { v.extend_from_slice(cambios); }
         let (mut juntas, mut cerca) = (HashSet::new(), HashSet::new());
         for &([x, y, z], b) in cambios {
             if !(1..ALTO as i32 - 1).contains(&y) { continue; }
@@ -71,20 +77,23 @@ impl Mundo {
             if q.b.get(i).copied().unwrap_or(AIRE) == b { continue; }
             let v = Arc::make_mut(&mut q.b);
             if v.len() < i + 512 { v.resize((i / 256 + 2) * 256, AIRE); }
+            let talado = crate::fluidos::tronco(v[i]) && !crate::fluidos::tronco(b);
             v[i] = b;
             // una planta no queda flotando
             if !muebles::sostiene(b) && (def(v[i + 256]).forma == Figura::Planta || muebles::es(v[i + 256], muebles::F::Mata)) && v[i + 256] != HUIRO { v[i + 256] = AIRE; }
-            q.modificada = true;
+            q.modificada = true; q.sucia = true;
             for dz in -1..=1 { for dx in -1..=1 {
                 let borde = |d: i32, l: usize| d == 0 || (d < 0 && l == 0) || (d > 0 && l == 15);
                 if borde(dx, lx) && borde(dz, lz) { juntas.insert((c.0 + dx, c.1 + dz)); }
                 cerca.insert((c.0 + dx, c.1 + dz)); // la luz llega hasta 15 bloques: siempre dentro de las vecinas
             } }
             if muebles::etapa(b).is_some_and(|e| e < 3) { self.matas.insert([x, y, z]); }
-            if b == LAVA { self.lava.push_back(([x, y, z], 4)); }
-            for d in [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]] { let p = [x + d[0], y + d[1], z + d[2]]; if b == AIRE || b == AGUA { if self.leer(p[0], p[1], p[2]) == LAVA { self.lava.push_back((p, 3)); } } }
-            if y <= MAR { for d in [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]] { let p = [x + d[0], y + d[1], z + d[2]]; if self.leer(p[0], p[1], p[2]) == AGUA { self.flujo.push_back((p, 7)); } } }
+            if talado { self.citas.talados.push([x, y, z]); }
+            self.citar([x, y, z]);
+            // un explosivo prendido trae su mecha, venga de la mano o de la red
+            if crate::tronadura::fuerza(b) > 0.0 && estado(b) & muebles::ACTIVO > 0 && !self.mechas.v.iter().any(|m| m.0 == [x, y, z]) { self.mechas.v.push(([x, y, z], 4.0)); }
         }
+        if self.mudo { return; }
         for c in &cerca { if let Some(q) = self.cols.get_mut(c) { q.version += 1; } }
         let v: Vec<Col> = juntas.iter().copied().filter(|c| self.completa(*c)).collect();
         let g = self.sig_grupo;
@@ -93,28 +102,9 @@ impl Mundo {
         for c in v { self.pedir_malla(c, 1_000_000, g); }
         for c in cerca { if !juntas.contains(&c) && self.completa(c) { self.pedir_malla(c, 900_000, 0); } }
     }
-    /// El agua llena los hoyos junto al mar, de a poco.
-    fn fluir(&mut self, dt: f32) {
-        self.reloj_flujo += dt;
-        if self.flujo.is_empty() || self.reloj_flujo < 0.12 { return; }
-        self.reloj_flujo = 0.0;
-        let mut nuevos: HashMap<[i32; 3], u8> = HashMap::new();
-        for _ in 0..self.flujo.len().min(64) {
-            let (p, n) = self.flujo.pop_front().unwrap();
-            for d in [[0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]] {
-                let q = [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
-                if q[1] <= MAR && (n > 0 || d[1] < 0) && self.cargada(q[0], q[2]) { let b = self.leer(q[0], q[1], q[2]); if b == AIRE || (def(b).forma == Figura::Planta && b != HUIRO) { let v = nuevos.entry(q).or_insert(0); *v = (*v).max(if d[1] < 0 { 7 } else { n - 1 }); } }
-            }
-        }
-        if nuevos.is_empty() { return; }
-        let previo = std::mem::take(&mut self.flujo);
-        let v: Vec<_> = nuevos.keys().map(|p| (*p, AGUA)).collect();
-        self.poner(&v);
-        self.flujo = previo;
-        if self.flujo.len() < 600 { self.flujo.extend(nuevos); }
-    }
     /// Los cultivos crecen solos; cerca del agua, el doble de rápido.
     pub fn crecer(&mut self, dt: f32, z: &mut Azar) {
+        if self.remoto { return; }
         self.reloj_matas += dt;
         if self.reloj_matas < 2.0 || self.matas.is_empty() { return; }
         self.reloj_matas = 0.0;
@@ -129,34 +119,6 @@ impl Mundo {
         }
         for p in fuera { self.matas.remove(&p); }
         if !v.is_empty() { self.poner(&v); }
-    }
-    /// La lava avanza lenta, se cansa a los pocos bloques y se vuelve piedra al tocar agua.
-    fn fluir_lava(&mut self, dt: f32) {
-        self.reloj_lava += dt;
-        if self.lava.is_empty() || self.reloj_lava < 0.45 { return; }
-        self.reloj_lava = 0.0;
-        let (mut nuevos, mut duras): (HashMap<[i32; 3], u8>, HashMap<[i32; 3], Bloque>) = Default::default();
-        for _ in 0..self.lava.len().min(48) {
-            let (p, n) = self.lava.pop_front().unwrap();
-            if self.leer(p[0], p[1], p[2]) != LAVA { continue; }
-            let q = |d: [i32; 3]| [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
-            if [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].iter().any(|d| { let q = q(*d); matches!(self.leer(q[0], q[1], q[2]), AGUA | HUIRO) }) { duras.insert(p, if n >= 4 { OBSIDIANA } else { BASALTO }); continue; }
-            let abajo = q([0, -1, 0]);
-            let b = self.leer(abajo[0], abajo[1], abajo[2]);
-            if b == AGUA { duras.insert(abajo, BASALTO); continue; }
-            // cae primero; solo se abre hacia los lados cuando encuentra piso
-            if b != LAVA && reemplazable(b) && abajo[1] > 0 { nuevos.insert(abajo, 4); continue; }
-            if n > 0 { for d in [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]] { let q = q(d); let b = self.leer(q[0], q[1], q[2]); if b != LAVA && reemplazable(b) && self.cargada(q[0], q[2]) { let v = nuevos.entry(q).or_insert(0); *v = (*v).max(n - 1); } } }
-        }
-        for (p, _) in &duras { nuevos.remove(p); if self.vapor.len() < 24 { self.vapor.push(*p); } }
-        let v: Vec<_> = duras.into_iter().chain(nuevos.keys().map(|p| (*p, LAVA))).collect();
-        if v.is_empty() { return; }
-        // `poner` vuelve a encolar con su propio alcance: aquí manda el que se va gastando
-        let previo = std::mem::take(&mut self.lava);
-        self.poner(&v);
-        self.lava.retain(|(p, _)| !nuevos.contains_key(p) && self.cols.contains_key(&(p[0] >> 4, p[2] >> 4)));
-        self.lava.extend(previo); self.lava.extend(nuevos);
-        self.lava.truncate(800);
     }
     fn completa(&self, c: Col) -> bool { (-1..=1).all(|z| (-1..=1).all(|x| self.cols.contains_key(&(c.0 + x, c.1 + z)))) }
     fn pedir_malla(&mut self, c: Col, prioridad: i32, grupo: u32) {
@@ -177,7 +139,8 @@ impl Mundo {
     }
     pub fn actualizar(&mut self, p: Vec3, dt: f32, ind: &IndicesCuad) {
         self.tiempo += dt;
-        self.fluir(dt); self.fluir_lava(dt);
+        if self.remoto { self.citas.olvidar(); } else { self.fluir(dt); }
+        self.arder(dt);
         let centro = ((p.x / 16.0).floor() as i32, (p.z / 16.0).floor() as i32);
         // Recibir trabajo terminado, con tope de tiempo para no trabar la imagen.
         let t0 = std::time::Instant::now();
@@ -187,8 +150,7 @@ impl Mundo {
                 Listo::Columna(c, k, modificada) => {
                     self.en_camino.remove(&c);
                     let k = *k;
-                    if modificada { for (i, q) in k.b.iter().enumerate() { if muebles::etapa(*q).is_some_and(|e| e < 3) { self.matas.insert([c.0 * 16 + (i % 16) as i32, (i / 256) as i32, c.1 * 16 + (i / 16 % 16) as i32]); } } }
-                    self.cols.insert(c, Columnas { b: Arc::new(k.b), tinte: Arc::new(k.tinte), bioma: k.bioma, modificada, version: 1, pedida: 0, lista: 0, malla: None, nacio: 0.0 });
+                    self.meter(c, k, modificada);
                 }
                 Listo::Malla(c, v, g, t) => {
                     self.mallas_en_camino -= 1;
@@ -200,7 +162,7 @@ impl Mundo {
             }
         }
         // Pedir lo que falta, de cerca a lejos y sin llenar la cola: si el jugador gira, se reacciona rápido.
-        let cupo = self.tareas.hilos() * 4;
+        let cupo = if self.remoto { 28 } else { self.tareas.hilos() * 4 };
         let r2 = self.radio * self.radio;
         for i in 0..self.espiral.len() {
             let d = self.espiral[i];
@@ -208,6 +170,7 @@ impl Mundo {
             let dist = d.0 * d.0 + d.1 * d.1;
             match self.cols.get(&c) {
                 None => if self.en_camino.len() < cupo && self.en_camino.insert(c) {
+                    if self.remoto { self.pedidos.push(c); } else {
                     let (g, tx, dir) = (self.gen.clone(), self.tx.clone(), self.dir.clone());
                     self.tareas.enviar(-dist, move || {
                         let mut k = g.columna(c.0, c.1);
@@ -216,7 +179,7 @@ impl Mundo {
                         if let Some(b) = guardada { k.b = b; }
                         recortar(&mut k.b);
                         let _ = tx.send(Listo::Columna(c, Box::new(k), m));
-                    });
+                    }); }
                 },
                 Some(q) => if q.pedida < q.version && dist <= r2 && self.mallas_en_camino < cupo && self.completa(c) { self.pedir_malla(c, 10 - dist, 0); }
             }
@@ -225,16 +188,51 @@ impl Mundo {
         // Soltar lo lejano, guardando antes si fue modificado.
         let lim = (self.radio + 4) * (self.radio + 4);
         let lejos: Vec<Col> = self.cols.keys().copied().filter(|c| { let (x, z) = (c.0 - centro.0, c.1 - centro.1); x * x + z * z > lim }).collect();
-        for c in lejos { let q = self.cols.remove(&c).unwrap(); if q.modificada { self.guardar_col(c, &q.b); } }
+        for c in lejos { let q = self.cols.remove(&c).unwrap(); if q.sucia { self.guardar_col(c, &q.b); } }
+        if self.remoto { let l = self.radio + 5; self.en_camino.retain(|c| (c.0 - centro.0).abs() <= l && (c.1 - centro.1).abs() <= l); }
     }
+    /// Servidor: carga alrededor de todos y suelta lo que quedó lejos de todos. No arma mallas.
+    pub fn atender(&mut self, v: &[Vec3], dt: f32) {
+        self.tiempo += dt;
+        self.fluir(dt); self.arder(dt); self.vapor.clear();
+        while let Ok(l) = self.rx.try_recv() { if let Listo::Columna(c, k, modificada) = l { self.en_camino.remove(&c); self.meter(c, *k, modificada); } }
+        let centros: Vec<Col> = v.iter().map(|p| ((p.x / 16.0).floor() as i32, (p.z / 16.0).floor() as i32)).collect();
+        let cupo = self.tareas.hilos() * 6;
+        'fuera: for d in &self.espiral { for o in &centros {
+            if self.en_camino.len() >= cupo { break 'fuera; }
+            let c = (o.0 + d.0, o.1 + d.1);
+            if self.cols.contains_key(&c) || !self.en_camino.insert(c) { continue; }
+            let (g, tx, dir) = (self.gen.clone(), self.tx.clone(), self.dir.clone());
+            self.tareas.enviar(-(d.0 * d.0 + d.1 * d.1), move || { let mut k = g.columna(c.0, c.1); let guardada = dir.and_then(|d| guardado::leer_columna(&d, c)); let m = guardada.is_some(); if let Some(b) = guardada { k.b = b; } recortar(&mut k.b); let _ = tx.send(Listo::Columna(c, Box::new(k), m)); });
+        } }
+        let l = self.radio + 3;
+        let lejos: Vec<Col> = self.cols.keys().copied().filter(|c| centros.iter().all(|o| (c.0 - o.0).abs() > l || (c.1 - o.1).abs() > l)).collect();
+        for c in lejos { let q = self.cols.remove(&c).unwrap(); if q.sucia { self.guardar_col(c, &q.b); } }
+    }
+    fn meter(&mut self, c: Col, k: Columna, modificada: bool) {
+        if modificada { for (i, q) in k.b.iter().enumerate() { if muebles::etapa(*q).is_some_and(|e| e < 3) { self.matas.insert([c.0 * 16 + (i % 16) as i32, (i / 256) as i32, c.1 * 16 + (i / 16 % 16) as i32]); } } }
+        self.cols.insert(c, Columnas { b: Arc::new(k.b), tinte: Arc::new(k.tinte), bioma: k.bioma, modificada, sucia: false, version: 1, pedida: 0, lista: 0, malla: None, nacio: 0.0 });
+    }
+    pub fn empacada(&self, c: Col) -> Option<Vec<u8>> { let q = self.cols.get(&c)?; Some(crate::protocolo::empacar(&q.b, &q.tinte, &q.bioma.map(|b| b as u8))) }
+    /// Cliente: entra una columna que mandó el servidor. Si ya estaba, se reemplaza y se rehace su malla.
+    pub fn llega(&mut self, c: Col, d: &[u8]) {
+        self.en_camino.remove(&c);
+        let Some((b, tinte, bio)) = crate::protocolo::desempacar(d, ALTO) else { return };
+        let k = Columna { b, tinte, bioma: bio.map(Bioma::de) };
+        self.meter(c, k, false);
+    }
+    /// Cambios que vienen del servidor: se aplican sin volver a contarlos.
+    pub fn poner_de_red(&mut self, v: &[([i32; 3], Bloque)]) { let c = self.cambios.take(); self.poner(v); self.cambios = c; }
     #[cfg(test)]
     pub fn cargar_sin_dibujar(&mut self, p: Vec3) {
-        while let Ok(l) = self.rx.try_recv() { if let Listo::Columna(c, k, m) = l { self.en_camino.remove(&c); self.cols.insert(c, Columnas { b: Arc::new(k.b), tinte: Arc::new(k.tinte), bioma: k.bioma, modificada: m, version: 1, pedida: 1, lista: 0, malla: None, nacio: 0.0 }); } }
+        while let Ok(l) = self.rx.try_recv() { if let Listo::Columna(c, k, m) = l { self.en_camino.remove(&c); self.cols.insert(c, Columnas { b: Arc::new(k.b), tinte: Arc::new(k.tinte), bioma: k.bioma, modificada: m, sucia: false, version: 1, pedida: 1, lista: 0, malla: None, nacio: 0.0 }); } }
         for i in 0..self.espiral.len() { let d = self.espiral[i]; let c = ((p.x as i32 >> 4) + d.0, (p.z as i32 >> 4) + d.1); if !self.cols.contains_key(&c) && self.en_camino.insert(c) { let (g, tx) = (self.gen.clone(), self.tx.clone()); self.tareas.enviar(0, move || { let _ = tx.send(Listo::Columna(c, Box::new(g.columna(c.0, c.1)), false)); }); } }
     }
     fn guardar_col(&self, c: Col, b: &[Bloque]) { if let Some(d) = &self.dir { if let Err(e) = guardado::guardar_columna(d, c, b) { eprintln!("No se pudo guardar la columna {c:?}: {e}"); } } }
     pub fn guardar(&mut self) {
-        for (c, q) in &self.cols { if q.modificada { self.guardar_col(*c, &q.b); } }
+        // solo lo que cambió desde la última vez
+        let v: Vec<Col> = self.cols.iter().filter(|q| q.1.sucia).map(|q| *q.0).collect();
+        for c in v { self.guardar_col(c, &self.cols[&c].b); self.cols.get_mut(&c).unwrap().sucia = false; }
     }
     /// Avance de la carga inicial, de 0 a 1, en un círculo de `r` columnas (`r` no mayor que `radio`).
     pub fn avance(&self, p: Vec3, r: i32) -> f32 {
@@ -250,9 +248,9 @@ impl Mundo {
 impl Drop for Mundo { fn drop(&mut self) { self.tareas.descartar(); } }
 
 #[cfg(test)]
-mod pruebas {
+pub mod pruebas {
     use super::*;
-    fn listo() -> (Mundo, [i32; 3]) {
+    pub fn listo() -> (Mundo, [i32; 3]) {
         let mut m = Mundo::nuevo(777, VERSION, None, 3);
         let p = m.gen.inicio();
         for _ in 0..600 { m.cargar_sin_dibujar(p); std::thread::sleep(std::time::Duration::from_millis(2)); if m.estado().0 > 25 { break; } }
@@ -260,15 +258,6 @@ mod pruebas {
         let v: Vec<_> = (-9..=9).flat_map(|z| (-9..=9).map(move |x| ([c[0] + x, 119, c[2] + z], ROCA))).collect();
         for q in v { let (co, lx, lz) = partir(q.0[0], q.0[2]); Arc::make_mut(&mut m.cols.get_mut(&co).unwrap().b)[indice(lx, 119, lz)] = ROCA; }
         (m, c)
-    }
-    #[test]
-    fn la_lava_se_esparce_y_se_detiene() {
-        let (mut m, c) = listo();
-        m.poner(&[(c, LAVA)]);
-        for _ in 0..60 { m.fluir_lava(0.5); }
-        let n = (-9..=9).flat_map(|z| (-9..=9).map(move |x| (x, z))).filter(|(x, z)| m.leer(c[0] + x, 120, c[2] + z) == LAVA).count();
-        assert_eq!(n, 41, "rombo de alcance 4"); // 1+4+8+12+16
-        assert!(m.lava.is_empty());
     }
     #[test]
     fn los_cultivos_crecen_y_se_caen_sin_suelo() {
@@ -282,16 +271,5 @@ mod pruebas {
         m.crecer(2.0, &mut z); assert!(m.matas.is_empty());
         m.poner(&[([c[0], c[1] - 1, c[2]], AIRE)]);
         assert_eq!(m.leer(c[0], c[1], c[2]), AIRE);
-    }
-    #[test]
-    fn lava_con_agua_hace_piedra() {
-        let (mut m, c) = listo();
-        m.poner(&[([c[0] + 3, c[1], c[2]], AGUA), (c, LAVA)]);
-        for _ in 0..60 { m.fluir_lava(0.5); }
-        assert_eq!(m.leer(c[0] + 2, c[1], c[2]), BASALTO);
-        assert!(!m.vapor.is_empty() && m.leer(c[0], c[1], c[2]) == LAVA);
-        m.poner(&[([c[0] + 1, c[1] + 1, c[2]], AIRE), ([c[0], c[1] + 1, c[2]], AGUA)]); m.lava.push_back((c, 4));
-        for _ in 0..10 { m.fluir_lava(0.5); }
-        assert_eq!(m.leer(c[0], c[1], c[2]), OBSIDIANA);
     }
 }

@@ -99,7 +99,7 @@ impl Partida {
         if self.dormir > 0.0 {
             let antes = self.dormir;
             self.dormir += dt;
-            if antes < 1.6 && self.dormir >= 1.6 { self.hora = 0.27; self.vida.curar(8.0); self.guardar(); }
+            if antes < 1.6 && self.dormir >= 1.6 && self.remota.is_none() { self.hora = 0.27; self.vida.curar(8.0); self.guardar(); }
             if self.dormir > 3.0 { self.dormir = 0.0; self.decir("Buenos días"); }
         }
         for c in std::mem::take(&mut self.fauna.huevos) { if self.b(c) == AIRE && muebles::sostiene(self.mundo.leer(c[0], c[1] - 1, c[2])) && !(-3..=3).any(|x| (-3..=3).any(|z| self.mundo.leer(c[0] + x, c[1], c[2] + z) == HUEVO)) { self.mundo.poner(&[(c, HUEVO)]); } }
@@ -115,6 +115,7 @@ impl Partida {
     }
     /// Pegar o tratar con el animal que se tiene delante. Devuelve si lo hubo.
     pub fn animal(&mut self, m: &Motor, son: &Sonidos, dib: &Dibujante, dir: Vec3, tope: f32, pega: bool, trata: bool) -> bool {
+        if pega && self.duelo(m, son, dir, tope) { return true; }
         let Some((i, _)) = self.fauna.en_mira(self.jug.ojo(), dir, tope.min(if pega { 3.2 } else { 4.0 })) else { return false };
         let p = self.fauna.seres[i].p;
         if pega {
@@ -122,6 +123,7 @@ impl Partida {
             let e = self.fauna.seres[i].e;
             let (dano, empuje, critico) = self.fuerza_golpe();
             m.audio.tocar_en(&son.golpe_animal, Bus::Efectos, 0.6, 1.0, p, 20.0);
+            if let Some(r) = &self.remota { r.pide(crate::protocolo::Pide::Pega { id: self.fauna.seres[i].id, dir, dano, empuje }); if critico { self.chispear(dib, [p.x.floor() as i32, (p.y + 1.0).floor() as i32, p.z.floor() as i32], ORO_PULIDO, 9); } return true; }
             let r = self.fauna.golpear(i, dir, dano, empuje);
             if r.is_ok() { self.desgastar(1.0); }
             if critico && r.is_ok() { self.chispear(dib, [p.x.floor() as i32, (p.y + 1.0).floor() as i32, p.z.floor() as i32], ORO_PULIDO, 9); }
@@ -129,6 +131,7 @@ impl Partida {
             return true;
         }
         if trata { if let Some(t) = self.fauna.hablar(i, self.charla) { self.charla += 1; self.espera = 0.5; self.decir(t); return true; } }
+        if let (true, Some(r)) = (trata && self.fauna.seres[i].e.aguante() > 0, &self.remota) { r.pide(crate::protocolo::Pide::Trata { id: self.fauna.seres[i].id, mano: self.bolsa.actual().unwrap_or(0) }); self.golpe = 1.0; self.espera = 0.4; return true; }
         if trata { if let Some((gasta, da, t)) = self.fauna.tratar(i, self.bolsa.actual()) {
             if gasta && !self.libre { self.bolsa.gastar(); }
             if let Some((b, n)) = da { self.bolsa.agregar(b, n); m.audio.tocar(&son.tomar, Bus::Efectos, 0.4, 1.0); }
@@ -190,5 +193,4 @@ impl Partida {
     /// Cierra el baúl abierto; el basurero bota lo que tenga.
     pub fn cerrar_cofre(&mut self) { if let Some(c) = self.cofre.take() { if es(self.b(c), F::Basurero) || self.mundo.cofres.get(&c).is_some_and(|p| p.iter().all(|p| p.is_none())) { self.mundo.cofres.remove(&c); } } }
     pub fn cofres_a_texto(&self) -> String { self.mundo.cofres.iter().map(|(c, p)| format!("{} {} {}|{}\n", c[0], c[1], c[2], pilas_a_texto(p))).collect() }
-    pub fn cofres_de_texto(&mut self, t: &str) { for l in t.lines() { let Some((c, p)) = l.split_once('|') else { continue }; let v: Vec<i32> = c.split(' ').filter_map(|x| x.parse().ok()).collect(); if let [x, y, z] = v[..] { let mut q = [None; COFRE]; pilas_de_texto(p, &mut q); self.mundo.cofres.insert([x, y, z], q); } } }
 }

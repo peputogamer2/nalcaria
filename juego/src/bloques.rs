@@ -220,6 +220,13 @@ bloques! {
     PINON "Piñones" Pinon Pinon Pinon Planta 0 0.0 Hojas Comida false;
     COCHAYUYO "Cochayuyo" Cochayuyo Cochayuyo Cochayuyo Planta 0 0.0 Hojas Comida false;
     RUMPA "Rumpa" Rumpa Rumpa Rumpa Planta 0 0.0 Hojas Comida false;
+    BALDE "Balde" Balde Balde Balde Planta 0 0.0 Metal Herramientas false;
+    BALDE_AGUA "Balde con agua" BaldeAgua BaldeAgua BaldeAgua Planta 0 0.0 Metal Herramientas false;
+    BALDE_LAVA "Balde con lava" BaldeLava BaldeLava BaldeLava Planta 0 0.0 Metal Herramientas false;
+    TRONADURA "Tronadura" Tronadura Tronadura Tronadura Cubo 0 0.05 Hojas Construccion false;
+    TRONADURA_CHUQUI "Tronadura de Chuqui" TronaduraChuqui TronaduraChuqui TronaduraChuqui Cubo 0 0.3 Metal Construccion false;
+    FURIA_CHERUFE "Furia del Cherufe" FuriaCherufe FuriaCherufe FuriaCherufe Cubo 11 0.8 Metal Construccion false;
+    CHISPERO "Chispero" Chispero Chispero Chispero Planta 0 0.0 Metal Herramientas false;
 }
 /// Una ficha por tipo: primero los bloques comunes y luego cada familia de muebles con sus materiales.
 static DEFS: LazyLock<Vec<Def>> = LazyLock::new(|| (0..TIPOS as Bloque).map(|b| {
@@ -245,7 +252,7 @@ pub fn opaco(b: Bloque) -> bool { def(b).forma == Figura::Cubo }
 /// Frena el paso (los muebles, según su figura: ver `muebles::solidos`).
 pub fn solido(b: Bloque) -> bool { match def(b).forma { Figura::Cubo | Figura::Hoja | Figura::Vidrio => true, Figura::Mueble => muebles::piezas(con_estado(b, estado(b) & !muebles::GIRO)).0.iter().any(|p| p.choca), _ => false } }
 /// Se puede apuntar y romper.
-pub fn tocable(b: Bloque) -> bool { !matches!(b, AIRE | AGUA | LAVA) }
+pub fn tocable(b: Bloque) -> bool { !matches!(tipo(b), AIRE | AGUA | LAVA) }
 pub fn reemplazable(b: Bloque) -> bool { matches!(def(b).forma, Figura::Nada | Figura::Agua | Figura::Lava | Figura::Planta | Figura::Placa) }
 
 /// Taller del modo Exploración: qué se entrega y qué se obtiene.
@@ -269,4 +276,4 @@ pub static RECETAS: LazyLock<Vec<(Bloque, u16, Bloque, u16)>> = LazyLock::new(||
     v
 });
 /// Bloques que dejan pasar al jugador y fluyen.
-pub fn liquido(b: Bloque) -> bool { matches!(b, AGUA | LAVA) }
+pub fn liquido(b: Bloque) -> bool { matches!(tipo(b), AGUA | LAVA) }

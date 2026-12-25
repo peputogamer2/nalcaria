@@ -35,7 +35,7 @@ impl Especie {
             Especie::Lanza => vec![(COMPLETO, n(z, 0, 2)), (LINGOTE_PLATA, z.suerte(0.2) as u16)], Especie::TueTue => vec![(LANA, n(z, 0, 2))], Especie::Calchona => vec![(LANA, n(z, 1, 4))], Especie::Chupacabras => vec![(CUERO, n(z, 1, 3))],
             Especie::Culebron => vec![(LINGOTE_ORO, n(z, 0, 3)), (CUERO, 1)], Especie::Trauco => vec![(PALO, n(z, 1, 4)), (HACHA_PIEDRA, if z.suerte(0.15) { 60 } else { 0 })], Especie::Imbunche => vec![(CUERO, 1), (LINGOTE_PLATA, z.suerte(0.35) as u16)],
             Especie::Anchimallen => vec![(CARBON, n(z, 1, 3))], Especie::Camahueto => vec![(CARNE_CRUDA, 3), (LINGOTE_PLATA, n(z, 1, 4))], Especie::Soldado => vec![(LINGOTE_HIERRO, n(z, 0, 3)), (LINGOTE_ORO, z.suerte(0.3) as u16)],
-            Especie::Cherufe => vec![(CORAZON_FUEGO, 1), (LINGOTE_ORO, 6), (LITIO, 4)], Especie::CaiCai => vec![(ORO_PULIDO, 12), (LITIO, 12)], _ => vec![],
+            Especie::Cherufe => vec![(CORAZON_FUEGO, 1), (LINGOTE_ORO, 6), (LITIO, 4)], Especie::CaiCai => vec![(ORO_PULIDO, 12), (LITIO, 12), (CORAZON_FUEGO, 1)], _ => vec![],
         };
         v.into_iter().filter(|q| q.1 > 0).collect()
     }
@@ -150,7 +150,8 @@ impl Ser {
 }
 /// Algo que va por el aire: bola de fuego, chorro de agua o boleadoras.
 #[derive(Clone, Copy)]
-pub struct Tiro { pub p: Vec3, pub v: Vec3, pub dano: f32, pub clase: u8, pub vida: f32, pub mio: bool, pub causa: &'static str }
+pub struct Tiro { pub p: Vec3, pub v: Vec3, pub dano: f32, pub clase: u8, pub vida: f32, pub mio: bool, /// Jugador que lo lanzó.
+    pub de: u32, pub causa: &'static str }
 /// Golpe que recibió un jugador.
 #[derive(Clone, Copy)]
 pub struct Recibido { pub dano: f32, pub de: Vec3, pub causa: &'static str, pub roba: Option<u32> }
@@ -230,7 +231,7 @@ impl Fauna {
                     let fuego = s.e == Especie::Cherufe;
                     s.tiro = if s.vida < f.vida * 0.4 { 1.7 } else { 3.0 };
                     let o = s.p + v3(0.0, if fuego { 2.9 } else { 1.0 }, 0.0);
-                    for k in -1..=1 { let d = b + v3(0.0, 1.0, 0.0) - o; let l = d.largo().max(1.0); let g = k as f32 * 0.16; let d = v3(d.x * g.cos() - d.z * g.sin(), d.y + l * 0.12, d.x * g.sin() + d.z * g.cos()); self.tiros.push(Tiro { p: o, v: d / l * 15.0, dano: if fuego { 5.0 } else { 4.0 }, clase: !fuego as u8, vida: 4.0, mio: false, causa: s.e.mato() }); }
+                    for k in -1..=1 { let d = b + v3(0.0, 1.0, 0.0) - o; let l = d.largo().max(1.0); let g = k as f32 * 0.16; let d = v3(d.x * g.cos() - d.z * g.sin(), d.y + l * 0.12, d.x * g.sin() + d.z * g.cos()); self.tiros.push(Tiro { p: o, v: d / l * 15.0, dano: if fuego { 5.0 } else { 4.0 }, clase: !fuego as u8, vida: 4.0, mio: false, de: 0, causa: s.e.mato() }); }
                 } }
             }
         }
@@ -256,7 +257,8 @@ impl Fauna {
                 t.p += t.v * (dt / pasos);
                 if solido(m.leer(t.p.x.floor() as i32, t.p.y.floor() as i32, t.p.z.floor() as i32)) { self.humos.push(t.p); return false; }
                 if t.mio {
-                    if let Some(i) = self.seres.iter().position(|s| (s.e.fuerza().is_some() || s.e.aguante() > 0) && { let d = t.p - s.p; d.y > -0.2 && d.y < s.alto + 0.2 && v2(d.x, d.z).largo() < (s.alto * 0.36).clamp(0.4, 1.7) }) { let dir = v3(t.v.x, 0.0, t.v.z).unitario(); self.flechados.push((self.seres[i].id, t.dano, dir)); return false; }
+                    if let Some(i) = self.seres.iter().position(|s| (s.e.fuerza().is_some() || s.e.aguante() > 0) && { let d = t.p - s.p; d.y > -0.2 && d.y < s.alto + 0.2 && v2(d.x, d.z).largo() < (s.alto * 0.36).clamp(0.4, 1.7) }) { let dir = v3(t.v.x, 0.0, t.v.z).unitario(); self.flechados.push((t.de, self.seres[i].id, t.dano, dir)); return false; }
+                    if self.pvp { if let Some(b) = blancos.iter().find(|b| b.0 != t.de && { let d = t.p - b.1; d.y > -0.1 && d.y < 1.9 && v2(d.x, d.z).largo() < 0.5 }) { self.golpes.push((b.0, Recibido { dano: t.dano, de: t.p - t.v * 0.1, causa: t.causa, roba: None })); return false; } }
                 } else if let Some(b) = blancos.iter().find(|b| { let d = t.p - b.1; d.y > -0.3 && d.y < 2.0 && v2(d.x, d.z).largo() < 0.65 }) { self.golpes.push((b.0, Recibido { dano: t.dano, de: t.p - t.v * 0.1, causa: t.causa, roba: None })); return false; }
             }
             t.vida > 0.0

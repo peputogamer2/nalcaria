@@ -23,22 +23,38 @@ impl Partida {
         self.fauna.jefe_vivo = self.jefes & if dim == MINCHE { 1 } else { 2 } == 0;
         if let Some(d) = d { let l = |a: &str| std::fs::read_to_string(d.join(a)).unwrap_or_default(); self.cofres_de_texto(&l("cofres.txt")); self.fauna.de_texto(&l("animales.txt")); }
         self.clima = Default::default(); self.chispas.clear(); self.apagar.clear(); self.asiento = None; self.dormir = 0.0; self.cofre = None; self.mira = None; self.quema = 0.0; self.jug.v = Vec3::CERO; self.lista = false;
+        self.a_remoto();
     }
     pub fn viajar(&mut self, dim: u32) {
+        if self.dim() == 0 { self.regreso = self.jug.caja.pies; }
+        if let Some(r) = &self.remota { r.pide(crate::protocolo::Pide::Viaja { dim }); self.espera = 2.0; return; }
         if dim == 0 { self.guardar(); let p = self.regreso; self.cambiar_mundo(0); self.jug.caja.pies = p; self.avisos.push("De vuelta en tu mundo".into()); }
         else {
-            if self.dim() == 0 { self.regreso = self.jug.caja.pies; }
             self.guardar(); self.cambiar_mundo(dim);
             self.jug.caja.pies = self.mundo.gen.inicio(); self.jug.giro = 0.0; self.jug.inc = 0.0;
-            self.hitos |= if dim == MINCHE { 1 << 11 } else { 1 << 13 };
-            self.avisos.push(if dim == MINCHE { "La Minche Mapu, el mundo de abajo" } else { "La Ciudad de los Césares" }.into());
+            self.llego(dim);
         }
         self.espera = 1.0; self.guardar();
+    }
+    pub fn llego(&mut self, dim: u32) {
+        self.hitos |= if dim == MINCHE { 1 << 11 } else { 1 << 13 };
+        self.avisos.push(if dim == MINCHE { "La Minche Mapu, el mundo de abajo" } else { "La Ciudad de los Césares" }.into());
+    }
+    /// Vuelve al mundo de arriba, a `p`, sin pasar por el umbral.
+    pub fn subir(&mut self, p: Vec3) {
+        if let Some(r) = &mut self.remota { r.destino = Some(p); r.pide(crate::protocolo::Pide::Viaja { dim: 0 }); }
+        else { self.guardar(); self.cambiar_mundo(0); self.jug.caja.pies = p; }
+    }
+    /// Un jefe cayó: vale para todos los que estén ahí.
+    pub fn vencido(&mut self, e: Especie) {
+        let Some(j) = JEFES.iter().find(|j| j.1 == e) else { return };
+        self.jefes |= j.0; self.fauna.jefe_vivo = false; self.fauna.tiros.clear();
+        self.hitos |= if e == Especie::Cherufe { 1 << 12 } else { 1 << 14 };
+        if e == Especie::CaiCai { self.creditos = true; } else { self.avisos.push("¡Venciste al Cherufe! Su corazón abre otro umbral".into()); }
     }
     /// Usar un umbral: va y vuelve.
     pub fn cruzar(&mut self, b: Bloque) -> bool {
         let d = match b { UMBRAL_MINCHE => MINCHE, UMBRAL_CESARES => CESARES, _ => return false };
-        if self.remota.is_some() { self.avisos.push("Los umbrales todavía no funcionan en multijugador".into()); return true; }
         self.viajar(if self.dim() == 0 { d } else { 0 });
         true
     }
@@ -71,12 +87,7 @@ impl Partida {
                 for (b, n) in v { if self.bolsa.agregar(b, n) > 0 { self.avisos.push("No te queda espacio en la bolsa".into()); } t.push(format!("+{n} {}", def(b).nombre)); }
                 if !t.is_empty() { self.avisos.push(t.join("  ·  ")); }
                 m.audio.tocar(&son.tomar, Bus::Efectos, 0.4, 1.0);
-                if let Some(j) = JEFES.iter().find(|j| j.1 == e) {
-                    self.jefes |= j.0; self.fauna.jefe_vivo = false; self.fauna.tiros.clear();
-                    self.hitos |= if e == Especie::Cherufe { 1 << 12 } else { 1 << 14 };
-                    if e == Especie::CaiCai { self.creditos = true; } else { self.avisos.push("¡Venciste al Cherufe! Su corazón abre otro umbral".into()); }
-                    self.guardar();
-                }
+                if e.jefe() && self.remota.is_none() { self.vencido(e); self.guardar(); }
             }
         }
     }
@@ -98,11 +109,12 @@ impl Partida {
             let k = n.div_ceil(2);
             let Some(s) = self.fauna.seres.iter_mut().find(|s| s.id == id && s.lleva.is_none()) else { return };
             s.lleva = Some((b, k));
+            if let Some(r) = &self.remota { r.pide(crate::protocolo::Pide::Roba { id, b, n: k }); }
             self.bolsa.p[i] = (n > k).then_some((b, n - k));
             self.avisos.push(format!("¡Te cartereó {k} de {}! Alcánzalo", def(b).nombre));
         }
     }
-    fn tirar(&mut self, t: Tiro) { self.fauna.tiros.push(t); }
+    fn tirar(&mut self, t: Tiro) { if let Some(r) = &self.remota { r.pide(crate::protocolo::Pide::Lanza { p: t.p, v: t.v }); } else { self.fauna.tiros.push(t); } }
     /// Ponerse la manta o coraza que se tiene en la mano; la que estaba puesta vuelve a la mano.
     pub fn vestir(&mut self) -> bool {
         let i = self.bolsa.mano;
@@ -121,11 +133,72 @@ impl Partida {
         self.golpe = 1.0; self.espera = 0.3;
         true
     }
+    /// Chispero: prende la mecha de lo que se mira.
+    pub fn chispear_mecha(&mut self) -> bool {
+        if self.bolsa.actual() != Some(CHISPERO) { return false; }
+        let Some(i) = self.mira else { return false };
+        self.golpe = 1.0; self.espera = 0.3;
+        if crate::tronadura::fuerza(self.mundo.leer(i.celda[0], i.celda[1], i.celda[2])) == 0.0 { return true; }
+        self.mundo.encender(i.celda, 4.0); self.desgastar(1.0);
+        true
+    }
+    /// Chispas de las mechas, y ruido, humo y golpe de lo que revienta.
+    pub fn explosiones(&mut self, m: &Motor, son: &Sonidos, dt: f32) {
+        self.destello = (self.destello - dt * 0.6).max(0.0); self.temblor = (self.temblor - dt * 0.55).max(0.0);
+        let ojo = self.jug.ojo();
+        for (c, t) in self.mundo.mechas.v.clone() {
+            let p = v3(c[0] as f32 + 0.5, c[1] as f32 + 1.05, c[2] as f32 + 0.5);
+            if (p - ojo).largo() > 60.0 { continue; }
+            let z = &mut self.azar;
+            if z.suerte((dt * 45.0).min(1.0)) { let v = v3(z.entre(-1.0, 1.0), z.entre(2.0, 4.0), z.entre(-1.0, 1.0)); let vida = z.entre(0.2, 0.5); self.chispas.push(crate::dibujo::Chispa { p, v, vida, tam: 0.05, c: Color::hex(if t < 1.0 { 0xffffff } else { 0xffb040 }) }); }
+            if self.azar.suerte(dt * 5.0) { m.audio.tocar_en(&son.vapor, Bus::Efectos, 0.35, 1.8, p, 26.0); }
+        }
+        for (p, f) in std::mem::take(&mut self.mundo.mechas.estallidos) {
+            if self.remota.is_none() { let q = if self.vida.viva() { vec![(0, self.jug.caja.pies)] } else { vec![] }; self.fauna.sacudir(&self.mundo, p, f, &q); }
+            let d = (p - ojo).largo();
+            m.audio.tocar_en(&son.trueno, Bus::Efectos, 1.0, (1.5 - f * 0.03).max(0.35), p, 60.0 + f * 9.0);
+            self.temblor = self.temblor.max((f * 0.3 / (1.0 + d * 0.12)).min(if f > 20.0 { 1.6 } else { 0.9 }));
+            let n = if f > 20.0 { 420 } else { (f * 11.0) as usize };
+            for k in 0..n {
+                let z = &mut self.azar;
+                let g = z.entre(0.0, std::f32::consts::TAU);
+                let (v, vida, tam, col) = if f > 20.0 && k % 3 > 0 { // hongo: columna que sube y sombrero que se abre
+                    let s = k % 3 == 1; let r = if s { z.entre(0.0, 3.0) } else { z.entre(9.0, 17.0) };
+                    (v3(g.cos() * r, z.entre(26.0, if s { 46.0 } else { 40.0 }), g.sin() * r), z.entre(2.2, 4.4), z.entre(0.9, 2.2), [0xffb040, 0xd8602a, 0x6a5a52, 0x4a4240][z.entero(0, 4) as usize])
+                } else { let r = z.entre(1.0, 3.0) * f.sqrt() * 1.6; let a = z.entre(0.1, 1.0); (v3(g.cos() * r, a * f.sqrt() * 5.0, g.sin() * r), z.entre(0.4, 1.3), z.entre(0.1, 0.34) * (1.0 + f * 0.03), [0xffd080, 0xff8a30, 0x8a8078, 0x5c5550][z.entero(0, 4) as usize]) };
+                self.chispas.push(crate::dibujo::Chispa { p, v, vida, tam, c: Color::hex(col) });
+            }
+            if f > 20.0 { self.destello = (1.6 - d * 0.004).clamp(0.0, 1.5); }
+            if self.remota.is_none() { let i = self.jug.ojo() - p; let k = 1.0 - i.largo() / (f * 2.0); if k > 0.0 { self.jug.v += i.unitario() * (k * 22.0); } }
+        }
+    }
+    /// Balde: recoge una fuente de agua o lava, o la vacía.
+    pub fn balde(&mut self, dir: Vec3) -> bool {
+        let Some(q) = self.bolsa.actual().filter(|b| matches!(*b, BALDE | BALDE_AGUA | BALDE_LAVA)) else { return false };
+        let ojo = self.jug.ojo();
+        if q == BALDE {
+            let Some(i) = rayo(ojo, dir, 5.0, |x, y, z| { let b = self.mundo.leer(x, y, z); tocable(b) && b != HUIRO || b == AGUA || b == LAVA }) else { return false };
+            let b = self.mundo.leer(i.celda[0], i.celda[1], i.celda[2]);
+            if !liquido(b) { return false; }
+            self.mundo.poner(&[(i.celda, AIRE)]);
+            if !self.libre { self.bolsa.gastar(); if self.bolsa.agregar(if b == AGUA { BALDE_AGUA } else { BALDE_LAVA }, 1) > 0 { self.avisos.push("No te queda espacio en la bolsa".into()); } }
+        } else {
+            let Some(i) = self.mira else { return false };
+            let ahi = self.mundo.leer(i.celda[0], i.celda[1], i.celda[2]);
+            let c = if reemplazable(ahi) { i.celda } else { [i.celda[0] + i.cara[0], i.celda[1] + i.cara[1], i.celda[2] + i.cara[2]] };
+            if !reemplazable(self.mundo.leer(c[0], c[1], c[2])) { return false; }
+            if q == BALDE_AGUA && self.dim() == MINCHE { self.humo(v3(c[0] as f32 + 0.5, c[1] as f32 + 0.5, c[2] as f32 + 0.5), 12); self.avisos.push("Aquí el agua se evapora".into()); }
+            else { self.mundo.poner(&[(c, if q == BALDE_AGUA { AGUA } else { LAVA })]); }
+            if !self.libre { let i = self.bolsa.mano; self.bolsa.gastar(); if self.bolsa.p[i].is_none() { self.bolsa.p[i] = Some((BALDE, 1)); } else { self.bolsa.agregar(BALDE, 1); } }
+        }
+        self.golpe = 1.0; self.espera = 0.3;
+        true
+    }
     /// Lanza las boleadoras que se llevan en la mano.
     pub fn lanzar(&mut self) -> bool {
         if self.bolsa.actual() != Some(BOLEADORAS) { return false; }
         let d = self.jug.dir();
-        let t = Tiro { p: self.jug.ojo() + d * 0.5, v: d * 24.0 + self.jug.v * 0.3, dano: 4.0, clase: 2, vida: 3.0, mio: true, causa: "Te enredaron las boleadoras" };
+        let t = Tiro { p: self.jug.ojo() + d * 0.5, v: d * 24.0 + self.jug.v * 0.3, dano: 4.0, clase: 2, vida: 3.0, mio: true, de: 0, causa: "Te enredaron las boleadoras" };
         self.tirar(t);
         if !self.libre { self.bolsa.gastar(); }
         self.golpe = 1.0; self.espera = 0.45;
@@ -137,7 +210,7 @@ impl Partida {
         self.fauna.noche = !(0.24..0.79).contains(&self.hora) && self.dim() == 0;
         self.fauna.peligro = self.modo == Modo::Supervivencia;
         for (_, r) in std::mem::take(&mut self.fauna.golpes) { self.recibir(r); }
-        for (id, dano, dir) in std::mem::take(&mut self.fauna.flechados) {
+        for (_, id, dano, dir) in std::mem::take(&mut self.fauna.flechados) {
             let Some(i) = self.fauna.seres.iter().position(|s| s.id == id) else { continue };
             let (e, p) = (self.fauna.seres[i].e, self.fauna.seres[i].p);
             m.audio.tocar_en(&son.golpe_animal, Bus::Efectos, 0.6, 1.0, p, 24.0);

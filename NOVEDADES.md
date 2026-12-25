@@ -1,3 +1,17 @@
+# 0.6.0
+- Multijugador: juega en la red de tu casa con «Abrir a la red» en la pausa, o entra a cualquier servidor por su dirección.
+- App para hostear: se abre desde el launcher, con ajustes, clave, lista de jugadores y órdenes. También hay versión sin ventana para un servidor Linux arrendado.
+- Nombres de jugador, chat con la T, lista de conectados con Tab y peleas entre jugadores.
+- Agua y lava como en Minecraft: fuentes y corrientes que bajan, se secan si cortas la fuente y hacen piedra u obsidiana al juntarse. Llévalas en un balde.
+- La arena y el ripio caen, y las hojas se pudren si talas el árbol.
+- El bloque se va agrietando mientras lo rompes.
+- Tronadura, tronadura de Chuqui y la Furia del Cherufe, que deja un cráter enorme y casi no se puede conseguir. Se encienden con el chispero.
+- Barrio alto en más pueblos, con dos a cuatro casas y cuatro estilos: moderna, georgiana, casona patronal y refugio de montaña.
+- Los vecinos entran caminando a su casa. Si les rompes la cama, se levantan y buscan otra.
+- De noche los vecinos se ven mejor: ahora les llega la luz de los faroles.
+- La mayoría de los vecinos es del pueblo originario de cada zona.
+- Las sillas recuperaron su respaldo: tenían mal puesta la textura.
+
 # 0.5.0
 - La Supervivencia ahora tiene principio y final: arriba de la pantalla ves el paso que sigue.
 - Picotas, hachas, palas, echonas y corvos de lenga, piedra, cobre, hierro y litio. Cada material se gasta y sirve para sacar otros.

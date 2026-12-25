@@ -4,11 +4,11 @@ use puelche::prelude::*;
 
 /// Lo que el jugador quiere hacer en este cuadro, venga del teclado o de los dedos.
 #[derive(Default, Clone, Copy, Debug)]
-pub struct Mando { pub lado: f32, pub frente: f32, pub salto: bool, pub salto_nuevo: bool, pub abajo: bool, pub correr: bool, pub volar: bool, pub mira: Vec2, pub romper: bool, pub romper_nuevo: bool, pub colocar: bool, pub colocar_nuevo: bool, pub tomar: bool, pub casilla: Option<usize>, pub inventario: bool, pub pausa: bool, pub vista: bool, pub vuelo_libre: bool, /// Dónde se está tocando el mundo, de -1 a 1 desde el centro.
+pub struct Mando { pub chat: bool, pub lado: f32, pub frente: f32, pub salto: bool, pub salto_nuevo: bool, pub abajo: bool, pub correr: bool, pub volar: bool, pub mira: Vec2, pub romper: bool, pub romper_nuevo: bool, pub colocar: bool, pub colocar_nuevo: bool, pub tomar: bool, pub casilla: Option<usize>, pub inventario: bool, pub pausa: bool, pub vista: bool, pub vuelo_libre: bool, /// Dónde se está tocando el mundo, de -1 a 1 desde el centro.
     pub punto: Option<Vec2> }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Uso { Palanca, Mirar, Romper, Colocar, Subir, Bajar, Volar, Correr, Tomar, Inventario, Pausa, Camara, Casilla(usize) }
+pub enum Uso { Palanca, Mirar, Romper, Colocar, Subir, Bajar, Volar, Correr, Tomar, Inventario, Pausa, Camara, Chat, Casilla(usize) }
 #[derive(Default)]
 pub struct Tactil { dedos: Vec<(u32, Uso, Vec2)>, picando: Option<u32>, pub dedo: Option<Vec2>, /// Dedo apoyado sobre el mundo y cuánto falta para empezar a romper (0 a 1).
     pub toque: Option<(Vec2, f32)>, fijo: bool, palanca: Option<(Vec2, Vec2)>, corre: bool }
@@ -21,6 +21,7 @@ pub fn botones(t: Vec2, op: &Opciones, vuela: bool, puede: bool) -> Vec<(Uso, Ve
     let x = |d: f32| if op.zurdo { d } else { t.x - d };
     let y = |d: f32| t.y - d;
     let mut v = vec![(Uso::Pausa, v2(x(66.0), 36.0), 24.0), (Uso::Tomar, v2(x(128.0), 36.0), 24.0), (Uso::Camara, v2(x(190.0), 36.0), 24.0)];
+    if op.conectado { v.push((Uso::Chat, v2(x(252.0), 36.0), 24.0)); }
     // la bolsa va pegada a la barra, donde llega el pulgar sin soltar la mira
     let c = casillas(t, true);
     v.push((Uso::Inventario, v2(if op.zurdo { c[0].x - 28.0 } else { c[8].derecha() + 28.0 }, c[0].centro().y), 22.0));
@@ -63,7 +64,7 @@ impl Mando {
         let s = self;
         Mando { lado: (s.lado + o.lado).clamp(-1.0, 1.0), frente: (s.frente + o.frente).clamp(-1.0, 1.0), salto: s.salto || o.salto, salto_nuevo: s.salto_nuevo || o.salto_nuevo, abajo: s.abajo || o.abajo, correr: s.correr || o.correr, volar: s.volar || o.volar, vuelo_libre: s.vuelo_libre || o.vuelo_libre,
             mira: s.mira + o.mira, romper: s.romper || o.romper, romper_nuevo: s.romper_nuevo || o.romper_nuevo, colocar: s.colocar || o.colocar, colocar_nuevo: s.colocar_nuevo || o.colocar_nuevo, tomar: s.tomar || o.tomar,
-            casilla: o.casilla.or(s.casilla), inventario: s.inventario || o.inventario, pausa: s.pausa || o.pausa, vista: s.vista || o.vista, punto: s.punto }
+            casilla: o.casilla.or(s.casilla), inventario: s.inventario || o.inventario, pausa: s.pausa || o.pausa, vista: s.vista || o.vista, chat: s.chat || o.chat, punto: s.punto }
     }
 }
 impl Tactil {
@@ -97,7 +98,7 @@ impl Tactil {
                     Uso::Palanca => { self.palanca = Some(if op.cruceta { (centro_palanca(t, op), p) } else { (p, p) }); self.corre = false; }
                     Uso::Correr => self.fijo = !self.fijo,
                     Uso::Romper => m.romper_nuevo = true, Uso::Colocar => m.colocar_nuevo = true, Uso::Volar => m.volar = true, Uso::Tomar => m.tomar = true,
-                    Uso::Casilla(i) => m.casilla = Some(i), Uso::Inventario => m.inventario = true, Uso::Pausa => m.pausa = true, Uso::Camara => m.vista = true,
+                    Uso::Casilla(i) => m.casilla = Some(i), Uso::Inventario => m.inventario = true, Uso::Pausa => m.pausa = true, Uso::Camara => m.vista = true, Uso::Chat => m.chat = true,
                     _ => {}
                 }
             }
@@ -176,6 +177,7 @@ impl Tactil {
                 Uso::Bajar => { raya(g, p(-13.0, -6.0), p(0.0, 8.0)); raya(g, p(0.0, 8.0), p(13.0, -6.0)); }
                 Uso::Volar => { for s in [-1.0, 1.0] { raya(g, p(0.0, 8.0), p(s * 11.0, -6.0)); raya(g, p(s * 11.0, -6.0), p(s * 24.0, -2.0)); } }
                 Uso::Camara => { g.circulo(p(0.0, -8.0), 6.5 * k, q); g.caja_redonda(Rect::centrado(p(0.0, 9.0), 22.0 * k, 14.0 * k), 6.0 * k, q); g.caja_redonda(Rect::centrado(p(0.0, -13.0), 26.0 * k, 3.5 * k), 1.5 * k, q); }
+                Uso::Chat => { g.caja_redonda(Rect::centrado(p(0.0, -3.0), 30.0 * k, 20.0 * k), 6.0 * k, q); g.triangulo(p(-9.0, 5.0), p(1.0, 5.0), p(-9.0, 14.0), q); }
                 Uso::Correr => { for d in [-9.0, 5.0] { raya(g, p(d - 5.0, -11.0), p(d + 6.0, 0.0)); raya(g, p(d + 6.0, 0.0), p(d - 5.0, 11.0)); } }
                 Uso::Pausa => { raya(g, p(-7.0, -11.0), p(-7.0, 11.0)); raya(g, p(7.0, -11.0), p(7.0, 11.0)); }
                 Uso::Inventario => for (x, y) in [(-8.0, -8.0), (8.0, -8.0), (-8.0, 8.0), (8.0, 8.0)] { g.caja_redonda(Rect::centrado(p(x, y), 12.0 * k, 12.0 * k), 3.0 * k, q); },

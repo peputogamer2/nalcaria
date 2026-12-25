@@ -86,7 +86,7 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
             let i = (y - 1) * CAPA + c;
             let q = m.b[i];
             if q != AIRE && sombra[tipo(q) as usize] { break; }
-            if q != AIRE && (q == AGUA || fichas[tipo(q) as usize].forma == Figura::Hoja) { n = n.saturating_sub(1); }
+            if q != AIRE && (tipo(q) == AGUA || fichas[tipo(q) as usize].forma == Figura::Hoja) { n = n.saturating_sub(1); }
             if n == 0 { break; }
             m.cielo[i] = n;
             y -= 1;
@@ -177,7 +177,10 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
                     let e = (0..3).find(|e| nn[*e] != 0).unwrap();
                     if vs[0][e] == if nn[e] > 0 { 16 } else { 0 } { let r = leer(i + paso(nn.map(i32::from))).0; if tapa[tipo(r) as usize] || (nevada > 0 && n[1] == 0 && crate::clima::capas(r) >= nevada) || (obra && r == q && (n[0] != 0 || (n[2] != 0 && matches!(ps.len(), 1)))) { continue; } }
                     let k = CARAS.iter().position(|c| c.0 == nn.map(i32::from)).unwrap() as u32;
+                    // lo que sobresale de su celda (el respaldo de una silla) tiene textura negativa: se corre una vuelta entera
+                    let cor = [0, 1].map(|e| if uv.iter().any(|t| (t[e] as i32) < 0) { 16 } else { 0 });
                     for (v, t) in vs.iter().zip(uv) {
+                        let t = [t[0] as i32 + cor[0], t[1] as i32 + cor[1]];
                         let w = |j: usize| (p0[j] * 16 + v[j] as i32) as u32;
                         let ao = if v[1] == 0 && k != 2 { 1 } else if v[1] < 4 { 2 } else { 3 };
                         let (cl, l) = if p.brilla { (0, 60) } else { (cl * 4, l * 4) };
@@ -193,13 +196,13 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
                 continue;
             }
             let es_liq = liquido(q);
-            let arriba_agua = es_liq && leer(i + CAPA as isize).0 == q;
+            let arriba_agua = es_liq && tipo(leer(i + CAPA as isize).0) == tipo(q);
             for (n, (dir, pts)) in CARAS.iter().enumerate() {
                 let j = i + paso(*dir);
                 let (r, c, l) = leer(j);
                 // caras tapadas o entre bloques iguales transparentes no se dibujan
-                if tapa[tipo(r) as usize] || (r == q && d.forma != Figura::Cubo) { continue; }
-                if q == AGUA && (r == HUIRO || (r != AIRE && n != 2 && fichas[tipo(r) as usize].forma != Figura::Planta)) { continue; }
+                if tapa[tipo(r) as usize] || (d.forma != Figura::Cubo && (r == q || (es_liq && tipo(r) == tipo(q)))) { continue; }
+                if tipo(q) == AGUA && (r == HUIRO || (r != AIRE && n != 2 && fichas[tipo(r) as usize].forma != Figura::Planta)) { continue; }
                 max_cielo = max_cielo.max(c);
                 let t = [d.lado, d.lado, d.arriba, d.abajo, d.lado, d.lado][n] as u32;
                 let mut vs = [[0u32; 2]; 4];
@@ -212,13 +215,26 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
                     let ao = if o1 && o2 { 0 } else { 3 - o1 as u32 - o2 as u32 - o3 as u32 };
                     let sum = |a: u32, f: fn(&(Bloque, u32, u32)) -> u32| a + if o1 { a } else { f(&r1) } + if o2 { a } else { f(&r2) } + if o3 { a } else { f(&r3) };
                     let p = [p0[0] + pts[k][0], p0[1] + pts[k][1], p0[2] + pts[k][2]];
-                    let f = if es_liq { if pts[k][1] == 1 && !arriba_agua { 3 } else { 0 } } else if d.forma == Figura::Hoja { 2 } else { 0 };
+                    // la superficie de un líquido se inclina: cada esquina promedia las celdas que la tocan
+                    let mut tinte = tinte;
+                    let mut baja = false;
+                    if es_liq && pts[k][1] == 1 && !arriba_agua {
+                        let (mut suma, mut peso, mut lleno) = (0.0f32, 0.0f32, false);
+                        for dz in pts[k][2] - 1..=pts[k][2] { for dx in pts[k][0] - 1..=pts[k][0] {
+                            let o = i + dx as isize + dz as isize * L as isize;
+                            let r = leer(o).0;
+                            if tipo(r) == tipo(q) { if tipo(leer(o + CAPA as isize).0) == tipo(q) { lleno = true; } let h = crate::fluidos::altura(r); let w = if h > 0.8 { 10.0 } else { 1.0 }; suma += h * w; peso += w; } else if r == HUIRO { suma += 8.9; peso += 10.0; } else if !tapa[tipo(r) as usize] { peso += 1.0; }
+                        } }
+                        if !lleno { baja = true; tinte = ((1.0 - suma / peso.max(0.1)) * 32.0) as u32 & 31; }
+                    }
+                    let vert = |p: [i32; 3], n: u32, ao: u32, uv: u32, f: u32, t: u32, c: u32, l: u32| -> Vertice { [p[0] as u32 | (p[1] as u32) << 5 | (p[2] as u32) << 13 | n << 18 | ao << 21 | uv << 23 | f << 25 | (t & 15) << 27, t >> 4 | c << 4 | l << 10 | tinte << 16] };
+                    let f = if es_liq { if baja { 3 } else { 0 } } else if d.forma == Figura::Hoja { 2 } else { 0 };
                     aos[k] = if es_liq { 3 } else { ao } + sum(c, |r| r.1) / 20;
                     vs[k] = vert(p, n as u32, if es_liq { 3 } else { ao }, k as u32, f, t, sum(c, |r| r.1), sum(l, |r| r.2));
                 }
                 // elegir la diagonal correcta evita un quiebre feo en las sombras de esquina
                 if aos[0] + aos[2] < aos[1] + aos[3] { vs.rotate_left(1); }
-                if q == AGUA { s.agua.extend(vs); } else if matches!(d.forma, Figura::Hoja | Figura::Vidrio) { hojas.extend(vs); } else { s.solido.extend(vs); }
+                if tipo(q) == AGUA { s.agua.extend(vs); } else if matches!(d.forma, Figura::Hoja | Figura::Vidrio) { hojas.extend(vs); } else { s.solido.extend(vs); }
             }
         } } }
         s.t_solido[sec] = Tramo { desde: i0 as u32 / 4, cuads: (s.solido.len() - i0) as u32 / 4 };

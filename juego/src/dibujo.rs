@@ -23,7 +23,7 @@ void main(){
   uint t=a.y>>16; tinte=vec3(float(t>>11)/31.,float((t>>5)&63u)/63.,float(t&31u)/31.);
   vec2 w=q.xz+mundo;
   if(f==1u||f==2u){ float g=f==1u?.09:.035; q.x+=sin(tiempo*1.7+w.x*.9+w.y*.6+q.y*.5)*g; q.z+=cos(tiempo*1.3+w.y*.8+q.y*.4)*g; }
-  if(f==3u) q.y-=.14+.045*(sin(tiempo*1.1+w.x*.55)+sin(tiempo*.9+w.y*.7+w.x*.2));
+  if(f==3u){ float h=float(t&31u)/32.; tinte=vec3(1.); q.y-=h+(h<.14?.045*(sin(tiempo*1.1+w.x*.55)+sin(tiempo*.9+w.y*.7+w.x*.2)):0.)+.01; }
   p=q+origen; p.y-=nace*nace*14.;
   vs=luz*vec4(p+n*.06,1.); gl_Position=vp*vec4(p,1.);
 }";
@@ -140,7 +140,7 @@ in vec3 p, vn; in vec4 k, vs; out vec4 o; uniform vec3 c_luz, c_amb, al_luz, nie
 void main(){
   vec3 n=normalize(vn); float s=1.;
   if(con_sombra==1){ vec3 q=vs.xyz*.5+.5; if(max(abs(q.x-.5),abs(q.y-.5))<.49) s=texture(mapa,vec3(q.xy,q.z-.0008)); }
-  vec3 c=k.rgb*(c_amb*(.78+.22*n.y+.05*abs(n.x))+c_luz*max(dot(n,al_luz),0.)*s+vec3(.03));
+  vec3 c=k.rgb*(c_amb*(.86+.2*n.y+.05*abs(n.x))+c_luz*max(dot(n,al_luz),0.)*s+vec3(1.02,.74,.46)*k.a*(.72+.2*n.y)+vec3(.11,.115,.14));
   float d=length(p); vec3 v=p/d;
   if(bajo_agua>.5) c=mix(c*vec3(.55,.85,.95),niebla_agua,1.-exp(-d*.062)); else c=mix(c,cielo(vec3(v.x,max(v.y,0.)*.6,v.z)),max(smoothstep(lejos*.5,lejos*.97,length(p.xz)),1.-exp(-d*.013*bruma)));
   o=vec4(c,1.);

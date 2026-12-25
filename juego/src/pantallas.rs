@@ -6,8 +6,9 @@ const COBRE: Color = Color::hex(0xe08a4c);
 const CREMA: Color = Color::hex(0xf4ecdc);
 
 pub struct Formulario { pub nombre: String, pub semilla: String, pub modo: Modo, pub busca: String, pub baja: f32, pub grupo: usize, pub mundos: Vec<(std::path::PathBuf, guardado::Ficha)>, pub borrar: Option<usize>, pub espera: u32, pub una: bool, pub posible: bool, pub pueblo: bool, /// Control que se está cambiando.
-    pub espero: Option<usize> }
-impl Default for Formulario { fn default() -> Self { Formulario { nombre: "Mi mundo".into(), semilla: String::new(), modo: Modo::Libre, busca: String::new(), baja: 0.0, grupo: 0, mundos: vec![], borrar: None, espera: 0, una: false, posible: true, pueblo: false, espero: None } } }
+    pub espero: Option<usize>, pub dir: String, pub clave: String, pub charla: String, /// Servidor elegido que pide clave.
+    pub pide_clave: Option<String> }
+impl Default for Formulario { fn default() -> Self { Formulario { nombre: "Mi mundo".into(), semilla: String::new(), modo: Modo::Libre, busca: String::new(), baja: 0.0, grupo: 0, mundos: vec![], borrar: None, espera: 0, una: false, posible: true, pueblo: false, espero: None, dir: String::new(), clave: String::new(), charla: String::new(), pide_clave: None } } }
 
 fn logo(p: &mut Pintor, c: Vec2, k: f32) {
     // cerros y sol dentro de un sello
@@ -55,11 +56,13 @@ pub fn inicio(a: &mut App, m: &mut Motor) {
         Pantalla::Mundos => mundos(a, m),
         Pantalla::Nuevo => nuevo(a, m),
         Pantalla::Novedades => novedades(a, m),
+        Pantalla::Multi => multi(a, m),
         _ => {
             let mut u = m.ui();
             if u.boton("Jugar", rect(54.0, 200.0 - k, 322.0, 54.0 + k * 0.2), Estilo::Principal) { a.form.mundos = guardado::listar(); a.pantalla = if a.form.mundos.is_empty() { Pantalla::Nuevo } else { Pantalla::Mundos }; }
-            if u.boton("Opciones", rect(54.0, 266.0 - k * 0.6, 322.0, 48.0), Estilo::Normal) { a.vuelve = Pantalla::Inicio; a.pantalla = Pantalla::Opciones; }
-            if u.boton("Novedades", rect(54.0, 324.0 - k * 0.6, 322.0, 48.0), Estilo::Normal) { a.form.baja = 0.0; a.pantalla = Pantalla::Novedades; }
+            if u.boton("Multijugador", rect(54.0, 266.0 - k * 0.6, 322.0, 48.0), Estilo::Normal) { a.busca.seguir(&a.op.servidores); a.form.baja = 0.0; a.form.pide_clave = None; a.pantalla = Pantalla::Multi; }
+            if u.boton("Opciones", rect(54.0, 324.0 - k * 0.6, 156.0, 48.0), Estilo::Normal) { a.vuelve = Pantalla::Inicio; a.pantalla = Pantalla::Opciones; }
+            if u.boton("Novedades", rect(220.0, 324.0 - k * 0.6, 156.0, 48.0), Estilo::Normal) { a.form.baja = 0.0; a.pantalla = Pantalla::Novedades; }
             if u.boton("Salir", rect(54.0, 382.0 - k * 0.6, 322.0, 40.0), Estilo::Fantasma) { m.salir(); }
             let teclas: &[(&str, &str)] = if m.entrada.con_mando { &[("Palancas", "caminar y mirar · L3 corre"), ("A · B", "saltar · agacharse"), ("R2 · L2", "romper · colocar o usar"), ("L1 · R1", "cambiar de bloque"), ("Y · X", "inventario · tomar bloque"), ("R3", "cambiar la vista"), ("Arriba", "volar (Libre)")] } else { &[("WASD", "caminar"), ("Espacio", "saltar · dos veces: volar (Libre)"), ("Mayús", "bajar · agacharse"), ("Control", "correr"), ("Clic", "izquierdo rompe, derecho coloca"), ("E", "inventario"), ("F5 · F3", "vista · rendimiento")] };
             // en el celular solo hace falta la del mando, y va a la derecha porque abajo no cabe
@@ -75,6 +78,113 @@ pub fn inicio(a: &mut App, m: &mut Motor) {
     }
     if a.pantalla == Pantalla::Inicio { actualizacion(a, m); }
     if esc && a.pantalla != Pantalla::Jugando { a.pantalla = Pantalla::Inicio; a.form.borrar = None; }
+}
+/// Buscar, guardar y entrar a servidores.
+fn multi(a: &mut App, m: &mut Motor) {
+    let t = m.pintor.tamano();
+    let b = baja(m);
+    let (x, w) = (40.0, 350.0);
+    let k = if b { 70.0 } else { 0.0 };
+    let espera = a.conecta.is_some();
+    let mut u = m.ui();
+    u.titulo("Multijugador", v2(x, 176.0 - k), 14.0, Alinear::Izquierda);
+    u.etiqueta("Tu nombre", v2(x, 208.0 - k), 9.0, Alinear::Izquierda);
+    u.campo("apodo", rect(x, 224.0 - k, w, 42.0), &mut a.op.apodo, "Cómo te verán los demás", 16);
+    u.etiqueta("Dirección del servidor", v2(x, 280.0 - k), 9.0, Alinear::Izquierda);
+    let e = u.campo("dir", rect(x, 296.0 - k, w, 42.0), &mut a.form.dir, "mi-servidor.cl  o  190.20.1.5:25700", 80);
+    let dir: String = a.form.dir.trim().replace([',', '\n'], "");
+    let entrar = u.boton(if espera { "Conectando…" } else { "Entrar" }, rect(x, 350.0 - k, 200.0, 48.0), Estilo::Principal) || e;
+    if u.boton("Guardar", rect(x + 210.0, 350.0 - k, 140.0, 48.0), Estilo::Normal) && !dir.is_empty() && !a.op.servidores.contains(&dir) { a.op.servidores.push(dir.clone()); a.op.guardar(); a.busca.seguir(&a.op.servidores); }
+    let col = u.e.tema.apagado;
+    u.p.parrafo("¿Arrendaste un servidor? Escribe aquí la dirección que te dieron. Para jugar en la misma casa, abre tu mundo y elige «Abrir a la red» en la pausa: aparecerá al lado.", v2(x, 412.0 - k), 8.8, w, col);
+    if u.boton("Volver", rect(x, t.y - 58.0, w, 40.0), Estilo::Fantasma) { a.op.guardar(); a.pantalla = Pantalla::Inicio; }
+    if entrar && !dir.is_empty() { a.unirse(dir, String::new()); }
+    // lista: los guardados y los de la red de la casa
+    let r = rect(462.0, 34.0, (t.x - 496.0).min(620.0), t.y - 68.0);
+    let mut u = m.ui();
+    u.panel(r);
+    u.titulo("Servidores", v2(r.x + 22.0, r.y + 22.0), 13.0, Alinear::Izquierda);
+    let mut v: Vec<crate::enlace::Visto> = a.op.servidores.iter().map(|d| a.busca.vistos.iter().find(|q| q.dir == *d).cloned().unwrap_or(crate::enlace::Visto { dir: d.clone(), nombre: d.clone(), hace: 99.0, ..Default::default() })).collect();
+    v.extend(a.busca.vistos.iter().filter(|q| q.local && !a.op.servidores.contains(&q.dir)).cloned());
+    let zona = rect(r.x + 14.0, r.y + 56.0, r.w - 28.0, r.h - 70.0);
+    if v.is_empty() { u.etiqueta("Buscando en la red de tu casa…", zona.centro(), 10.0, Alinear::Centro); }
+    lista(m, &mut a.form.baja, zona, 62.0, v.len() as f32 * 70.0 - zona.h);
+    m.pintor.recortar(Some(zona));
+    let mut va = None;
+    for (i, s) in v.iter().enumerate() {
+        let q = rect(zona.x, zona.y + i as f32 * 70.0 - a.form.baja, zona.w, 62.0);
+        if !q.toca(&zona) { continue; }
+        let mut u = m.ui();
+        let vale = zona.contiene(u.mouse) || u.en.con_mando;
+        let quita = rect(q.derecha() - 88.0, q.y + 16.0, 76.0, 30.0);
+        let (enc, c) = if vale && !(s.local) && quita.contiene(u.mouse) { (false, false) } else if vale { u.zona(&format!("srv{i}"), q) } else { (false, false) };
+        u.p.caja_redonda(q, 9.0, Color::hex(if enc { 0x2f444f } else { 0x203038 }).alfa(0.95));
+        let vivo = s.hace < 7.0;
+        u.p.circulo(v2(q.x + 18.0, q.y + 22.0), 5.0, if vivo { Color::hex(0x5fd08a) } else { Color::hex(0x5a666c) });
+        u.titulo(&s.nombre, v2(q.x + 34.0, q.y + 14.0), 11.0, Alinear::Izquierda);
+        let modo = match s.modo.as_str() { "supervivencia" => "Supervivencia", "exploracion" => "Exploración", _ => "Libre" };
+        u.etiqueta(&if vivo { format!("{}/{} jugando · {modo} · {:.0} ms{}{}", s.hay, s.max, s.ms, if s.clave { " · con clave" } else { "" }, if s.mismo { "" } else { " · otra versión" }) } else { "Sin respuesta (igual puedes intentar entrar)".into() }, v2(q.x + 34.0, q.y + 38.0), 8.4, Alinear::Izquierda);
+        if !s.local && vale && u.boton("Quitar", quita, Estilo::Fantasma) { a.op.servidores.retain(|d| *d != s.dir); a.op.guardar(); a.busca.seguir(&a.op.servidores); break; }
+        if c && !espera { va = Some(s.clone()); }
+    }
+    m.pintor.recortar(None);
+    if let Some(s) = va { if s.clave { a.form.clave.clear(); a.form.pide_clave = Some(s.dir); } else { a.unirse(s.dir, String::new()); } }
+    if let Some(d) = a.form.pide_clave.clone() {
+        velo(m, 0.6);
+        let c = rect(t.x / 2.0 - 190.0, t.y * 0.36 - 90.0, 380.0, 190.0);
+        let mut u = m.ui();
+        u.panel(c); u.titulo("Este servidor pide una clave", v2(t.x / 2.0, c.y + 26.0), 12.0, Alinear::Centro);
+        let ok = u.campo("clave", rect(c.x + 30.0, c.y + 60.0, 320.0, 42.0), &mut a.form.clave, "Clave", 40);
+        let si = u.boton("Entrar", rect(c.x + 30.0, c.y + 122.0, 200.0, 46.0), Estilo::Principal) || ok;
+        if u.boton("Cancelar", rect(c.x + 240.0, c.y + 122.0, 110.0, 46.0), Estilo::Fantasma) { a.form.pide_clave = None; }
+        if si { a.form.pide_clave = None; let k = a.form.clave.clone(); a.unirse(d, k); }
+    }
+}
+/// Caja para escribir en el chat, con lo último que se dijo.
+pub fn escribir(a: &mut App, m: &mut Motor) {
+    let t = m.pintor.tamano();
+    let tac = m.entrada.tactil;
+    let r = if tac { rect(t.x * 0.5 - 230.0, 74.0, 380.0, 42.0) } else { rect(20.0, t.y - 58.0, (t.x * 0.5).min(620.0), 42.0) };
+    let ok = m.ui().campo("charla", r, &mut a.form.charla, "Escribe y aprieta Entrar · /ayuda muestra las órdenes", 200);
+    let manda = ok || (tac && m.ui().boton("Enviar", rect(r.derecha() + 8.0, r.y, 92.0, 42.0), Estilo::Principal));
+    let cierra = m.entrada.pulsada(Tecla::Escape) || (tac && m.ui().boton("Cerrar", rect(r.derecha() + 8.0, r.y + 48.0, 92.0, 38.0), Estilo::Fantasma));
+    if manda { let s = a.form.charla.trim().to_string(); if !s.is_empty() { if let Some(r) = &a.partida.remota { r.pide(crate::protocolo::Pide::Chat { t: s }); } } }
+    if manda || cierra || a.partida.remota.is_none() { m.interfaz.soltar_foco(); a.pantalla = Pantalla::Jugando; }
+}
+/// Nombres sobre los jugadores, mensajes del chat y lista de conectados.
+fn compania(a: &App, m: &mut Motor) {
+    let Some(r) = &a.partida.remota else { return };
+    let t = m.pintor.tamano();
+    let cam = a.partida.camara(&a.op);
+    let vp = cam.matriz_local(t.x / t.y);
+    let g = &mut m.pintor;
+    for o in &a.partida.fauna.otros {
+        if o.dentro { continue; }
+        let p = o.p + v3(0.0, if o.agachado() { 1.75 } else { 2.05 }, 0.0) - cam.ojo;
+        let d = p.largo();
+        // agachado, el nombre se ve solo de cerca
+        if d > if o.agachado() { 10.0 } else { 56.0 } { continue; }
+        let k = &vp.0; let w = k[3] * p.x + k[7] * p.y + k[11] * p.z + k[15];
+        if w < 0.1 { continue; }
+        let q = vp.punto(p); let c = v2((q.x / w * 0.5 + 0.5) * t.x, (0.5 - q.y / w * 0.5) * t.y);
+        let n = r.nombre(o.id & !(1 << 31));
+        let z = (13.0 - d * 0.12).clamp(8.0, 12.0);
+        let an = g.fuente.medir(n, z) + 16.0;
+        g.caja_redonda(rect(c.x - an / 2.0, c.y - 20.0, an, 20.0), 6.0, Color::hex(0x101d23).alfa(0.55)); g.texto_peso(n, v2(c.x, c.y - 15.0), z, 0.5, CREMA, Alinear::Centro);
+        if o.vida < 20.0 { g.caja_redonda(rect(c.x - 20.0, c.y + 2.0, 40.0, 3.0), 1.5, Color::hex(0x3a2a30)); g.caja_redonda(rect(c.x - 20.0, c.y + 2.0, (40.0 * o.vida / 20.0).max(3.0), 3.0), 1.5, Color::hex(0xd8405a)); }
+    }
+    let abierto = a.pantalla == Pantalla::Chat;
+    let tac = m.entrada.tactil;
+    let g = &mut m.pintor;
+    let (x, mut y) = if tac { (14.0, t.y * 0.40) } else { (22.0, t.y - if abierto { 82.0 } else { 120.0 }) };
+    for (s, edad) in r.chat.iter().rev().take(if abierto { 14 } else { 6 }) {
+        let k = if abierto { 1.0 } else { (9.0 - edad).clamp(0.0, 1.0) };
+        if k <= 0.0 { break; }
+        let w = g.fuente.medir(s, 9.4).min(t.x * 0.6) + 16.0;
+        g.caja_redonda(rect(x - 8.0, y - 5.0, w, 21.0), 5.0, Color::hex(0x101d23).alfa(0.55 * k)); g.texto(s, v2(x, y), 9.4, CREMA.alfa(k), Alinear::Izquierda);
+        y -= 23.0;
+    }
+    if m.entrada.baja(Tecla::Tab) { let h = 44.0 + r.gente.len() as f32 * 22.0; let c = rect(t.x / 2.0 - 150.0, 110.0, 300.0, h); g.caja_redonda(c, 12.0, Color::hex(0x101d23).alfa(0.86)); g.texto_peso(&r.servidor, v2(t.x / 2.0, c.y + 12.0), 10.0, 0.7, COBRE, Alinear::Centro); for (i, (id, n)) in r.gente.iter().enumerate() { g.texto(n, v2(t.x / 2.0, c.y + 36.0 + i as f32 * 22.0), 9.6, if *id == r.id { COBRE } else { CREMA }, Alinear::Centro); } }
 }
 fn mundos(a: &mut App, m: &mut Motor) {
     let alto = m.pintor.tamano().y;
@@ -243,17 +353,18 @@ fn casilla(a: &App, p: &mut Pintor, r: Rect, q: Pila, encima: bool, elegido: boo
     if elegido { p.borde(r.crecer(2.5), 10.0, 2.5, COBRE); }
 }
 pub fn hud(a: &mut App, m: &mut Motor) {
+    if matches!(a.pantalla, Pantalla::Jugando | Pantalla::Chat) { compania(a, m); }
     let t = m.pintor.tamano();
     let p = &a.partida;
     let g = &mut m.pintor;
     let c = t / 2.0;
+    if p.destello > 0.0 { g.caja(rect(0.0, 0.0, t.x, t.y), Color::hex(0xfff4dc).alfa(p.destello.min(1.0))); }
     if a.pantalla == Pantalla::Jugando {
         // tocando el mundo no hace falta mira: el avance sigue al dedo
         let gestos = m.entrada.tactil && a.op.gestos && !m.entrada.con_mando;
-        if gestos { a.tactil.cursor(g, p.progreso); }
+        if gestos { a.tactil.cursor(g, 0.0); }
         let c0 = c;
         if !gestos && p.vista < 2 { g.anillo(c, 6.5, 3.0, Color::rgba(0, 0, 0, 70)); g.anillo(c, 5.5, 1.4, CREMA.alfa(0.85)); g.circulo(c, 1.4, CREMA); }
-        if p.progreso > 0.0 && !gestos { let n = (p.progreso * 40.0) as i32; for i in 0..n { let z = i as f32 / 40.0 * std::f32::consts::TAU - 1.5708; g.circulo(c + v2(z.cos(), z.sin()) * if m.entrada.tactil { 34.0 } else { 15.0 }, if m.entrada.tactil { 3.5 } else { 2.0 }, COBRE); } }
         let c = c0;
         if let Some((n, d)) = &p.ficha { let w = g.fuente.medir(n, 11.0).max(g.fuente.medir(d, 8.6)) + 28.0; let r = rect(c.x - w / 2.0, c.y + 34.0, w, if d.is_empty() { 28.0 } else { 46.0 }); g.caja_redonda(r, 9.0, Color::hex(0x101d23).alfa(0.72)); g.texto_peso(n, v2(c.x, r.y + 9.0), 11.0, 0.6, COBRE, Alinear::Centro); g.texto(d, v2(c.x, r.y + 28.0), 8.6, CREMA.alfa(0.9), Alinear::Centro); }
         if p.quema > 0.0 { let k = (p.quema * 2.0).min(1.0); g.degradado(rect(0.0, 0.0, t.x, t.y), Color::hex(0xff6a1a).alfa(0.25 * k), Color::hex(0xff3a0a).alfa(0.6 * k)); }
@@ -499,7 +610,7 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
 pub fn pausa(a: &mut App, m: &mut Motor) {
     velo(m, 0.5);
     let t = m.pintor.tamano();
-    let alto = if a.partida.libre { 390.0 } else { 340.0 };
+    let alto = if a.partida.libre { 432.0 } else { 340.0 };
     let r = rect(t.x / 2.0 - 180.0, t.y / 2.0 - alto / 2.0, 360.0, alto);
     let esc = m.entrada.pulsada(Tecla::Escape) || m.entrada.mando().pulsado(BotonMando::Inicio);
     let mut u = m.ui();
@@ -508,12 +619,18 @@ pub fn pausa(a: &mut App, m: &mut Motor) {
     u.etiqueta(&format!("{} · semilla {}", a.partida.nombre, a.partida.semilla), v2(t.x / 2.0, r.y + 62.0), 8.8, Alinear::Centro);
     if u.boton("Seguir jugando", rect(r.x + 30.0, r.y + 90.0, 300.0, 50.0), Estilo::Principal) || esc { a.pantalla = Pantalla::Jugando; }
     if u.boton("Opciones", rect(r.x + 30.0, r.y + 150.0, 300.0, 44.0), Estilo::Normal) { a.vuelve = Pantalla::Pausa; a.pantalla = Pantalla::Opciones; }
-    let salir = u.boton("Guardar y volver al inicio", rect(r.x + 30.0, r.y + 204.0, 300.0, 44.0), Estilo::Normal);
-    if a.partida.libre { let mut h = a.partida.hora * 24.0; if u.deslizador("Hora del día", rect(r.x + 30.0, r.y + 282.0, 300.0, 36.0), &mut h, 0.0, 23.9, 0.1, |v| format!("{:02}:{:02}", v as i32, (v.fract() * 60.0) as i32)) { a.partida.hora = h / 24.0; }
+    let conectado = a.partida.remota.is_some();
+    let salir = u.boton(if a.servidor.is_some() { "Cerrar y volver al inicio" } else if conectado { "Desconectarse" } else { "Guardar y volver al inicio" }, rect(r.x + 30.0, r.y + 204.0, 300.0, 44.0), Estilo::Normal);
+    if a.partida.libre && !conectado { let mut h = a.partida.hora * 24.0; if u.deslizador("Hora del día", rect(r.x + 30.0, r.y + 282.0, 300.0, 36.0), &mut h, 0.0, 23.9, 0.1, |v| format!("{:02}:{:02}", v as i32, (v.fract() * 60.0) as i32)) { a.partida.hora = h / 24.0; }
         use crate::clima::Pronostico as P;
         let f = a.partida.clima.fijo;
         if u.boton(&format!("Tiempo: {}", match f { P::Auto => "cambia solo", P::Despejado => "despejado", P::Lluvia => "lluvia o nieve", P::Tormenta => "tormenta" }), rect(r.x + 30.0, r.y + 330.0, 300.0, 38.0), Estilo::Normal) { a.partida.clima.fijo = match f { P::Auto => P::Despejado, P::Despejado => P::Lluvia, P::Lluvia => P::Tormenta, P::Tormenta => P::Auto }; } }
-    else { u.etiqueta("La partida se guarda sola cada minuto", v2(t.x / 2.0, r.y + 296.0), 8.8, Alinear::Centro); }
+    let mut abre = false;
+    if conectado {
+        u.etiqueta(&match &a.servidor { Some(s) => format!("Abierto en {}:{}", crate::servidor::mi_ip().map_or("esta red".into(), |i| i.to_string()), s.puerto), None => format!("Conectado a {}", a.partida.nombre) }, v2(t.x / 2.0, r.y + 296.0), 9.4, Alinear::Centro);
+    } else if !a.partida.libre { u.etiqueta("La partida se guarda sola cada minuto", v2(t.x / 2.0, r.y + 312.0), 8.8, Alinear::Centro); }
+    if !conectado { abre = u.boton(if a.conecta.is_some() { "Abriendo…" } else { "Abrir a la red" }, if a.partida.libre { rect(r.x + 30.0, r.y + 378.0, 300.0, 40.0) } else { rect(r.x + 30.0, r.y + 258.0, 300.0, 44.0) }, Estilo::Normal) && a.conecta.is_none(); }
+    if abre { a.abrir_red(); return; }
     if salir { a.al_menu(m); }
 }
 pub fn opciones(a: &mut App, m: &mut Motor) {

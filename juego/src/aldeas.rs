@@ -25,6 +25,7 @@ pub fn zona_de(b: Bioma) -> Option<Zona> {
     Some(match b { DesiertoFlorido | Salar | DesiertoAtacama | Altiplano => Zona::Norte, Pradera | MatorralCentral | ValleCentral => Zona::Centro, SelvaValdiviana | Araucania | BosqueDeLengas | Chiloe | Arrayanes => Zona::Sur, Estepa | PatagoniaNevada | CampoDeHielo => Zona::Patagonia, _ => return None })
 }
 impl Tipo {
+    pub fn de(n: u8) -> Option<Tipo> { use Tipo::*; [Plaza, Iglesia, Municipalidad, Carabineros, Bomberos, Liceo, Posta, Almacen, Casa, Fabrica, Estacion, Huerta, Corral, Palafito, Antena, Muelle, Cancha, Mansion, Garita].get(n as usize).copied() }
     pub fn nombre(self) -> &'static str {
         match self { Tipo::Plaza => "Plaza de Armas", Tipo::Iglesia => "Iglesia", Tipo::Municipalidad => "Municipalidad", Tipo::Carabineros => "Retén de Carabineros", Tipo::Bomberos => "Cuartel de Bomberos", Tipo::Liceo => "Liceo", Tipo::Posta => "Posta de salud", Tipo::Almacen => "Almacén", Tipo::Casa => "", Tipo::Fabrica => "Antigua fábrica textil", Tipo::Estacion => "Estación", Tipo::Huerta => "Huerta", Tipo::Corral => "Corral", Tipo::Palafito => "Palafitos", Tipo::Antena => "Mirador de la antena", Tipo::Muelle => "Muelle", Tipo::Cancha => "Cancha", Tipo::Mansion => "Barrio alto", Tipo::Garita => "Portería del condominio" }
     }
@@ -34,7 +35,7 @@ impl Aldea {
     pub fn nueva(x: i32, z: i32, y: i32, bioma: Bioma, costa: bool, s: u64) -> Aldea {
         let zona = zona_de(bioma).unwrap();
         let nombres: &[&str] = match zona { Zona::Norte => &["Talarca", "Quebrada Luna", "Aguas Claras", "Tarapalca", "Ayquilla"], Zona::Centro => &["Chiguay", "Manquimar", "Leonquén", "Hualpiche"], Zona::Sur => &["Quellimó", "Punta Tejuela", "Curahuapi", "Llanquilef"], Zona::Patagonia => &["Puerto Coirón", "Bahía Zinc", "Río Turquesa", "Última Lenga"] };
-        let mut a = Aldea { x, z, y, zona, altiplano: bioma == Bioma::Altiplano, bioma, costa, nombre: nombres[(s % nombres.len() as u64) as usize], obras: vec![], barrio: zona != Zona::Norte && (s >> 11) % 5 < 2 };
+        let mut a = Aldea { x, z, y, zona, altiplano: bioma == Bioma::Altiplano, bioma, costa, nombre: nombres[(s % nombres.len() as u64) as usize], obras: vec![], barrio: zona != Zona::Norte && (s >> 11) % 5 < 3 };
         let mut k = s;
         let mut o = |x: i32, z: i32, w: i32, d: i32, tipo: Tipo| { k = revolver(k); a.obras.push(Obra { x, z, w, d, tipo, s: k }); };
         if zona == Zona::Centro {
@@ -57,7 +58,11 @@ impl Aldea {
             } }
             if costa { if zona == Zona::Sur { for z in [-46, -36, -26, -16, 16, 26, 36] { o(-57, z, 9, 7, Tipo::Palafito); } } o(-72, -2, 26, 4, Tipo::Muelle); }
         }
-        if a.barrio { let mut k = s ^ 0xC01C0; for (x, z, w, d, t) in [(5, BZ0 + 5, 5, 4, Tipo::Garita), (-31, BZ0 + 27, 21, 14, Tipo::Mansion), (11, BZ0 + 27, 21, 14, Tipo::Mansion)] { k = revolver(k); a.obras.push(Obra { x, z, w, d, tipo: t, s: k }); } }
+        if a.barrio { let mut k = s ^ 0xC01C0; // dos mansiones enormes, o hasta cuatro casas grandes, cada una de su estilo
+            let grande = |x: i32| vec![(x, BZ0 + 27, 21, 14, Tipo::Mansion)]; let chicas = |x: i32| vec![(x, BZ0 + 17, 19, 11, Tipo::Mansion), (x, BZ0 + 36, 19, 11, Tipo::Mansion)];
+            let j = (s >> 19) % 4;
+            let v = [vec![(5, BZ0 + 5, 5, 4, Tipo::Garita)], if j < 2 { grande(-31) } else { chicas(-30) }, if j % 2 == 0 { grande(11) } else { chicas(10) }].concat();
+            for (x, z, w, d, t) in v { k = revolver(k); a.obras.push(Obra { x, z, w, d, tipo: t, s: k }); } }
         a
     }
     /// Qué tan dentro del terreno parejo está un punto: 1 adentro, 0 lejos.
@@ -458,7 +463,7 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
             p.cuerpo(o, 3, ESTUCO_BLANCO, BALDOSA, 1, false); p.caja([x0 - 1, 4, z0 - 1], [x1 + 1, 4, z1 + 1], SILLAR);
             p.m(x1 - 1, 1, z1 - 1, F::Escritorio, 0, 3); p.prendido(x1 - 1, 2, z1 - 1, F::Televisor, 0, 3); p.m(x0 + 1, 1, z1 - 1, F::Silla, 0, 1);
         }
-        Tipo::Mansion => mansion(p, o),
+        Tipo::Mansion => mansion(p, a, o),
         Tipo::Antena => { // cumbre del cerro: torre roja y blanca, y mirador
             p.caja([x0 - 4, 36, z0 - 4], [x1 + 4, 36, z1 + 4], RIPIO);
             for y in 37..60 { let q = if y / 4 % 2 == 0 { ZINC_ROJO } else { ZINC_BLANCO }; let r = if y < 48 { 1 } else { 0 }; if r == 0 { p.p(mx, y, mz, q); } else { for (x, z) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] { p.p(mx + x, y, mz + z, q); } if y % 4 == 0 { p.caja([mx - 1, y, mz - 1], [mx + 1, y, mz + 1], q); } } }
@@ -468,34 +473,91 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
     }
 }
 /// Casa moderna de dos pisos, con ventanales, piscina, auto del año y ni un libro abierto.
-fn mansion(p: &mut Pon, o: &Obra) {
+fn mansion(p: &mut Pon, a: &Aldea, o: &Obra) {
     let (x0, z0, x1, z1) = (o.x, o.z, o.x + o.w - 1, o.z + o.d - 1);
     let mx = (x0 + x1) / 2;
-    p.cuerpo(o, 8, ESTUCO_BLANCO, BALDOSA, 2, false);
-    // segundo piso, techo plano con pretil y terraza
-    p.caja([x0 + 1, 4, z0 + 1], [x1 - 1, 4, z1 - 1], TABLAS_ULMO);
-    p.caja([x0, 9, z0], [x1, 9, z1], SILLAR); for x in x0..=x1 { p.m(x, 10, z0, F::Panel, 0, 0); p.m(x, 10, z1, F::Panel, 0, 0); } for z in z0 + 1..z1 { p.m(x0, 10, z, F::Panel, 0, 0); p.m(x1, 10, z, F::Panel, 0, 0); }
-    // ventanales de piso a techo a cada lado de la entrada, y franja de madera
-    for (a, b) in [(x0 + 2, mx - 3), (mx + 4, x1 - 2)] { p.caja([a, 1, z0], [b, 3, z0], VIDRIO); p.caja([a, 5, z0], [b, 7, z0], VIDRIO); }
-    p.caja([mx - 1, 4, z0], [mx + 2, 8, z0], TABLAS_ULMO); p.caja([mx, 5, z0], [mx + 1, 7, z0], VIDRIO); p.caja([x0, 4, z0], [mx - 2, 4, z0], SILLAR); p.caja([mx + 3, 4, z0], [x1, 4, z0], SILLAR);
-    for x in [mx - 2, mx + 3] { p.caja([x, 1, z0 - 3], [x, 3, z0 - 3], SILLAR); } p.caja([mx - 2, 4, z0 - 3], [mx + 3, 4, z0 - 1], SILLAR); p.caja([mx - 1, 0, z0 - 8], [mx + 2, 0, z0 - 1], LAJA);
+    let e = |k: u32, n: u64| (o.s >> k) % n;
+    // el estilo depende de la posición y del sorteo: dos vecinas nunca salen iguales
+    let estilo = ((a.x / 7 + a.z / 5).rem_euclid(4) as u64 + (o.x > 0) as u64 + 2 * (o.z > BZ0 + 30) as u64) % 4;
+    let grande = o.w > 19;
+    let fondo = if grande { 9 } else { 7 }; // antejardín
+    let (muro, piso, losa) = [(ESTUCO_BLANCO, BALDOSA, TABLAS_ULMO), (LADRILLO, BALDOSA, TABLAS_ALERCE), ([ESTUCO_CREMA, ESTUCO_AMARILLO][e(23, 2) as usize], TABLAS_ULMO, TABLAS_ULMO), (TINGLADO_NATURAL, TABLAS_LENGA, TABLAS_LENGA)][estilo as usize];
+    p.cuerpo(o, 8, muro, piso, 2, false);
+    p.caja([x0 + 1, 4, z0 + 1], [x1 - 1, 4, z1 - 1], losa);
+    let baranda = |p: &mut Pon, a: [i32; 2], b: [i32; 2], y: i32, f: F, m: u16| { for z in a[1]..=b[1] { for x in a[0]..=b[0] { if x == a[0] || x == b[0] || z == a[1] { p.m(x, y, z, f, m, 0); } } } };
+    match estilo {
+        0 => { // moderna: cajas blancas corridas, madera, vidrio de muro a muro y terraza arriba
+            p.caja([x0, 9, z0], [x1, 9, z1], SILLAR); for x in x0..=x1 { p.m(x, 10, z0, F::Panel, 0, 0); p.m(x, 10, z1, F::Panel, 0, 0); } for z in z0 + 1..z1 { p.m(x0, 10, z, F::Panel, 0, 0); p.m(x1, 10, z, F::Panel, 0, 0); }
+            for (a, b) in [(x0 + 2, mx - 3), (mx + 4, x1 - 2)] { p.caja([a, 1, z0], [b, 3, z0], VIDRIO); p.caja([a, 5, z0], [b, 7, z0], VIDRIO); }
+            p.caja([mx - 1, 4, z0], [mx + 2, 8, z0], TABLAS_ULMO); p.caja([mx, 5, z0], [mx + 1, 7, z0], VIDRIO); p.caja([x0, 4, z0], [mx - 2, 4, z0], SILLAR); p.caja([mx + 3, 4, z0], [x1, 4, z0], SILLAR);
+            // el segundo piso vuela sobre el jardín, apoyado en dos pilares finos
+            p.caja([x0, 4, z0 - 3], [mx - 2, 4, z0 - 1], SILLAR); p.caja([x0, 9, z0 - 3], [mx - 2, 9, z0 - 1], SILLAR); for y in 5..=8 { p.p(x0, y, z0 - 3, SILLAR); p.p(mx - 2, y, z0 - 3, SILLAR); }
+            for y in 1..=3 { p.m(x0, y, z0 - 3, F::Cerco, 5, 0); p.m(mx - 2, y, z0 - 3, F::Cerco, 5, 0); }
+            baranda(p, [x0 + 1, z0 - 3], [mx - 3, z0 - 1], 5, F::Panel, 0); p.caja([x0 + 3, 5, z0], [x0 + 3, 6, z0], AIRE); p.m(x0 + 3, 5, z0, F::Puerta, 5, 0);
+            for (x, z) in [(x0 + 5, z0 - 2), (mx - 4, z0 - 2)] { p.m(x, 5, z, F::Sillon, 0, 0); }
+            for x in (mx + 4..x1).step_by(2) { p.caja([x, 5, z0 - 1], [x, 8, z0 - 1], CERCO); } // celosía de madera
+            // pérgola y sala al aire libre en la azotea
+            for (x, z) in [(mx + 3, z0 + 3), (x1 - 2, z0 + 3), (mx + 3, z1 - 3), (x1 - 2, z1 - 3)] { p.caja([x, 10, z], [x, 12, z], CERCO); } for x in (mx + 3..=x1 - 2).step_by(2) { for z in z0 + 3..=z1 - 3 { p.m(x, 13, z, F::Losa, 1, 0); } }
+            p.m(mx + 5, 10, z0 + 4, F::Sofa, 0, 0); p.m(mx + 6, 10, z0 + 4, F::Sofa, 0, 0); for x in [x0 + 2, x0 + 5, x0 + 8] { p.m(x, 10, z0 + 2, F::Macetero, (x & 3) as u16, 0); }
+            p.caja([mx - 1, 0, z0 - fondo], [mx + 2, 0, z0 - 1], LAJA);
+        }
+        1 => { // georgiana: ladrillo, columnas blancas de dos pisos, frontón y dos chimeneas
+            p.dos_aguas(o, 9, LADRILLO, TEJUELA, true);
+            for x in x0..=x1 { p.p(x, 4, z0, ESTUCO_BLANCO); p.p(x, 8, z0, ESTUCO_BLANCO); }
+            for x in [mx - 3, mx - 1, mx + 2, mx + 4] { p.caja([x, 1, z0 - 4], [x, 7, z0 - 4], ESTUCO_BLANCO); p.p(x, 1, z0 - 4, SILLAR); }
+            p.caja([mx - 4, 8, z0 - 4], [mx + 5, 8, z0 - 1], ESTUCO_BLANCO); for k in 0..5 { p.caja([mx - 4 + k, 9 + k / 2, z0 - 4], [mx + 5 - k, 9 + k / 2, z0 - 1], if k % 2 == 0 { ESTUCO_BLANCO } else { SILLAR }); }
+            p.caja([mx - 4, 0, z0 - 4], [mx + 5, 0, z0 - 1], BALDOSA); p.caja([mx - 1, 4, z0 - 3], [mx + 2, 4, z0 - 1], ESTUCO_BLANCO); baranda(p, [mx - 1, z0 - 3], [mx + 2, z0 - 1], 5, F::Cerco, 0); // balcón sobre la entrada
+            p.m(mx, 3, z0 - 2, F::LamparaTecho, 0, 0);
+            for x in [x0 + 1, x1 - 1] { p.caja([x, 9, z1 - 3], [x, 14, z1 - 2], LADRILLO); p.caja([x, 15, z1 - 3], [x, 15, z1 - 2], SILLAR); }
+            for x in vanos(x0, x1, 2) { p.m(x, 1, z0 - 1, F::Macetero, 2, 0); }
+            for k in 0..4 { for x in [mx - 2 - k, mx + 3 + k] { p.caja([x, 1, z0 - fondo], [x, 1, z0 - fondo], HOJAS_ULMO); } } p.caja([mx, 0, z0 - fondo], [mx + 1, 0, z0 - 5], LADRILLO);
+        }
+        2 => { // casona patronal: teja, corredor con pilares en los dos pisos y pileta
+            p.dos_aguas(o, 9, muro, TEJA, true);
+            p.caja([x0 - 1, 0, z0 - 4], [x1 + 1, 0, z0 - 1], BALDOSA); p.caja([x0 - 1, 4, z0 - 3], [x1 + 1, 4, z0 - 1], TABLAS_ULMO);
+            for x in (x0 - 1..=x1 + 1).step_by(4).chain([x1 + 1]) { for y in 1..=3 { p.p(x, y, z0 - 3, TRONCO_QUILLAY); } for y in 5..=7 { p.m(x, y, z0 - 3, F::Cerco, 3, 0); } }
+            baranda(p, [x0 - 1, z0 - 3], [x1 + 1, z0 - 1], 5, F::Cerco, 3);
+            for z in z0 - 4..z0 { for x in x0 - 1..=x1 + 1 { let b = muebles::nuevo(mueble(F::Losa, 3), 0); p.p(x, 8, z, b); } }
+            p.caja([mx + 5, 5, z0], [mx + 5, 6, z0], AIRE); p.m(mx + 5, 5, z0, F::Puerta, 3, 0);
+            for (i, x) in (x0 + 1..x1).step_by(3).enumerate() { if (x - mx).abs() > 2 { p.m(x, 1, z0 - 1, if i % 2 == 0 { F::Macetero } else { F::Banca }, if i % 2 == 0 { (i % 6) as u16 } else { 3 }, 0); } p.m(x, 5, z0 - 1, F::Macetero, (i % 6) as u16, 0); }
+            let pz = z0 - fondo + 1; p.caja([mx - 1, 0, pz - 1], [mx + 2, 0, z0 - 5], LAJA); p.caja([mx - 1, 1, pz - 1], [mx + 2, 1, pz + 1], SILLAR); p.caja([mx, 1, pz], [mx + 1, 1, pz], AGUA); p.p(mx, 1, pz, SILLAR); p.p(mx, 2, pz, SILLAR); p.p(mx, 3, pz, FAROL);
+        }
+        _ => { // refugio de montaña: tronco, piedra, techo empinado y un frontón entero de vidrio
+            p.caja([x0, 1, z0], [x1, 1, z0], SILLAR); for x in [x0, mx - 3, mx + 4, x1] { p.caja([x, 1, z0], [x, 8, z0], TRONCO_ALERCE); p.caja([x, 1, z1], [x, 8, z1], TRONCO_ALERCE); } for z in [z0, z1] { for x in [x0, x1] { p.caja([x, 1, z], [x, 3, z], SILLAR); } }
+            p.dos_aguas(o, 9, TINGLADO_NATURAL, CALAMINA, false);
+            let alto = o.w / 4; p.caja([mx - 2, 5, z0], [mx + 3, 7, z0], VIDRIO); for k in 0..alto { let r = (4 - k * 2).max(0); p.caja([mx - r + 1, 9 + k, z0], [mx + r, 9 + k, z0], VIDRIO); }
+            p.caja([x1 - 1, 9, z0 + 3], [x1, 15, z0 + 4], SILLAR); p.caja([x0 - 1, 0, z0 - 4], [x1 + 1, 0, z0 - 1], TABLAS_LENGA);
+            for x in [mx - 2, mx + 3] { p.caja([x, 1, z0 - 3], [x, 3, z0 - 3], TRONCO_ALERCE); } p.caja([mx - 3, 4, z0 - 4], [mx + 4, 4, z0 - 1], TABLAS_LENGA); baranda(p, [mx - 3, z0 - 4], [mx + 4, z0 - 1], 5, F::Cerco, 2);
+            p.m(x0 + 3, 1, z0 - 3, F::Fogon, 0, 0); for (x, g) in [(x0 + 1, 1), (x0 + 5, 3)] { p.m(x, 1, z0 - 3, F::Banca, 2, g); } p.caja([mx, 0, z0 - fondo], [mx + 1, 0, z0 - 5], LAJA);
+            for (x, z) in [(x0 + 1, z0 - fondo + 1), (x1 - 4, z0 - fondo + 1)] { p.arbol(x, z, 5, 2, TRONCO_ARAUCARIA, HOJAS_ARAUCARIA); }
+        }
+    }
     // escalera al fondo
     p.caja([x1 - 5, 4, z1 - 1], [x1 - 2, 4, z1 - 1], AIRE); for k in 0..4 { p.m(x1 - 2 - k, 1 + k, z1 - 1, F::Peldano, 2, 1); }
+    for x in [x0 + 5, mx + 4] { for y in [3, 7] { p.prendido(x, y, z0 + 4, F::LamparaTecho, 0, 0); } }
     // abajo: living enorme, piano que nadie toca y cocina con mesón
     for x in [x0 + 3, x0 + 4, x0 + 5] { p.m(x, 1, z0 + 5, F::Sofa, 0, 0); p.m(x, 1, z0 + 3, F::Alfombra, 0, 0); } p.m(x0 + 4, 1, z0 + 2, F::Mesa, 0, 0); p.prendido(x0 + 4, 2, z0 + 2, F::Televisor, 0, 2);
-    p.m(x0 + 2, 1, z1 - 2, F::Piano, 0, 1); p.m(x0 + 3, 1, z1 - 2, F::Piso, 0, 0); for (i, x) in (x0 + 2..mx).step_by(2).enumerate() { p.m(x, 2, z1 - 1, F::Cuadro, i as u16 % 6, 0); }
+    p.m(x0 + 1, 1, z0 + 6, F::Bosca, 0, 1); p.m(x0 + 2, 1, z1 - 2, F::Piano, 0, 1); p.m(x0 + 3, 1, z1 - 2, F::Piso, 0, 0); for (i, x) in (x0 + 2..mx).step_by(2).enumerate() { p.m(x, 2, z1 - 1, F::Cuadro, i as u16 % 6, 0); }
     for k in 0..3 { p.m(x1 - 1, 1, z0 + 2 + k, F::Meson, 0, 3); p.m(x1 - 3, 1, z0 + 2 + k, F::Piso, 0, 0); } p.m(x1 - 1, 1, z0 + 5, F::CocinaGas, 1, 3); p.m(x1 - 1, 1, z0 + 6, F::Refrigerador, 1, 3); p.m(x1 - 1, 2, z0 + 3, F::Juguera, 1, 3); p.m(x1 - 1, 1, z0 + 7, F::Lavaplatos, 0, 3);
-    for x in [mx + 3, mx + 4] { p.comedor(x, 1, z0 + 7, 2); } p.m(mx + 3, 2, z0 + 7, F::Frutera, 0, 0); p.m(mx - 2, 1, z0 + 1, F::RelojPie, 2, 2);
-    // arriba: dormitorios y baño con tina
-    for (x, t) in [(x0 + 3, 0), (x0 + 8, 4)] { p.m(x, 5, z1 - 3, F::Cama, t, 0); p.m(x + 1, 5, z1 - 3, F::Cama, t, 0); p.m(x - 1, 5, z1 - 2, F::Velador, 0, 0); p.m(x - 1, 6, z1 - 2, F::LamparaMesa, 0, 0); }
+    for x in [mx + 3, mx + 4] { p.comedor(x, 1, z0 + 6, 2); } p.m(mx + 3, 2, z0 + 6, F::Frutera, 0, 0); p.m(mx - 2, 1, z0 + 1, F::RelojPie, 2, 2);
+    // arriba: dormitorios separados por un tabique y baño con tina
+    for (x, t) in [(x0 + 3, 0), (x0 + 8, 4)] { p.m(x, 5, z1 - 3, F::Cama, t, 0); p.m(x + 1, 5, z1 - 3, F::Cama, t, 0); p.m(x - 1, 5, z1 - 2, F::Velador, 0, 0); p.prendido(x - 1, 6, z1 - 2, F::LamparaMesa, 0, 0); p.m(x, 5, z1 - 5, F::Alfombra, t, 0); }
+    p.caja([x0 + 6, 5, z1 - 4], [x0 + 6, 7, z1 - 1], ESTUCO_BLANCO);
     p.m(x0 + 1, 5, z0 + 3, F::Ropero, 0, 1); p.m(x0 + 1, 5, z0 + 5, F::Ropero, 0, 1); p.m(x1 - 1, 5, z0 + 2, F::Bano, 0, 3); p.m(x1 - 1, 5, z0 + 4, F::Lavamanos, 0, 3); p.m(x1 - 1, 6, z0 + 4, F::Espejo, 0, 3); p.m(x1 - 3, 5, z0 + 3, F::Tina, 0, 0); p.m(mx, 5, z0 + 3, F::Escritorio, 0, 0); p.prendido(mx, 6, z0 + 3, F::Computador, 0, 0);
-    // jardín: piscina con borde, reposeras, arbustos podados en cubo y el auto
-    let px = x0 + 2;
-    p.caja([px - 1, 0, z0 - 9], [px + 6, 0, z0 - 4], BALDOSA); p.caja([px, -1, z0 - 8], [px + 5, 0, z0 - 5], AGUA); p.caja([px, -2, z0 - 8], [px + 5, -2, z0 - 5], ESTUCO_CELESTE);
-    for x in [px + 1, px + 3] { p.m(x, 1, z0 - 3, F::Banca, 0, 0); }
-    for x in [mx - 3, mx + 4] { p.caja([x, 1, z0 - 5], [x, 2, z0 - 5], HOJAS_ULMO); p.caja([x, 1, z0 - 8], [x, 2, z0 - 8], HOJAS_ULMO); }
-    let (ax, az) = (x1 - 3, z0 - 8);
-    p.caja([ax - 1, 0, az - 1], [ax + 3, 0, z0 - 1], ASFALTO); p.caja([ax, 1, az], [ax + 2, 1, az + 4], ZINC_BLANCO); for (i, k) in [(0, 0), (2, 0), (0, 4), (2, 4)] { p.p(ax + i, 1, az + k, ASFALTO); } p.caja([ax, 2, az + 1], [ax + 2, 2, az + 4], VENTANA); p.caja([ax, 3, az + 1], [ax + 2, 3, az + 4], ZINC_BLANCO);
+    // afuera: camino a la calle, piscina con reposeras, auto y arbustos podados
+    let (a, b) = if o.x < 0 { (mx, -2) } else { (4, mx) }; p.caja([a, 0, z0 - fondo], [b, 0, z0 - fondo], LAJA);
+    if estilo < 2 {
+        let px = x0 + if estilo == 0 { 1 } else { 0 }; let zp = z0 - fondo + 1;
+        let ancho = if estilo == 1 { mx - 6 - px } else { 5 };
+        p.caja([px - 1, 0, zp - 1], [px + ancho + 1, 0, zp + 3], BALDOSA); p.caja([px, -1, zp], [px + ancho, 0, zp + 2], AGUA); p.caja([px, -2, zp], [px + ancho, -2, zp + 2], ESTUCO_CELESTE);
+        p.m(px + 1, 1, zp + 3, F::Banca, 0, 0); if estilo == 0 { p.m(px + 3, 1, zp + 3, F::Banca, 0, 0); }
+    }
+    let auto = [ZINC_BLANCO, OBSIDIANA, ZINC_ROJO, SILLAR][e(27, 4) as usize];
+    let (ax, az) = (x1 - 2, z0 - fondo + 1);
+    if estilo != 3 { p.caja([ax - 1, 0, az - 1], [ax + 3, 0, az + 4], ASFALTO); p.caja([ax, 1, az], [ax + 2, 1, az + 4], auto); for (i, k) in [(0, 0), (2, 0), (0, 4), (2, 4)] { p.p(ax + i, 1, az + k, ASFALTO); } p.caja([ax, 2, az + 1], [ax + 2, 2, az + 3], VENTANA); p.caja([ax, 3, az + 1], [ax + 2, 3, az + 3], auto); }
+    for x in [mx - 3, mx + 5] { if estilo != 3 && estilo != 1 { p.caja([x, 1, z0 - fondo + 1], [x, 2, z0 - fondo + 1], HOJAS_ULMO); } }
+    // las grandes tienen quincho atrás
+    if grande { p.caja([mx - 4, 0, z1 + 2], [mx + 5, 0, z1 + 5], LAJA); for x in [mx - 4, mx + 5] { for z in [z1 + 2, z1 + 5] { p.caja([x, 1, z], [x, 3, z], TRONCO_QUILLAY); } } for x in mx - 4..=mx + 5 { for z in z1 + 2..=z1 + 5 { p.m(x, 4, z, F::Losa, 1, 0); } } p.m(mx - 2, 1, z1 + 4, F::Parrilla, 0, 0); for x in mx + 1..=mx + 3 { p.comedor(x, 1, z1 + 3, 2); } }
 }
 /// Interior de una vivienda: dormitorio al fondo, cocina a un lado y living al otro. Todo cabe desde 6 × 5 por dentro.
 fn casa(p: &mut Pon, a: &Aldea, o: &Obra, alto: i32) {

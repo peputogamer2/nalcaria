@@ -12,7 +12,7 @@ acciones! {
     Adelante "adelante" "Avanzar" T(Tecla::W); Atras "atras" "Retroceder" T(Tecla::S); Izquierda "izquierda" "Ir a la izquierda" T(Tecla::A); Derecha "derecha" "Ir a la derecha" T(Tecla::D);
     Saltar "saltar" "Saltar" T(Tecla::Espacio); Agacharse "agacharse" "Agacharse o bajar" T(Tecla::Mayus); Correr "correr" "Correr" T(Tecla::Control); Volar "volar" "Volar (modo Libre)" T(Tecla::F);
     Romper "romper" "Romper o golpear" B(Boton::Izquierdo); Colocar "colocar" "Colocar o usar" B(Boton::Derecho); Tomar "tomar" "Tomar el bloque" B(Boton::Medio); Inventario "inventario" "Inventario" T(Tecla::E);
-    Vista "vista" "Cambiar la vista" T(Tecla::F5); Rendimiento "rendimiento" "Ver rendimiento" T(Tecla::F3); Captura "captura" "Sacar una foto" T(Tecla::F2); Completa "completa" "Pantalla completa" T(Tecla::F11);
+    Vista "vista" "Cambiar la vista" T(Tecla::F5); Rendimiento "rendimiento" "Ver rendimiento" T(Tecla::F3); Captura "captura" "Sacar una foto" T(Tecla::F2); Completa "completa" "Pantalla completa" T(Tecla::F11); Chat "chat" "Chat (multijugador)" T(Tecla::T);
 }
 #[derive(Clone, PartialEq)]
 pub struct Teclas(pub [Entra; ACCIONES.len()]);

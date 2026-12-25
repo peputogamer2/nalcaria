@@ -9,8 +9,9 @@ pub fn originario(zona: Zona, altiplano: bool) -> Pueblo { match zona { Zona::No
 pub fn origen(zona: Zona, altiplano: bool, z: &mut Azar) -> Pueblo {
     use Pueblo::*;
     let local = originario(zona, altiplano);
+    // la mayoría es del lugar, después chilenos, y los de afuera son minoría
     // (del lugar, chileno, venezolano, haitiano, peruano, colombiano)
-    let p: [i32; 6] = match zona { Zona::Norte => [40, 18, 12, 4, 15, 11], Zona::Centro => [24, 30, 16, 12, 10, 8], Zona::Sur => [48, 26, 10, 7, 4, 5], Zona::Patagonia => [36, 32, 13, 5, 4, 10] };
+    let p: [i32; 6] = match zona { Zona::Norte => [62, 22, 5, 2, 6, 3], Zona::Centro => [60, 24, 5, 4, 4, 3], Zona::Sur => [70, 20, 3, 3, 2, 2], Zona::Patagonia => [62, 26, 4, 3, 2, 3] };
     let mut k = z.entero(0, p.iter().sum());
     for (n, q) in p.into_iter().zip([local, Chileno, Venezolano, Haitiano, Peruano, Colombiano]) { if k < n { return q; } k -= n; }
     local
