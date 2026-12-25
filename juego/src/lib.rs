@@ -1,6 +1,6 @@
 //! Nalcaria: un mundo de cubos original inspirado en los paisajes de Chile, sobre el motor Puelche.
 #![allow(clippy::too_many_arguments)]
-mod aldeas; mod bloques; mod dibujo; mod fauna; mod genera; mod guardado; mod inventario; mod jugador; mod malla; mod mundo; mod partida; mod pantallas; mod sonidos; mod tactil; mod texturas;
+mod aldeas; mod bloques; mod dibujo; mod fauna; mod genera; mod guardado; mod inventario; mod jugador; mod malla; mod mundo; mod partida; mod pantallas; mod sonidos; mod tactil; mod texturas; mod vida;
 
 use dibujo::*;
 use guardado::Ficha;
@@ -55,7 +55,7 @@ impl Opciones {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Pantalla { Inicio, Mundos, Nuevo, Opciones, Jugando, Pausa, Inventario }
+pub enum Pantalla { Muerte, Novedades, Inicio, Mundos, Nuevo, Opciones, Jugando, Pausa, Inventario }
 
 pub struct Vista { semilla: u64, x: f32, z: f32, hora: f32, giro: f32, inc: f32, alto: f32, archivo: String }
 pub struct App { pub dib: Dibujante, pub son: sonidos::Sonidos, pub op: Opciones, pub pantalla: Pantalla, pub vuelve: Pantalla, pub partida: Partida, pub form: pantallas::Formulario, pub info: bool, pub aviso: (String, f32), vista: Option<Vista>, pub medir: Option<(f32, u32)>, pub tactil: tactil::Tactil, reloj: Option<std::time::Instant> }
@@ -95,6 +95,7 @@ impl Juego for App {
         let activa = self.pantalla == Pantalla::Jugando || self.pantalla == Pantalla::Inventario;
         let mando = if self.pantalla == Pantalla::Jugando && lista { self.mando(m) } else { self.tactil.soltar(); Default::default() };
         self.partida.actualizar(m, &self.dib, &mut self.son, &self.op, mando, activa);
+        if self.pantalla == Pantalla::Jugando && self.partida.lista && !self.partida.vida.viva() { self.pantalla = Pantalla::Muerte; }
         if mando.pausa { self.pantalla = Pantalla::Pausa; self.partida.guardar(); }
         if mando.inventario { self.abrir_inventario(); }
         if let Some(v) = &self.vista { let p = &mut self.partida; p.hora = v.hora; let y = p.mundo.superficie(v.x as i32, v.z as i32).max(65) as f32; p.jug.caja.pies = v3(v.x + 0.5, y + v.alto, v.z + 0.5); p.jug.vuela = true; p.jug.v = Vec3::CERO; p.jug.giro = v.giro.to_radians(); p.jug.inc = v.inc.to_radians(); }
@@ -104,6 +105,7 @@ impl Juego for App {
             Pantalla::Jugando => { if self.vista.is_none() { pantallas::hud(self, m); if m.entrada.tactil { self.tactil.dibujar(&mut m.pintor, &self.op, self.partida.jug.vuela, self.partida.libre); } } self.controles(m); }
             Pantalla::Inventario => { pantallas::hud(self, m); pantallas::inventario(self, m); }
             Pantalla::Pausa => pantallas::pausa(self, m),
+            Pantalla::Muerte => pantallas::muerte(self, m),
             Pantalla::Opciones => pantallas::opciones(self, m),
             _ => pantallas::inicio(self, m),
         }
@@ -152,8 +154,8 @@ pub fn iniciar() {
         m.rendimiento.nivel = op.nivel;
         op.aplicar(m);
         let mut app = App { dib: Dibujante::nuevo()?, son, op, pantalla: Pantalla::Inicio, vuelve: Pantalla::Inicio, partida: Partida::de_menu(), form: Default::default(), info: false, aviso: (String::new(), 0.0), vista, medir: medir.then_some((0.0, 0)), tactil: Default::default(), reloj: None };
-        if let Some(v) = &app.vista { app.partida = Partida::nueva(None, "Vista".into(), v.semilla, true); app.partida.jug.caja.pies = v3(v.x, 100.0, v.z); app.pantalla = Pantalla::Jugando; }
-        if medir { app.partida = Partida::nueva(None, "Medir".into(), 11, true); app.partida.jug.caja.pies.y += 25.0; app.partida.jug.vuela = true; app.pantalla = Pantalla::Jugando; }
+        if let Some(v) = &app.vista { app.partida = Partida::nueva(None, "Vista".into(), v.semilla, partida::Modo::Libre); app.partida.jug.caja.pies = v3(v.x, 100.0, v.z); app.pantalla = Pantalla::Jugando; }
+        if medir { app.partida = Partida::nueva(None, "Medir".into(), 11, partida::Modo::Libre); app.partida.jug.caja.pies.y += 25.0; app.partida.jug.vuela = true; app.pantalla = Pantalla::Jugando; }
         Ok(app)
     });
 }

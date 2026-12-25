@@ -112,6 +112,9 @@ bloques! {
     TRIGO "Trigo" Trigo Trigo Trigo Planta 0 0.0 Hojas Naturaleza false;
     COPIHUE "Copihue" Copihue Copihue Copihue Planta 0 0.0 Hojas Naturaleza false;
     CHILCO "Chilco" Chilco Chilco Chilco Planta 0 0.0 Hojas Naturaleza false;
+    PAN "Pan amasado" Pan Pan Pan Planta 0 0.0 Hojas Naturaleza false;
+    SOPAIPILLA "Sopaipilla" Sopaipilla Sopaipilla Sopaipilla Planta 0 0.0 Hojas Naturaleza false;
+    EMPANADA "Empanada de pino" Empanada Empanada Empanada Planta 0 0.0 Hojas Naturaleza false;
 }
 pub fn def(b: Bloque) -> &'static Def { DEFS.get(b as usize).unwrap_or(&DEFS[0]) }
 /// Tapa por completo la vista y la luz.
@@ -123,6 +126,7 @@ pub fn reemplazable(b: Bloque) -> bool { matches!(def(b).forma, Figura::Nada | F
 
 /// Taller del modo Exploración: qué se entrega y qué se obtiene.
 pub const RECETAS: &[(Bloque, u16, Bloque, u16)] = &[
+    (TRIGO, 2, PAN, 1), (TRIGO, 3, SOPAIPILLA, 2), (TRIGO, 4, EMPANADA, 1),
     (TRONCO_ARAUCARIA, 1, TABLAS_ARAUCARIA, 4), (TRONCO_LENGA, 1, TABLAS_LENGA, 4), (TRONCO_ULMO, 1, TABLAS_ULMO, 4), (TRONCO_ALERCE, 1, TABLAS_ALERCE, 4),
     (TABLAS_ALERCE, 2, TEJUELA, 2), (TABLAS_LENGA, 2, TEJUELA_AZUL, 2), (ARENA, 1, VIDRIO, 1), (TIERRA, 2, ADOBE, 2), (GREDA, 2, LADRILLO, 2), (ROCA, 2, SILLAR, 2), (RIPIO, 2, BOLONES, 2), (SAL, 2, BALDOSA, 2),
     (VETA_COBRE, 1, COBRE, 2), (COBRE, 1, COBRE_VERDE, 1), (VETA_LAPIS, 1, LAPIS, 2), (VETA_CARBON, 1, FAROL, 2), (CRISTAL, 1, FAROL, 1),

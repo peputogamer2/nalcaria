@@ -1,12 +1,21 @@
 //! Una partida en curso: mundo, jugador, bolsa, hora y lo que pasa al romper y colocar.
-use crate::{bloques::*, dibujo::*, fauna::Fauna, genera::{Generador, MAR, VERSION}, guardado::*, inventario::*, jugador::*, mundo::Mundo, sonidos::Sonidos, tactil::Mando, Opciones};
+use crate::{bloques::*, dibujo::*, fauna::Fauna, genera::{Generador, MAR, VERSION}, guardado::*, inventario::*, jugador::*, mundo::Mundo, sonidos::Sonidos, tactil::Mando, vida::{self, Esfuerzo, Vida}, Opciones};
 use puelche::prelude::*;
 use std::path::PathBuf;
 
 const DIA: f32 = 1200.0; // un día completo dura 20 minutos
 const ALCANCE: f32 = 6.0;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Modo { Libre, Exploracion, Supervivencia }
+impl Modo {
+    pub fn nombre(self) -> &'static str { match self { Modo::Libre => "Libre", Modo::Exploracion => "Exploración", Modo::Supervivencia => "Supervivencia" } }
+    /// Las partidas de la 0.1 solo dicen si eran libres.
+    pub fn de(f: &Ficha) -> Modo { match f.texto("modo") { Some("supervivencia") => Modo::Supervivencia, Some("exploracion") => Modo::Exploracion, Some("libre") => Modo::Libre, _ => if f.num("libre", true) { Modo::Libre } else { Modo::Exploracion } } }
+    fn clave(self) -> &'static str { match self { Modo::Libre => "libre", Modo::Exploracion => "exploracion", Modo::Supervivencia => "supervivencia" } }
+}
 pub struct Partida {
+    pub modo: Modo, pub vida: Vida,
     pub mundo: Mundo, pub jug: Jugador, pub bolsa: Bolsa, pub hora: f32, pub libre: bool, pub nombre: String, pub semilla: u64, pub menu: bool, pub lista: bool,
     pub mira: Option<Impacto>, pub progreso: f32, picando: [i32; 3], espera: f32, chispas: Vec<Chispa>, azar: Azar, pub golpe: f32, pub reloj: f32, guardado: f32, sol_directo: bool, mar: f32, reloj_mar: f32, pub cambio_mano: f32, dir: Option<PathBuf>, pub fov: f32, reloj_golpe: f32,
     pub fauna: Fauna, /// Lo que se muestra bajo la mira: nombre y dato de un animal o vecino.
@@ -14,16 +23,17 @@ pub struct Partida {
     pub quema: f32, pub lugar: String, pub rumbo: Option<(Vec2, &'static str)>, reloj_lugar: f32, inicio: Vec3, punto: Option<Vec2>,
 }
 impl Partida {
-    pub fn nueva(dir: Option<PathBuf>, nombre: String, semilla: u64, libre: bool) -> Partida { Self::con_version(dir, nombre, semilla, libre, VERSION) }
-    fn con_version(dir: Option<PathBuf>, nombre: String, semilla: u64, libre: bool, version: u32) -> Partida {
+    pub fn nueva(dir: Option<PathBuf>, nombre: String, semilla: u64, modo: Modo) -> Partida { Self::con_version(dir, nombre, semilla, modo, VERSION) }
+    fn con_version(dir: Option<PathBuf>, nombre: String, semilla: u64, modo: Modo, version: u32) -> Partida {
+        let libre = modo == Modo::Libre;
         let mundo = Mundo::nuevo(semilla, version, dir.clone(), 8);
         let inicio = mundo.gen.inicio();
         let jug = Jugador::nuevo(inicio);
-        Partida { mundo, jug, bolsa: if libre { Bolsa::libre() } else { Bolsa::vacia() }, hora: 0.36, libre, nombre, semilla, menu: false, lista: false, mira: None, progreso: 0.0, picando: [0; 3], espera: 0.0, chispas: vec![], azar: Azar::nuevo(semilla), golpe: 0.0, reloj: 0.0, guardado: 0.0, sol_directo: true, mar: 0.0, reloj_mar: 0.0, cambio_mano: 9.0, dir, fov: 75.0, reloj_golpe: 0.0, fauna: Fauna::nueva(semilla), ficha: None, quema: 0.0, lugar: String::new(), rumbo: None, reloj_lugar: 0.0, inicio, punto: None }
+        Partida { modo, vida: Vida::default(), mundo, jug, bolsa: if libre { Bolsa::libre() } else { Bolsa::vacia() }, hora: 0.36, libre, nombre, semilla, menu: false, lista: false, mira: None, progreso: 0.0, picando: [0; 3], espera: 0.0, chispas: vec![], azar: Azar::nuevo(semilla), golpe: 0.0, reloj: 0.0, guardado: 0.0, sol_directo: true, mar: 0.0, reloj_mar: 0.0, cambio_mano: 9.0, dir, fov: 75.0, reloj_golpe: 0.0, fauna: Fauna::nueva(semilla), ficha: None, quema: 0.0, lugar: String::new(), rumbo: None, reloj_lugar: 0.0, inicio, punto: None }
     }
     /// Paisaje vivo que se ve detrás del menú.
     pub fn de_menu() -> Partida {
-        let mut p = Partida::nueva(None, String::new(), 2026, true);
+        let mut p = Partida::nueva(None, String::new(), 2026, Modo::Libre);
         let g = Generador::nuevo(2026);
         // busca una costa con cerros cerca: es la vista más linda
         let mut mejor = (f32::MIN, (0, 0));
@@ -39,11 +49,12 @@ impl Partida {
     pub fn cargar(dir: PathBuf) -> Partida {
         let f = Ficha::leer(&dir.join("mundo.txt"));
         // las partidas anteriores a los pueblos no traen versión: siguen con su mapa de siempre
-        let mut p = Partida::con_version(Some(dir), f.texto("nombre").unwrap_or("Mundo").into(), f.num("semilla", 1), f.num("libre", true), f.num("version", 1));
+        let mut p = Partida::con_version(Some(dir), f.texto("nombre").unwrap_or("Mundo").into(), f.num("semilla", 1), Modo::de(&f), f.num("version", 1));
         let n = |k: &str, d: f32| { let v: f32 = f.num(k, d); if v.is_finite() { v } else { d } };
         let q = p.jug.caja.pies;
         p.jug.caja.pies = v3(n("x", q.x), n("y", q.y), n("z", q.z));
         p.jug.giro = n("giro", 0.0); p.jug.inc = n("inclinacion", 0.0); p.jug.vuela = f.num("vuela", false); p.hora = n("hora", 0.36).rem_euclid(1.0); p.reloj = n("jugado", 0.0);
+        p.vida.salud = n("salud", vida::MAX).clamp(1.0, vida::MAX); p.vida.hambre = n("hambre", vida::MAX).clamp(0.0, vida::MAX);
         if let Some(t) = f.texto("bolsa") { p.bolsa = Bolsa::de_texto(t); p.bolsa.mano = f.num("mano", 0usize).min(8); }
         p
     }
@@ -54,7 +65,7 @@ impl Partida {
         self.mundo.guardar();
         let mut f = Ficha::default();
         let j = &self.jug;
-        f.poner("nombre", &self.nombre); f.poner("semilla", self.semilla); f.poner("libre", self.libre); f.poner("version", self.mundo.gen.version);
+        f.poner("nombre", &self.nombre); f.poner("semilla", self.semilla); f.poner("libre", self.libre); f.poner("modo", self.modo.clave()); f.poner("salud", self.vida.salud); f.poner("hambre", self.vida.hambre); f.poner("version", self.mundo.gen.version);
         for (k, v) in [("x", j.caja.pies.x), ("y", j.caja.pies.y), ("z", j.caja.pies.z), ("giro", j.giro), ("inclinacion", j.inc), ("hora", self.hora), ("jugado", self.reloj)] { f.poner(k, v); }
         f.poner("vuela", j.vuela); f.poner("bolsa", self.bolsa.a_texto()); f.poner("mano", self.bolsa.mano);
         if let Err(e) = f.guardar(&d.join("mundo.txt")) { eprintln!("No se pudo guardar la partida: {e}"); }
@@ -106,8 +117,15 @@ impl Partida {
             if let Some(i) = c.casilla { self.bolsa.mano = i; }
             if self.bolsa.mano != antes { self.cambio_mano = 0.0; m.audio.tocar(&son.encima, Bus::Interfaz, 0.8, 1.0); }
         }
+        let antes = self.jug.caja.pies;
         let s = self.jug.mover(&self.mundo, o, dt);
         let p = self.jug.caja.pies;
+        if self.modo == Modo::Supervivencia {
+            let v = self.vida.salud;
+            self.vida.pasar(dt, Esfuerzo { camina: v2(p.x - antes.x, p.z - antes.z).largo().min(2.0), corre: self.jug.corre, salta: c.salto_nuevo && self.jug.v.y > 0.0, nada: self.jug.en_agua, caida: if self.jug.en_agua { 0.0 } else { s.aterriza }, sin_aire: self.jug.ojos_en_agua, en_lava: self.jug.en_lava });
+            if self.vida.salud < v { m.audio.tocar(&son.dolor, Bus::Efectos, 0.6, 1.0); }
+            if self.vida.hambre < 6.0 { self.jug.corre = false; }
+        }
         let bajo = self.mundo.leer(p.x.floor() as i32, (p.y - 0.1).floor() as i32, p.z.floor() as i32);
         if (s.paso || s.aterriza > 0.0) && bajo != AIRE { son.tocar(&m.audio, def(bajo).mat, p, if s.aterriza > 0.0 { (s.aterriza * 0.05).min(0.8) } else if self.jug.agachado { 0.1 } else { 0.26 }); }
         if s.entra_agua { m.audio.tocar(&son.chapuzon, Bus::Efectos, 0.6, 1.0); self.chispear(dib, [p.x as i32, MAR + 1, p.z as i32], AGUA, 26); }
@@ -124,6 +142,8 @@ impl Partida {
         self.ubicar(dt);
         self.escuchar(m, son, dt);
     }
+    /// Despertar en el pueblo de partida, con la bolsa intacta.
+    pub fn revivir(&mut self) { self.vida = Vida::default(); self.quema = 0.0; self.jug.caja.pies = self.inicio; self.jug.v = Vec3::CERO; self.lista = false; self.guardar(); }
     fn humo(&mut self, q: Vec3, n: usize) { for _ in 0..n { let z = &mut self.azar; let g = z.entre(0.75, 0.95); self.chispas.push(Chispa { p: q + v3(z.entre(-0.4, 0.4), 0.2, z.entre(-0.4, 0.4)), v: v3(z.entre(-0.4, 0.4), z.entre(8.0, 11.0), z.entre(-0.4, 0.4)), vida: z.entre(0.5, 1.1), tam: z.entre(0.06, 0.14), c: Color::de_vec3(v3(g, g, g)) }); } }
     fn lava(&mut self, m: &Motor, son: &Sonidos, dt: f32) {
         // burbujas que saltan de la lava cercana
@@ -141,7 +161,7 @@ impl Partida {
             if self.quema == 0.0 { m.audio.tocar(&son.vapor, Bus::Efectos, 0.5, 0.8); }
             self.quema += dt;
             // en Exploración la lava te gana: vuelves al inicio con tu bolsa
-            if !self.libre && self.quema > 3.0 { self.jug.caja.pies = self.inicio; self.jug.v = Vec3::CERO; self.quema = 0.0; self.lista = false; }
+            if self.modo == Modo::Exploracion && self.quema > 3.0 { self.jug.caja.pies = self.inicio; self.jug.v = Vec3::CERO; self.quema = 0.0; self.lista = false; }
         } else { self.quema = (self.quema - dt * 2.0).max(0.0); }
     }
     /// Nombre del lugar y dirección al pueblo más cercano, para la brújula.
@@ -182,6 +202,8 @@ impl Partida {
         let dir = match self.punto { Some(q) => { let t = m.tamano(); let cam = Camara { ojo: Vec3::CERO, giro: self.jug.giro, inclinacion: self.jug.inc, fov: self.fov.to_radians(), ..Default::default() }; let k = (cam.fov * 0.5).tan(); let der = cam.derecha(); (cam.dir() + der * (q.x * k * t.0 as f32 / t.1.max(1) as f32) + der.cruz(cam.dir()) * (q.y * k)).unitario() } None => self.jug.dir() };
         self.mira = rayo(self.jug.ojo(), dir, ALCANCE, |x, y, z| tocable(self.mundo.leer(x, y, z)));
         self.espera -= dt;
+        // en Supervivencia, usar comida con hambre es comérsela
+        if self.modo == Modo::Supervivencia && c.colocar_nuevo { if let Some(b) = self.bolsa.actual() { if self.vida.comer(b) { self.bolsa.gastar(); self.golpe = 1.0; self.espera = 0.4; m.audio.tocar(&son.comer, Bus::Efectos, 0.6, 1.0); return; } } }
         let Some(i) = self.mira else { self.progreso = 0.0; return };
         let [x, y, z] = i.celda;
         let b = self.mundo.leer(x, y, z);

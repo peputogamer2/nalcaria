@@ -4,7 +4,7 @@ use puelche::prelude::*;
 use std::collections::HashMap;
 use std::sync::{atomic::{AtomicU8, Ordering::Relaxed}, Arc};
 
-pub struct Sonidos { golpe: HashMap<u8, [Sonido; 3]>, pub chapuzon: Sonido, pub clic: Sonido, pub encima: Sonido, pub tomar: Sonido, pub vapor: Sonido, pub burbuja: Sonido, viento: Sonido, mar: Sonido, cueva: Sonido, grillos: Sonido, aves: [Sonido; 3], gota: Sonido, bucles: Option<[Voces; 4]>, espera: f32, azar: Azar, animo: Arc<AtomicU8> }
+pub struct Sonidos { golpe: HashMap<u8, [Sonido; 3]>, pub chapuzon: Sonido, pub clic: Sonido, pub encima: Sonido, pub tomar: Sonido, pub vapor: Sonido, pub dolor: Sonido, pub comer: Sonido, pub burbuja: Sonido, viento: Sonido, mar: Sonido, cueva: Sonido, grillos: Sonido, aves: [Sonido; 3], gota: Sonido, bucles: Option<[Voces; 4]>, espera: f32, azar: Azar, animo: Arc<AtomicU8> }
 type Voces = puelche::audio::Voces;
 
 fn golpe(m: Material, i: u64) -> Sonido {
@@ -37,6 +37,8 @@ impl Sonidos {
             clic: capas(&[(0.0, Receta { onda: Onda::Triangulo, hz: 620.0, hz_final: 420.0, largo: 0.07, corte: 2500.0, corte_final: 900.0, volumen: 0.5, ..Default::default() }.muestras())]),
             encima: Receta { hz: 880.0, hz_final: 940.0, largo: 0.035, volumen: 0.13, ..Default::default() }.sonido(),
             tomar: capas(&[(0.0, Receta { hz: 523.0, hz_final: 540.0, largo: 0.09, volumen: 0.3, ..Default::default() }.muestras()), (0.05, Receta { hz: 784.0, hz_final: 800.0, largo: 0.12, volumen: 0.25, ..Default::default() }.muestras())]),
+            dolor: Receta { onda: Onda::Triangulo, hz: 210.0, hz_final: 95.0, largo: 0.2, ruido: 0.35, corte: 1600.0, corte_final: 400.0, volumen: 0.8, ..Default::default() }.sonido(),
+            comer: { let c = |t: f32, s: u64| (t, Receta { ruido: 0.9, hz: 160.0, hz_final: 120.0, corte: 2600.0, corte_final: 700.0, largo: 0.08, volumen: 0.7, semilla: s, ..Default::default() }.muestras()); capas(&[c(0.0, 1), c(0.14, 2), c(0.29, 3)]) },
             vapor: Receta { ruido: 1.0, corte: 7000.0, corte_final: 2200.0, largo: 0.9, env: Envolvente { ataque: 0.02, caida: 0.8, sosten: 0.0, soltar: 0.1 }, volumen: 0.6, ..Default::default() }.sonido(),
             burbuja: Receta { hz: 90.0, hz_final: 210.0, largo: 0.16, volumen: 0.6, ruido: 0.1, corte: 900.0, corte_final: 500.0, ..Default::default() }.sonido(),
             viento: rumor(16.0, 1, |t, x, _, q| { let k = onda(t, 7.25) * 0.6 + onda(t, 3.3) * 0.4; q[0].procesar(x, 260.0 + 420.0 * k, 0.35).0 * (0.25 + 0.5 * k) }),
