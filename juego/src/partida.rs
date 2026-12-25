@@ -1,5 +1,5 @@
 //! Una partida en curso: mundo, jugador, bolsa, hora y lo que pasa al romper y colocar.
-use crate::{bloques::*, dibujo::*, genera::{Generador, MAR}, guardado::*, inventario::*, jugador::*, mundo::Mundo, sonidos::Sonidos, tactil::Mando, Opciones};
+use crate::{bloques::*, dibujo::*, fauna::Fauna, genera::{Generador, MAR, VERSION}, guardado::*, inventario::*, jugador::*, mundo::Mundo, sonidos::Sonidos, tactil::Mando, Opciones};
 use puelche::prelude::*;
 use std::path::PathBuf;
 
@@ -9,12 +9,17 @@ const ALCANCE: f32 = 6.0;
 pub struct Partida {
     pub mundo: Mundo, pub jug: Jugador, pub bolsa: Bolsa, pub hora: f32, pub libre: bool, pub nombre: String, pub semilla: u64, pub menu: bool, pub lista: bool,
     pub mira: Option<Impacto>, pub progreso: f32, picando: [i32; 3], espera: f32, chispas: Vec<Chispa>, azar: Azar, pub golpe: f32, pub reloj: f32, guardado: f32, sol_directo: bool, mar: f32, reloj_mar: f32, pub cambio_mano: f32, dir: Option<PathBuf>, pub fov: f32, reloj_golpe: f32,
+    pub fauna: Fauna, /// Lo que se muestra bajo la mira: nombre y dato de un animal o vecino.
+    pub ficha: Option<(String, String)>, /// Segundos dentro de la lava.
+    pub quema: f32, pub lugar: String, pub rumbo: Option<(Vec2, &'static str)>, reloj_lugar: f32, inicio: Vec3, punto: Option<Vec2>,
 }
 impl Partida {
-    pub fn nueva(dir: Option<PathBuf>, nombre: String, semilla: u64, libre: bool) -> Partida {
-        let mundo = Mundo::nuevo(semilla, dir.clone(), 8);
-        let jug = Jugador::nuevo(mundo.gen.inicio());
-        Partida { mundo, jug, bolsa: if libre { Bolsa::libre() } else { Bolsa::vacia() }, hora: 0.36, libre, nombre, semilla, menu: false, lista: false, mira: None, progreso: 0.0, picando: [0; 3], espera: 0.0, chispas: vec![], azar: Azar::nuevo(semilla), golpe: 0.0, reloj: 0.0, guardado: 0.0, sol_directo: true, mar: 0.0, reloj_mar: 0.0, cambio_mano: 9.0, dir, fov: 75.0, reloj_golpe: 0.0 }
+    pub fn nueva(dir: Option<PathBuf>, nombre: String, semilla: u64, libre: bool) -> Partida { Self::con_version(dir, nombre, semilla, libre, VERSION) }
+    fn con_version(dir: Option<PathBuf>, nombre: String, semilla: u64, libre: bool, version: u32) -> Partida {
+        let mundo = Mundo::nuevo(semilla, version, dir.clone(), 8);
+        let inicio = mundo.gen.inicio();
+        let jug = Jugador::nuevo(inicio);
+        Partida { mundo, jug, bolsa: if libre { Bolsa::libre() } else { Bolsa::vacia() }, hora: 0.36, libre, nombre, semilla, menu: false, lista: false, mira: None, progreso: 0.0, picando: [0; 3], espera: 0.0, chispas: vec![], azar: Azar::nuevo(semilla), golpe: 0.0, reloj: 0.0, guardado: 0.0, sol_directo: true, mar: 0.0, reloj_mar: 0.0, cambio_mano: 9.0, dir, fov: 75.0, reloj_golpe: 0.0, fauna: Fauna::nueva(semilla), ficha: None, quema: 0.0, lugar: String::new(), rumbo: None, reloj_lugar: 0.0, inicio, punto: None }
     }
     /// Paisaje vivo que se ve detrás del menú.
     pub fn de_menu() -> Partida {
@@ -33,7 +38,8 @@ impl Partida {
     }
     pub fn cargar(dir: PathBuf) -> Partida {
         let f = Ficha::leer(&dir.join("mundo.txt"));
-        let mut p = Partida::nueva(Some(dir), f.texto("nombre").unwrap_or("Mundo").into(), f.num("semilla", 1), f.num("libre", true));
+        // las partidas anteriores a los pueblos no traen versión: siguen con su mapa de siempre
+        let mut p = Partida::con_version(Some(dir), f.texto("nombre").unwrap_or("Mundo").into(), f.num("semilla", 1), f.num("libre", true), f.num("version", 1));
         let n = |k: &str, d: f32| { let v: f32 = f.num(k, d); if v.is_finite() { v } else { d } };
         let q = p.jug.caja.pies;
         p.jug.caja.pies = v3(n("x", q.x), n("y", q.y), n("z", q.z));
@@ -48,7 +54,7 @@ impl Partida {
         self.mundo.guardar();
         let mut f = Ficha::default();
         let j = &self.jug;
-        f.poner("nombre", &self.nombre); f.poner("semilla", self.semilla); f.poner("libre", self.libre);
+        f.poner("nombre", &self.nombre); f.poner("semilla", self.semilla); f.poner("libre", self.libre); f.poner("version", self.mundo.gen.version);
         for (k, v) in [("x", j.caja.pies.x), ("y", j.caja.pies.y), ("z", j.caja.pies.z), ("giro", j.giro), ("inclinacion", j.inc), ("hora", self.hora), ("jugado", self.reloj)] { f.poner(k, v); }
         f.poner("vuela", j.vuela); f.poner("bolsa", self.bolsa.a_texto()); f.poner("mano", self.bolsa.mano);
         if let Err(e) = f.guardar(&d.join("mundo.txt")) { eprintln!("No se pudo guardar la partida: {e}"); }
@@ -90,8 +96,8 @@ impl Partida {
         self.guardado += dt;
         if self.guardado > 60.0 { self.guardado = 0.0; self.guardar(); }
         let e = &m.entrada;
-        self.jug.auto_salto = op.auto_salto;
-        let o = Orden { lado: c.lado, frente: c.frente, salto: c.salto, salto_nuevo: c.salto_nuevo, abajo: c.abajo, correr: c.correr, volar: c.volar };
+        self.jug.auto_salto = op.auto_salto; self.jug.puede_volar = self.libre;
+        let o = Orden { lado: c.lado, frente: c.frente, salto: c.salto, salto_nuevo: c.salto_nuevo, abajo: c.abajo, correr: c.correr, volar: c.volar, vuelo_libre: c.vuelo_libre };
         {
             self.jug.giro = (self.jug.giro + c.mira.x).rem_euclid(std::f32::consts::TAU);
             self.jug.inc = (self.jug.inc - c.mira.y).clamp(-1.55, 1.55);
@@ -109,8 +115,45 @@ impl Partida {
         self.fov += (meta - self.fov) * (1.0 - (-9.0 * dt).exp());
         self.golpe = (self.golpe - dt * 4.5).max(0.0);
         self.cambio_mano += dt;
+        self.punto = c.punto;
         self.apuntar(m, dib, son, c, dt);
+        self.fauna.actualizar(&self.mundo, &m.audio, self.jug.caja.pies, dt, if m.entrada.tactil { 14 } else { 24 });
+        self.ficha = self.fauna.mirado(self.jug.ojo(), self.jug.dir(), 9.0);
+        for p in std::mem::take(&mut self.mundo.vapor) { let q = v3(p[0] as f32 + 0.5, p[1] as f32 + 0.8, p[2] as f32 + 0.5); m.audio.tocar_en(&son.vapor, Bus::Efectos, 0.5, 1.0, q, 30.0); self.humo(q, 6); }
+        self.lava(m, son, dt);
+        self.ubicar(dt);
         self.escuchar(m, son, dt);
+    }
+    fn humo(&mut self, q: Vec3, n: usize) { for _ in 0..n { let z = &mut self.azar; let g = z.entre(0.75, 0.95); self.chispas.push(Chispa { p: q + v3(z.entre(-0.4, 0.4), 0.2, z.entre(-0.4, 0.4)), v: v3(z.entre(-0.4, 0.4), z.entre(8.0, 11.0), z.entre(-0.4, 0.4)), vida: z.entre(0.5, 1.1), tam: z.entre(0.06, 0.14), c: Color::de_vec3(v3(g, g, g)) }); } }
+    fn lava(&mut self, m: &Motor, son: &Sonidos, dt: f32) {
+        // burbujas que saltan de la lava cercana
+        for _ in 0..2 {
+            let z = &mut self.azar;
+            let p = self.jug.caja.pies + v3(z.entre(-14.0, 14.0), z.entre(-5.0, 4.0), z.entre(-14.0, 14.0));
+            let c = [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32];
+            if self.mundo.leer(c[0], c[1], c[2]) == LAVA && self.mundo.leer(c[0], c[1] + 1, c[2]) == AIRE && self.azar.suerte(0.5) {
+                let z = &mut self.azar;
+                self.chispas.push(Chispa { p: v3(p.x, c[1] as f32 + 1.0, p.z), v: v3(z.entre(-0.8, 0.8), z.entre(2.5, 5.0), z.entre(-0.8, 0.8)), vida: z.entre(0.5, 1.0), tam: z.entre(0.03, 0.07), c: Color::hex(0xffb040) });
+                if self.azar.suerte(0.12) { m.audio.tocar_en(&son.burbuja, Bus::Ambiente, 0.5, self.azar.entre(0.7, 1.2), p, 18.0); }
+            }
+        }
+        if self.jug.en_lava {
+            if self.quema == 0.0 { m.audio.tocar(&son.vapor, Bus::Efectos, 0.5, 0.8); }
+            self.quema += dt;
+            // en Exploración la lava te gana: vuelves al inicio con tu bolsa
+            if !self.libre && self.quema > 3.0 { self.jug.caja.pies = self.inicio; self.jug.v = Vec3::CERO; self.quema = 0.0; self.lista = false; }
+        } else { self.quema = (self.quema - dt * 2.0).max(0.0); }
+    }
+    /// Nombre del lugar y dirección al pueblo más cercano, para la brújula.
+    fn ubicar(&mut self, dt: f32) {
+        self.reloj_lugar -= dt;
+        if self.reloj_lugar > 0.0 { return; }
+        self.reloj_lugar = 0.5;
+        let p = self.jug.caja.pies;
+        let (x, z) = (p.x.floor() as i32, p.z.floor() as i32);
+        let a = self.mundo.gen.aldea_cercana(x, z, 2);
+        self.lugar = match &a { Some(a) if a.contiene(x, z) => match a.lugar(x, z) { Some(t) => format!("{} de {}", t.nombre(), a.nombre), None => a.nombre.into() }, _ => self.mundo.bioma(x, z).nombre().into() };
+        self.rumbo = a.filter(|a| !a.contiene(x, z)).map(|a| (v2(a.x as f32 - p.x, a.z as f32 - p.z), a.nombre));
     }
     fn escuchar(&mut self, m: &Motor, son: &mut Sonidos, dt: f32) {
         self.reloj_mar -= dt;
@@ -135,7 +178,9 @@ impl Partida {
         self.chispas.retain(|c| c.vida > 0.0);
     }
     fn apuntar(&mut self, m: &mut Motor, dib: &Dibujante, son: &mut Sonidos, c: Mando, dt: f32) {
-        self.mira = rayo(self.jug.ojo(), self.jug.dir(), ALCANCE, |x, y, z| tocable(self.mundo.leer(x, y, z)));
+        // con el dedo se apunta donde se toca, no al centro de la pantalla
+        let dir = match self.punto { Some(q) => { let t = m.tamano(); let cam = Camara { ojo: Vec3::CERO, giro: self.jug.giro, inclinacion: self.jug.inc, fov: self.fov.to_radians(), ..Default::default() }; let k = (cam.fov * 0.5).tan(); let der = cam.derecha(); (cam.dir() + der * (q.x * k * t.0 as f32 / t.1.max(1) as f32) + der.cruz(cam.dir()) * (q.y * k)).unitario() } None => self.jug.dir() };
+        self.mira = rayo(self.jug.ojo(), dir, ALCANCE, |x, y, z| tocable(self.mundo.leer(x, y, z)));
         self.espera -= dt;
         let Some(i) = self.mira else { self.progreso = 0.0; return };
         let [x, y, z] = i.celda;
@@ -177,10 +222,12 @@ impl Partida {
     }
     pub fn dibujar(&mut self, m: &mut Motor, dib: &mut Dibujante, op: &Opciones, cal: Calidad) {
         let cam = self.camara(op);
-        dib.cuadro(m.tamano(), &self.mundo, &cam, &hora(self.hora), cal, m.tiempo as f32, self.jug.ojos_en_agua && !self.menu, self.sol_directo, &self.chispas);
+        let t = m.tamano();
+        self.fauna.armar(&self.mundo, &cam, t.0 as f32 / t.1.max(1) as f32, m.tiempo as f32);
+        dib.cuadro(m.tamano(), &self.mundo, &cam, &hora(self.hora), cal, m.tiempo as f32, self.jug.ojos_en_agua && !self.menu, self.sol_directo, &self.chispas, &self.fauna.v);
         if self.menu { return; }
         // Contorno del bloque apuntado: solo las aristas de las caras que miran a la cámara
-        if let Some(i) = self.mira {
+        if let Some(i) = self.mira.filter(|_| !m.entrada.tactil || self.punto.is_some() || !op.gestos) {
             let t = m.tamano();
             let vp = cam.matriz_local(t.0 as f32 / t.1 as f32);
             let s = m.pintor.tamano();
@@ -197,5 +244,24 @@ impl Partida {
                 if let (Some(p), Some(q)) = (pr(esq(k)), pr(esq(k | 1 << eje))) { m.pintor.linea(p, q, 1.8, Color::rgba(255, 244, 224, 170)); }
             } }
         }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    #[test]
+    fn cargar_respeta_posicion_y_version() {
+        let d = std::env::temp_dir().join(format!("nalcaria-p{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("mundo.txt"), "nombre=P\nsemilla=2026\nversion=2\nx=-1345.5\ny=105.5\nz=590.5\n").unwrap();
+        let p = Partida::cargar(d.clone());
+        assert_eq!((p.jug.caja.pies, p.mundo.gen.version), (v3(-1345.5, 105.5, 590.5), 2));
+        let a = p.mundo.gen.aldea_cercana(-1346, 590, 1).unwrap();
+        println!("ALDEA {:?} {} {}", a.zona, a.x, a.z);
+        assert!(a.contiene(-1346, 590));
+        std::fs::write(d.join("mundo.txt"), "nombre=P\nsemilla=2026\n").unwrap();
+        assert_eq!(Partida::cargar(d.clone()).mundo.gen.version, 1);
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }

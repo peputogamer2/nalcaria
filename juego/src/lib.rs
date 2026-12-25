@@ -1,6 +1,6 @@
 //! Nalcaria: un mundo de cubos original inspirado en los paisajes de Chile, sobre el motor Puelche.
 #![allow(clippy::too_many_arguments)]
-mod bloques; mod dibujo; mod genera; mod guardado; mod inventario; mod jugador; mod malla; mod mundo; mod partida; mod pantallas; mod sonidos; mod tactil; mod texturas;
+mod aldeas; mod bloques; mod dibujo; mod fauna; mod genera; mod guardado; mod inventario; mod jugador; mod malla; mod mundo; mod partida; mod pantallas; mod sonidos; mod tactil; mod texturas;
 
 use dibujo::*;
 use guardado::Ficha;
@@ -13,10 +13,10 @@ puelche::entrada_android!(iniciar);
 #[derive(Clone)]
 pub struct Opciones { pub radio: f32, pub fov: f32, pub sens: f32, pub general: f32, pub musica: f32, pub efectos: f32, pub sombras: bool, pub auto: bool, pub completa: bool, pub suavizar: bool, pub balanceo: bool, pub nivel: f32,
     /// Solo con pantalla táctil.
-    pub botones: f32, pub zurdo: bool, pub gestos: bool, pub auto_salto: bool }
+    pub botones: f32, pub zurdo: bool, pub gestos: bool, pub auto_salto: bool, pub vuelo_libre: bool }
 impl Opciones {
     pub fn de_fabrica(movil: bool) -> Opciones {
-        Opciones { radio: if movil { 7.0 } else { 12.0 }, fov: if movil { 70.0 } else { 75.0 }, sens: 1.0, general: 0.8, musica: 0.55, efectos: 0.9, sombras: true, auto: true, completa: false, suavizar: true, balanceo: true, nivel: if movil { 0.35 } else { 0.6 }, botones: 1.0, zurdo: false, gestos: false, auto_salto: movil }
+        Opciones { radio: if movil { 7.0 } else { 12.0 }, fov: if movil { 70.0 } else { 75.0 }, sens: 1.0, general: 0.8, musica: 0.55, efectos: 0.9, sombras: true, auto: true, completa: false, suavizar: true, balanceo: true, nivel: if movil { 0.35 } else { 0.6 }, botones: 1.0, zurdo: false, gestos: movil, auto_salto: movil, vuelo_libre: movil }
     }
     fn leer(movil: bool) -> Opciones {
         let d = Self::de_fabrica(movil);
@@ -24,12 +24,12 @@ impl Opciones {
         let n = |k: &str, d: f32, a: f32, b: f32| { let v: f32 = f.num(k, d); if v.is_finite() { v.clamp(a, b) } else { d } };
         Opciones { radio: n("radio", d.radio, 4.0, 24.0), fov: n("fov", d.fov, 50.0, 110.0), sens: n("sensibilidad", 1.0, 0.1, 3.0), general: n("general", 0.8, 0.0, 1.0), musica: n("musica", 0.55, 0.0, 1.0), efectos: n("efectos", 0.9, 0.0, 1.0),
             sombras: f.num("sombras", true), auto: f.num("automatico", true), completa: f.num("completa", false), suavizar: f.num("suavizar", true), balanceo: f.num("balanceo", true), nivel: n("nivel", d.nivel, 0.0, 1.0),
-            botones: n("botones", 1.0, 0.8, 1.3), zurdo: f.num("zurdo", false), gestos: f.num("gestos", false), auto_salto: f.num("salto_automatico", d.auto_salto) }
+            botones: n("botones", 1.0, 0.8, 1.3), zurdo: f.num("zurdo", false), gestos: f.num("tocar_mundo", d.gestos), vuelo_libre: f.num("vuelo_libre", d.vuelo_libre), auto_salto: f.num("salto_automatico", d.auto_salto) }
     }
     pub fn guardar(&self) {
         let mut f = Ficha::default();
         for (k, v) in [("radio", self.radio), ("fov", self.fov), ("sensibilidad", self.sens), ("general", self.general), ("musica", self.musica), ("efectos", self.efectos), ("nivel", self.nivel), ("botones", self.botones)] { f.poner(k, v); }
-        for (k, v) in [("sombras", self.sombras), ("automatico", self.auto), ("completa", self.completa), ("suavizar", self.suavizar), ("balanceo", self.balanceo), ("zurdo", self.zurdo), ("gestos", self.gestos), ("salto_automatico", self.auto_salto)] { f.poner(k, v); }
+        for (k, v) in [("sombras", self.sombras), ("automatico", self.auto), ("completa", self.completa), ("suavizar", self.suavizar), ("balanceo", self.balanceo), ("zurdo", self.zurdo), ("tocar_mundo", self.gestos), ("vuelo_libre", self.vuelo_libre), ("salto_automatico", self.auto_salto)] { f.poner(k, v); }
         if let Err(e) = f.guardar(&guardado::raiz().join("opciones.txt")) { eprintln!("No se pudieron guardar las opciones: {e}"); }
     }
     pub fn aplicar(&self, m: &mut Motor) {
@@ -101,7 +101,7 @@ impl Juego for App {
         self.partida.dibujar(m, &mut self.dib, &self.op, cal);
         match self.pantalla {
             Pantalla::Jugando if !lista => pantallas::cargando(self, m),
-            Pantalla::Jugando => { if self.vista.is_none() { pantallas::hud(self, m); if m.entrada.tactil { self.tactil.dibujar(&mut m.pintor, &self.op, self.partida.jug.vuela); } } self.controles(m); }
+            Pantalla::Jugando => { if self.vista.is_none() { pantallas::hud(self, m); if m.entrada.tactil { self.tactil.dibujar(&mut m.pintor, &self.op, self.partida.jug.vuela, self.partida.libre); } } self.controles(m); }
             Pantalla::Inventario => { pantallas::hud(self, m); pantallas::inventario(self, m); }
             Pantalla::Pausa => pantallas::pausa(self, m),
             Pantalla::Opciones => pantallas::opciones(self, m),
@@ -124,9 +124,9 @@ impl App {
     /// Junta teclado, mouse y dedos en una sola orden para el juego.
     fn mando(&mut self, m: &Motor) -> tactil::Mando {
         let e = &m.entrada;
-        if e.tactil { return self.tactil.leer(e, m.escala(), m.pintor.tamano(), &self.op, self.partida.jug.vuela); }
+        if e.tactil { return self.tactil.leer(e, m.escala(), m.pintor.tamano(), &self.op, self.partida.jug.vuela, self.partida.libre); }
         let s = 0.0022 * self.op.sens;
-        tactil::Mando { lado: e.eje(Tecla::A, Tecla::D), frente: e.eje(Tecla::S, Tecla::W), salto: e.baja(Tecla::Espacio), salto_nuevo: e.pulsada(Tecla::Espacio), abajo: e.baja(Tecla::Mayus), correr: e.baja(Tecla::Control) || e.baja(Tecla::R), volar: e.pulsada(Tecla::F),
+        tactil::Mando { punto: None, vuelo_libre: self.op.vuelo_libre, lado: e.eje(Tecla::A, Tecla::D), frente: e.eje(Tecla::S, Tecla::W), salto: e.baja(Tecla::Espacio), salto_nuevo: e.pulsada(Tecla::Espacio), abajo: e.baja(Tecla::Mayus), correr: e.baja(Tecla::Control) || e.baja(Tecla::R), volar: e.pulsada(Tecla::F),
             mira: e.mov * s, romper: e.boton(Boton::Izquierdo), romper_nuevo: e.boton_pulsado(Boton::Izquierdo), colocar: e.boton(Boton::Derecho), colocar_nuevo: e.boton_pulsado(Boton::Derecho), tomar: e.boton_pulsado(Boton::Medio),
             casilla: (0..9).find(|i| e.pulsada(Tecla::TODAS[Tecla::N1 as usize + i])), inventario: false, pausa: false }
     }

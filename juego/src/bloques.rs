@@ -3,7 +3,7 @@ use crate::texturas::T;
 
 pub type Bloque = u8;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Figura { Nada, Cubo, Hoja, Vidrio, Agua, Planta }
+pub enum Figura { Nada, Cubo, Hoja, Vidrio, Agua, Lava, Planta, Placa }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Material { Tierra, Piedra, Madera, Hojas, Arena, Nieve, Vidrio, Metal }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -83,6 +83,35 @@ bloques! {
     TOPA "Topa-topa" Topa Topa Topa Planta 0 0.0 Hojas Naturaleza false;
     HONGO "Hongo de luz" Hongo Hongo Hongo Planta 9 0.0 Hojas Naturaleza false;
     HUIRO "Huiro" Huiro Huiro Huiro Planta 0 0.0 Hojas Naturaleza false;
+    LAVA "Lava" Lava Lava Lava Lava 15 1.2 Piedra Terreno false;
+    OBSIDIANA "Obsidiana" Obsidiana Obsidiana Obsidiana Cubo 0 3.0 Vidrio Terreno false;
+    HIELO_AZUL "Hielo milenario" HieloAzul HieloAzul HieloAzul Cubo 0 0.7 Vidrio Terreno false;
+    LLARETA "Llareta" Llareta Llareta Llareta Cubo 0 0.5 Hojas Naturaleza false;
+    TRONCO_PALMA "Tronco de palma chilena" CortePalma TroncoPalma CortePalma Cubo 0 1.0 Madera Madera false;
+    HOJAS_PALMA "Hojas de palma chilena" HojasPalma HojasPalma HojasPalma Hoja 0 0.2 Hojas Naturaleza false;
+    TRONCO_QUILLAY "Tronco de quillay" CorteUlmo TroncoQuillay CorteUlmo Cubo 0 1.0 Madera Madera false;
+    HOJAS_QUILLAY "Hojas de quillay" HojasQuillay HojasQuillay HojasQuillay Hoja 0 0.2 Hojas Naturaleza false;
+    HOJAS_ESPINO "Espino en flor" HojasEspino HojasEspino HojasEspino Hoja 0 0.2 Hojas Naturaleza false;
+    TRONCO_ARRAYAN "Tronco de arrayán" CorteArrayan TroncoArrayan CorteArrayan Cubo 0 1.0 Madera Madera false;
+    HOJAS_ARRAYAN "Hojas de arrayán" HojasArrayan HojasArrayan HojasArrayan Hoja 0 0.2 Hojas Naturaleza false;
+    ENCALADO "Adobe encalado" Encalado Encalado Encalado Cubo 0 0.9 Tierra Construccion false;
+    PIRCA "Pirca de piedra" Pirca Pirca Pirca Cubo 0 1.2 Piedra Construccion false;
+    PAJA "Techo de paja brava" Paja Paja Paja Cubo 0 0.4 Hojas Construccion false;
+    TEJA "Teja de greda" Teja Teja Teja Cubo 0 0.9 Piedra Construccion false;
+    CALAMINA "Calamina" Calamina Calamina Calamina Cubo 0 1.0 Metal Construccion false;
+    TEJUELA_ROJA "Tejuela roja" TejuelaRoja TejuelaRoja TejuelaRoja Cubo 0 0.8 Madera Construccion false;
+    TEJUELA_AMARILLA "Tejuela amarilla" TejuelaAmarilla TejuelaAmarilla TejuelaAmarilla Cubo 0 0.8 Madera Construccion false;
+    TEJUELA_VERDE "Tejuela verde" TejuelaVerde TejuelaVerde TejuelaVerde Cubo 0 0.8 Madera Construccion false;
+    VENTANA "Ventana de madera" Ventana Ventana Ventana Vidrio 0 0.3 Vidrio Construccion false;
+    CERCO "Cerco de madera" Cerco Cerco Cerco Vidrio 0 0.5 Madera Construccion false;
+    ASFALTO "Asfalto" Asfalto Asfalto Asfalto Cubo 0 1.2 Piedra Construccion false;
+    VEREDA "Pastelón de vereda" Vereda Vereda Vereda Cubo 0 1.1 Piedra Construccion false;
+    RIEL "Línea del tren" Riel Riel Riel Placa 0 0.4 Metal Construccion false;
+    RIEL_CRUZADO "Línea del tren cruzada" RielCruzado RielCruzado RielCruzado Placa 0 0.4 Metal Construccion false;
+    PARRA "Parra" Parra Parra Parra Planta 0 0.0 Hojas Naturaleza false;
+    TRIGO "Trigo" Trigo Trigo Trigo Planta 0 0.0 Hojas Naturaleza false;
+    COPIHUE "Copihue" Copihue Copihue Copihue Planta 0 0.0 Hojas Naturaleza false;
+    CHILCO "Chilco" Chilco Chilco Chilco Planta 0 0.0 Hojas Naturaleza false;
 }
 pub fn def(b: Bloque) -> &'static Def { DEFS.get(b as usize).unwrap_or(&DEFS[0]) }
 /// Tapa por completo la vista y la luz.
@@ -90,7 +119,7 @@ pub fn opaco(b: Bloque) -> bool { def(b).forma == Figura::Cubo }
 pub fn solido(b: Bloque) -> bool { matches!(def(b).forma, Figura::Cubo | Figura::Hoja | Figura::Vidrio) }
 /// Se puede apuntar y romper.
 pub fn tocable(b: Bloque) -> bool { !matches!(b, AIRE | AGUA) }
-pub fn reemplazable(b: Bloque) -> bool { matches!(def(b).forma, Figura::Nada | Figura::Agua | Figura::Planta) }
+pub fn reemplazable(b: Bloque) -> bool { matches!(def(b).forma, Figura::Nada | Figura::Agua | Figura::Lava | Figura::Planta | Figura::Placa) }
 
 /// Taller del modo Exploración: qué se entrega y qué se obtiene.
 pub const RECETAS: &[(Bloque, u16, Bloque, u16)] = &[
@@ -98,5 +127,9 @@ pub const RECETAS: &[(Bloque, u16, Bloque, u16)] = &[
     (TABLAS_ALERCE, 2, TEJUELA, 2), (TABLAS_LENGA, 2, TEJUELA_AZUL, 2), (ARENA, 1, VIDRIO, 1), (TIERRA, 2, ADOBE, 2), (GREDA, 2, LADRILLO, 2), (ROCA, 2, SILLAR, 2), (RIPIO, 2, BOLONES, 2), (SAL, 2, BALDOSA, 2),
     (VETA_COBRE, 1, COBRE, 2), (COBRE, 1, COBRE_VERDE, 1), (VETA_LAPIS, 1, LAPIS, 2), (VETA_CARBON, 1, FAROL, 2), (CRISTAL, 1, FAROL, 1),
     (COBRE, 1, ZINC_ROJO, 2), (COBRE, 1, ZINC_AMARILLO, 2), (COBRE, 1, ZINC_CELESTE, 2), (COBRE, 1, ZINC_VERDE, 2), (COBRE, 1, ZINC_ROSA, 2), (COBRE, 1, ZINC_BLANCO, 2),
+    (TRONCO_PALMA, 1, TABLAS_ULMO, 4), (TRONCO_QUILLAY, 1, TABLAS_ULMO, 4), (TRONCO_ARRAYAN, 1, TABLAS_ALERCE, 4), (ADOBE, 2, ENCALADO, 2), (ROCA, 1, PIRCA, 1), (COIRON, 1, PAJA, 1), (TRIGO, 1, PAJA, 1), (GREDA, 1, TEJA, 1),
+    (TEJUELA, 1, TEJUELA_ROJA, 1), (TEJUELA, 1, TEJUELA_AMARILLA, 1), (TEJUELA, 1, TEJUELA_VERDE, 1), (VIDRIO, 1, VENTANA, 1), (TABLAS_LENGA, 1, CERCO, 2), (RIPIO, 1, ASFALTO, 1), (RIPIO, 1, VEREDA, 1), (COBRE, 1, CALAMINA, 2), (COBRE, 1, RIEL, 4), (RIEL, 1, RIEL_CRUZADO, 1),
     (COIRON, 2, TELAR_GRIS, 1), (ANANUCA, 1, TELAR_ROJO, 1),
 ];
+/// Bloques que dejan pasar al jugador y fluyen.
+pub fn liquido(b: Bloque) -> bool { matches!(b, AGUA | LAVA) }

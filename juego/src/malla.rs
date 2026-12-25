@@ -138,7 +138,14 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
                 }
                 continue;
             }
-            let arriba_agua = q == AGUA && leer(i + CAPA as isize).0 == AGUA;
+            if d.forma == Figura::Placa { // lámina apoyada en el suelo, visible desde arriba
+                let (_, c, l) = leer(i);
+                max_cielo = max_cielo.max(c);
+                for (k, h) in [[0, 1], [1, 1], [1, 0], [0, 0]].into_iter().enumerate() { s.solido.push(vert([p0[0] + h[0], p0[1], p0[2] + h[1]], 7, 3, k as u32, 0, d.arriba as u32, c * 4, l * 4)); }
+                continue;
+            }
+            let es_liq = liquido(q);
+            let arriba_agua = es_liq && leer(i + CAPA as isize).0 == q;
             for (n, (dir, pts)) in CARAS.iter().enumerate() {
                 let j = i + paso(*dir);
                 let (r, c, l) = leer(j);
@@ -157,13 +164,13 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
                     let ao = if o1 && o2 { 0 } else { 3 - o1 as u32 - o2 as u32 - o3 as u32 };
                     let sum = |a: u32, f: fn(&(Bloque, u32, u32)) -> u32| a + if o1 { a } else { f(&r1) } + if o2 { a } else { f(&r2) } + if o3 { a } else { f(&r3) };
                     let p = [p0[0] + pts[k][0], p0[1] + pts[k][1], p0[2] + pts[k][2]];
-                    let f = if q == AGUA { if pts[k][1] == 1 && !arriba_agua { 3 } else { 0 } } else if d.forma == Figura::Hoja { 2 } else { 0 };
-                    aos[k] = if q == AGUA { 3 } else { ao } + sum(c, |r| r.1) / 20;
-                    vs[k] = vert(p, n as u32, if q == AGUA { 3 } else { ao }, k as u32, f, t, sum(c, |r| r.1), sum(l, |r| r.2));
+                    let f = if es_liq { if pts[k][1] == 1 && !arriba_agua { 3 } else { 0 } } else if d.forma == Figura::Hoja { 2 } else { 0 };
+                    aos[k] = if es_liq { 3 } else { ao } + sum(c, |r| r.1) / 20;
+                    vs[k] = vert(p, n as u32, if es_liq { 3 } else { ao }, k as u32, f, t, sum(c, |r| r.1), sum(l, |r| r.2));
                 }
                 // elegir la diagonal correcta evita un quiebre feo en las sombras de esquina
                 if aos[0] + aos[2] < aos[1] + aos[3] { vs.rotate_left(1); }
-                if matches!(q, AGUA | HIELO) && q == AGUA { s.agua.extend(vs); } else { s.solido.extend(vs); }
+                if q == AGUA { s.agua.extend(vs); } else { s.solido.extend(vs); }
             }
         } } }
         s.t_solido[sec] = Tramo { desde: i0 as u32 / 4, cuads: (s.solido.len() - i0) as u32 / 4 };

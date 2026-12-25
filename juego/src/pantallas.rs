@@ -44,7 +44,7 @@ pub fn inicio(a: &mut App, m: &mut Motor) {
             if u.boton("Jugar", rect(54.0, 200.0 - k, 322.0, 54.0 + k * 0.2), Estilo::Principal) { a.form.mundos = guardado::listar(); a.pantalla = if a.form.mundos.is_empty() { Pantalla::Nuevo } else { Pantalla::Mundos }; }
             if u.boton("Opciones", rect(54.0, 266.0 - k * 0.6, 322.0, 48.0), Estilo::Normal) { a.vuelve = Pantalla::Inicio; a.pantalla = Pantalla::Opciones; }
             if u.boton("Salir", rect(54.0, 326.0 - k * 0.6, 322.0, 48.0), Estilo::Fantasma) { m.salir(); }
-            if !m.entrada.tactil { for (i, (k, v)) in [("WASD", "caminar"), ("Espacio", "saltar · dos veces: volar"), ("Mayús", "bajar · agacharse"), ("Control", "correr"), ("Clic", "izquierdo rompe, derecho coloca"), ("E", "inventario")].iter().enumerate() {
+            if !m.entrada.tactil { for (i, (k, v)) in [("WASD", "caminar"), ("Espacio", "saltar · dos veces: volar (Libre)"), ("Mayús", "bajar · agacharse"), ("Control", "correr"), ("Clic", "izquierdo rompe, derecho coloca"), ("E", "inventario")].iter().enumerate() {
                 let y = 430.0 + i as f32 * 25.0;
                 m.pintor.texto_peso(k, v2(58.0, y), 9.0, 0.5, COBRE, Alinear::Izquierda);
                 m.pintor.texto(v, v2(138.0, y), 9.0, CREMA.alfa(0.8), Alinear::Izquierda);
@@ -100,7 +100,7 @@ fn nuevo(a: &mut App, m: &mut Motor) {
     let e1 = u.campo("nombre", rect(x, y(230.0, 144.0), w, 42.0), &mut a.form.nombre, "Mi mundo", 24);
     u.etiqueta("Semilla (opcional)", v2(x, y(290.0, 196.0)), 9.0, Alinear::Izquierda);
     let e2 = u.campo("semilla", rect(x, y(308.0, 210.0), w, 42.0), &mut a.form.semilla, "Vacía = al azar", 24);
-    for (i, (n, d, l)) in [("Libre", "Todos los bloques, sin límite", true), ("Exploración", "Junta materiales y fabrica", false)].into_iter().enumerate() {
+    for (i, (n, d, l)) in [("Libre", "Todos los bloques, y puedes volar", true), ("Exploración", "Sin volar: junta materiales y fabrica", false)].into_iter().enumerate() {
         let r = if b { rect(x, 268.0 + i as f32 * 64.0, w, 56.0) } else { rect(x, 372.0 + i as f32 * 70.0, w, 60.0) };
         let (s, c) = u.zona(n, r);
         if c { a.form.libre = l; }
@@ -153,8 +153,13 @@ pub fn hud(a: &mut App, m: &mut Motor) {
     let g = &mut m.pintor;
     let c = t / 2.0;
     if a.pantalla == Pantalla::Jugando {
-        g.anillo(c, 6.5, 3.0, Color::rgba(0, 0, 0, 70)); g.anillo(c, 5.5, 1.4, CREMA.alfa(0.85)); g.circulo(c, 1.4, CREMA);
-        if p.progreso > 0.0 { let n = (p.progreso * 40.0) as i32; for i in 0..n { let z = i as f32 / 40.0 * std::f32::consts::TAU - 1.5708; g.circulo(c + v2(z.cos(), z.sin()) * 15.0, 2.0, COBRE); } }
+        // tocando el mundo no hace falta mira: el avance sigue al dedo
+        let c0 = c; let c = a.tactil.dedo.map_or(c, |d| d);
+        if a.tactil.dedo.is_some() || !(m.entrada.tactil && a.op.gestos) { g.anillo(c, 6.5, 3.0, Color::rgba(0, 0, 0, 70)); g.anillo(c, 5.5, 1.4, CREMA.alfa(0.85)); g.circulo(c, 1.4, CREMA); }
+        if p.progreso > 0.0 { let n = (p.progreso * 40.0) as i32; for i in 0..n { let z = i as f32 / 40.0 * std::f32::consts::TAU - 1.5708; g.circulo(c + v2(z.cos(), z.sin()) * if m.entrada.tactil { 34.0 } else { 15.0 }, if m.entrada.tactil { 3.5 } else { 2.0 }, COBRE); } }
+        let c = c0;
+        if let Some((n, d)) = &p.ficha { let w = g.fuente.medir(n, 11.0).max(g.fuente.medir(d, 8.6)) + 28.0; let r = rect(c.x - w / 2.0, c.y + 34.0, w, if d.is_empty() { 28.0 } else { 46.0 }); g.caja_redonda(r, 9.0, Color::hex(0x101d23).alfa(0.72)); g.texto_peso(n, v2(c.x, r.y + 9.0), 11.0, 0.6, COBRE, Alinear::Centro); g.texto(d, v2(c.x, r.y + 28.0), 8.6, CREMA.alfa(0.9), Alinear::Centro); }
+        if p.quema > 0.0 { let k = (p.quema * 2.0).min(1.0); g.degradado(rect(0.0, 0.0, t.x, t.y), Color::hex(0xff6a1a).alfa(0.25 * k), Color::hex(0xff3a0a).alfa(0.6 * k)); }
         // bloque en la mano (en el celular ahí van los botones)
         if let Some(b) = p.bolsa.actual().filter(|_| !m.entrada.tactil) {
             let z = p.jug.paso * 1.496;
@@ -172,9 +177,10 @@ pub fn hud(a: &mut App, m: &mut Motor) {
         let d = (i as f32 * 45.0 - grados + 540.0).rem_euclid(360.0) - 180.0;
         if d.abs() < 78.0 { let k = 1.0 - (d.abs() / 78.0).powi(2); g.texto_peso(n, v2(c.x + d * 1.5, r.y + 9.0), if n.len() == 1 { 9.5 } else { 7.0 }, 0.5, if *n == "N" { COBRE } else { CREMA }.alfa(k), Alinear::Centro); }
     }
-    let q = p.jug.caja.pies;
+    // marca hacia el pueblo más cercano
+    if let Some((v, n)) = p.rumbo { let d = (v.x.atan2(-v.y).to_degrees() - grados + 540.0).rem_euclid(360.0) - 180.0; let x = c.x + (d * 1.5).clamp(-118.0, 118.0); g.triangulo(v2(x - 6.0, r.y - 1.0), v2(x + 6.0, r.y - 1.0), v2(x, r.y + 7.0), COBRE); if d.abs() < 25.0 { g.texto(&format!("{n} · {:.0} m", v.largo()), v2(c.x, r.abajo() + 7.0), 8.2, COBRE, Alinear::Centro); } }
     let h = (p.hora * 24.0) as i32;
-    g.texto(&format!("{} · {:02}:{:02}", p.mundo.bioma(q.x.floor() as i32, q.z.floor() as i32).nombre(), h, (p.hora * 1440.0) as i32 % 60), v2(c.x, r.y + 27.0), 8.2, CREMA.alfa(0.85), Alinear::Centro);
+    g.texto(&format!("{} · {:02}:{:02}", p.lugar, h, (p.hora * 1440.0) as i32 % 60), v2(c.x, r.y + 27.0), 8.2, CREMA.alfa(0.85), Alinear::Centro);
     // Bloques a mano
     if a.pantalla == Pantalla::Jugando {
         let tac = m.entrada.tactil;
@@ -187,7 +193,7 @@ pub fn hud(a: &mut App, m: &mut Motor) {
         }
         if let Some(b) = p.bolsa.actual() { let k = (2.4 - p.cambio_mano).clamp(0.0, 1.0); if k > 0.0 { let s = def(b).nombre; g.texto_peso(s, v2(c.x + 1.0, cs[0].y - 34.0), 11.0, 1.6, Color::rgba(0, 0, 0, 150).alfa(k * 0.6), Alinear::Centro); g.texto_peso(s, v2(c.x, cs[0].y - 35.0), 11.0, 0.6, CREMA.alfa(k), Alinear::Centro); } }
         if p.jug.vuela && !tac { g.caja_redonda(rect(c.x + 142.0, 14.0, 66.0, 26.0), 9.0, Color::hex(0x101d23).alfa(0.62)); g.texto("Volando", v2(c.x + 175.0, 23.0), 8.2, COBRE, Alinear::Centro); }
-        if p.reloj < 14.0 { let k = (14.0 - p.reloj).min(1.0); g.texto(if tac { "Desliza a la derecha para mirar  ·  empuja la palanca a fondo para correr" } else { "Espacio dos veces para volar  ·  E abre el inventario" }, v2(c.x, cs[0].y - 62.0), 9.5, CREMA.alfa(k), Alinear::Centro); }
+        if p.reloj < 14.0 { let k = (14.0 - p.reloj).min(1.0); g.texto(if tac { if a.op.gestos { "Toca para poner un bloque  ·  mantén apretado para romper" } else { "Desliza a la derecha para mirar  ·  empuja la palanca a fondo para correr" } } else { if p.libre { "Espacio dos veces para volar  ·  E abre el inventario" } else { "Junta materiales  ·  E abre el inventario y el taller" } }, v2(c.x, cs[0].y - 62.0), 9.5, CREMA.alfa(k), Alinear::Centro); }
     }
 }
 pub fn inventario(a: &mut App, m: &mut Motor) {
@@ -335,8 +341,8 @@ pub fn opciones(a: &mut App, m: &mut Motor) {
     else { c |= u.deslizador("Distancia de visión", rect(x1, r.y + 138.0, w, 36.0), &mut o.radio, 4.0, 24.0, 1.0, |v| format!("{:.0} bloques", v * 16.0)); }
     c |= u.deslizador("Campo de visión", rect(x1, r.y + 190.0, w, 36.0), &mut o.fov, 50.0, 110.0, 1.0, |v| format!("{v:.0}°"));
     c |= u.interruptor("Sombras del sol", rect(x1, r.y + 244.0, w, 28.0), &mut o.sombras);
-    c |= u.interruptor("Suavizar bordes", rect(x1, r.y + 280.0, w, 28.0), &mut o.suavizar);
-    if tac { c |= u.interruptor("Salto automático", rect(x1, r.y + 316.0, w, 28.0), &mut o.auto_salto); c |= u.interruptor("Gestos: tocar coloca, mantener rompe", rect(x1, r.y + 352.0, w, 28.0), &mut o.gestos); } else { c |= u.interruptor("Pantalla completa (F11)", rect(x1, r.y + 316.0, w, 28.0), &mut o.completa); }
+    if tac { c |= u.interruptor("Volar hacia donde miro", rect(x1, r.y + 280.0, w, 28.0), &mut o.vuelo_libre); } else { c |= u.interruptor("Suavizar bordes", rect(x1, r.y + 280.0, w, 28.0), &mut o.suavizar); }
+    if tac { c |= u.interruptor("Salto automático", rect(x1, r.y + 316.0, w, 28.0), &mut o.auto_salto); c |= u.interruptor("Tocar pone, mantener rompe", rect(x1, r.y + 352.0, w, 28.0), &mut o.gestos); } else { c |= u.interruptor("Pantalla completa (F11)", rect(x1, r.y + 316.0, w, 28.0), &mut o.completa); }
     u.etiqueta("Sonido y control", v2(x2, r.y + 76.0), 9.0, Alinear::Izquierda);
     c |= u.deslizador("Volumen general", rect(x2, r.y + 98.0, w, 36.0), &mut o.general, 0.0, 1.0, 0.05, pc);
     c |= u.deslizador("Música", rect(x2, r.y + 146.0, w, 36.0), &mut o.musica, 0.0, 1.0, 0.05, pc);

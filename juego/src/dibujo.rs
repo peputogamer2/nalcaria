@@ -1,5 +1,5 @@
 //! Render del mundo: cielo, sombras del sol, bloques, agua, partículas y acabado final.
-use crate::{bloques::*, malla::*, mundo::*, texturas};
+use crate::{bloques::*, fauna::{VSer, VSER}, malla::*, mundo::*, texturas};
 use puelche::grafico::gl;
 use puelche::prelude::*;
 
@@ -13,10 +13,10 @@ vec3 cielo(vec3 d){
 const VS: &str = "
 layout(location=0) in uvec2 a; uniform mat4 vp, luz; uniform vec3 origen; uniform vec2 mundo; uniform float tiempo, nace;
 out vec3 p; out vec3 uv; out vec4 vs; out vec4 dato; flat out vec3 n; flat out vec3 tinte; flat out int tipo;
-const vec3 N[7]=vec3[7](vec3(1,0,0),vec3(-1,0,0),vec3(0,1,0),vec3(0,-1,0),vec3(0,0,1),vec3(0,0,-1),vec3(0,1,0));
+const vec3 N[8]=vec3[8](vec3(1,0,0),vec3(-1,0,0),vec3(0,1,0),vec3(0,-1,0),vec3(0,0,1),vec3(0,0,-1),vec3(0,1,0),vec3(0,1,0));
 const vec2 U[4]=vec2[4](vec2(0,1),vec2(1,1),vec2(1,0),vec2(0,0));
 void main(){
-  vec3 q=vec3(a.x&31u,(a.x>>5)&255u,(a.x>>13)&31u);
+  vec3 q=vec3(a.x&31u,(a.x>>5)&255u,(a.x>>13)&31u); if(((a.x>>18)&7u)==7u) q.y+=.04;
   int k=int((a.x>>18)&7u); uint f=(a.x>>25)&3u; n=N[k]; tipo=k;
   uv=vec3(U[(a.x>>23)&3u], float(((a.x>>27)&15u)|((a.y&15u)<<4)));
   dato=vec4(float((a.y>>4)&63u)/60., float((a.y>>10)&63u)/60., float((a.x>>21)&3u)/3., f==3u?1.:0.);
@@ -58,11 +58,19 @@ void main(){
     if(bajo_agua>.5) o.a=.55;
   } else {
     if(t.a<.42) discard;
+    bool lava=abs(uv.z-LAVA)<.5;
+    if(lava){ // corre lento y brilla por sí sola
+      vec2 w=(n.y>.5||n.y<-.5)?p.xz-origen.xz+mundo:vec2(p.x+p.z-origen.x-origen.z+mundo.x+mundo.y,-(p.y-origen.y)*1.0-tiempo*.35);
+      vec3 a=texture(tex,vec3(w*.5+vec2(tiempo*.035,tiempo*.02),uv.z)).rgb, b2=texture(tex,vec3(w*.27-vec2(tiempo*.022,-tiempo*.031),uv.z)).rgb;
+      col=mix(a,b2,.5); col=pow(col,vec3(1.25))*(1.12+.12*sin(tiempo*1.3+w.x*.7+w.y*.5));
+      o=vec4(col,1.);
+    } else {
     float mk=tipo==6?1.:smoothstep(.55,.95,t.a);
     col=t.rgb*mix(vec3(1.),tinte*1.12,mk);
     // lo que brilla no recibe sombra propia
     col*=luz; col=mix(col,.68+.32*(1.-exp(-(col-.68)/.32)),step(.68,col)); // comprime lo muy brillante sin quemarlo
     o=vec4(col,1.);
+    }
   }
   if(bajo_agua>.5){ float f=1.-exp(-d*.062); o.rgb=mix(o.rgb*vec3(.55,.85,.95),niebla_agua,f); }
   else { float f=smoothstep(lejos*.5,lejos*.97,length(p.xz)); f=max(f,1.-exp(-d*.0011)); o.rgb=mix(o.rgb,cielo(vec3(v.x,max(v.y,0.)*.6,v.z)),f); o.a=mix(o.a,1.,f); }
@@ -106,6 +114,19 @@ void main(){
   vec2 w=q-.5; c*=1.-dot(w,w)*.26;
   c=mix(vec3(l(c)),c,1.08); o=vec4(c,1.);
 }";
+const VS_SER: &str = "layout(location=0) in vec3 a; layout(location=1) in vec3 n; layout(location=2) in vec4 c; uniform mat4 vp, luz; out vec3 p, vn; out vec4 k, vs; void main(){ p=a; vn=n; k=c; vs=luz*vec4(a+n*.05,1.); gl_Position=vp*vec4(a,1.); }";
+const FS_SER: &str = "
+in vec3 p, vn; in vec4 k, vs; out vec4 o; uniform vec3 c_luz, c_amb, al_luz, niebla_agua; uniform float lejos, bajo_agua; uniform int con_sombra; uniform sampler2DShadow mapa;
+void main(){
+  vec3 n=normalize(vn); float s=1.;
+  if(con_sombra==1){ vec3 q=vs.xyz*.5+.5; if(max(abs(q.x-.5),abs(q.y-.5))<.49) s=texture(mapa,vec3(q.xy,q.z-.0008)); }
+  vec3 c=k.rgb*(c_amb*(.78+.22*n.y+.05*abs(n.x))+c_luz*max(dot(n,al_luz),0.)*s+vec3(.03));
+  float d=length(p); vec3 v=p/d;
+  if(bajo_agua>.5) c=mix(c*vec3(.55,.85,.95),niebla_agua,1.-exp(-d*.062)); else c=mix(c,cielo(vec3(v.x,max(v.y,0.)*.6,v.z)),smoothstep(lejos*.5,lejos*.97,length(p.xz)));
+  o=vec4(c,1.);
+}";
+const VS_SER_S: &str = "layout(location=0) in vec3 a; uniform mat4 vp; void main(){ gl_Position=vp*vec4(a,1.); }";
+const FS_NADA: &str = "void main(){}";
 const VS_CHISPA: &str = "layout(location=0) in vec3 a; layout(location=1) in vec4 c; uniform mat4 vp; out vec4 k; void main(){ k=c; gl_Position=vp*vec4(a,1.); }";
 const FS_CHISPA: &str = "in vec4 k; out vec4 o; uniform vec3 luz; void main(){ o=vec4(k.rgb*luz,1.); }";
 
@@ -131,7 +152,7 @@ pub fn hora(h: f32) -> Hora {
 
 pub struct Dibujante {
     pub ind: IndicesCuad, pub tex: Textura, pub medios: Vec<Color>, s: Sombreador, sombra: Sombreador, s_cielo: Sombreador, s_final: Sombreador, s_chispa: Sombreador,
-    m_chispas: Malla, v_chispas: Vec<VChispa>, vacia: Malla, lienzo: Lienzo, mapa: Option<Lienzo>,
+    s_ser: Sombreador, s_ser_s: Sombreador, m_ser: Malla, m_chispas: Malla, v_chispas: Vec<VChispa>, vacia: Malla, lienzo: Lienzo, mapa: Option<Lienzo>,
     /// (triángulos, llamadas) del último cuadro.
     pub cuenta: (usize, usize),
 }
@@ -139,14 +160,17 @@ impl Dibujante {
     pub fn nuevo() -> Result<Dibujante, String> {
         let ind = IndicesCuad::nuevo(150_000);
         let (tex, medios) = texturas::crear();
-        let s = Sombreador::nuevo(VS, &format!("{CIELO}{FS}"))?;
+        let s = Sombreador::nuevo(VS, &format!("#define LAVA {}.\n{CIELO}{FS}", texturas::T::Lava as u32))?;
         s.usar().entero("tex", 2).entero("mapa", 3);
         let sombra = Sombreador::nuevo(VS_SOMBRA, FS_SOMBRA)?;
         sombra.usar().entero("tex", 2);
         let s_final = Sombreador::nuevo(VS_PLENO, FS_FINAL)?;
         s_final.usar().entero("img", 0);
+        let s_ser = Sombreador::nuevo(VS_SER, &format!("{CIELO}{FS_SER}"))?;
+        s_ser.usar().entero("mapa", 3);
+        let m_ser = Malla::de_cuads::<VSer>(&[], VSER, &ind);
         let m_chispas = Malla::de_cuads::<VChispa>(&[], &[Atributo::F(3), Atributo::Color], &ind);
-        Ok(Dibujante { s, sombra, s_cielo: Sombreador::nuevo(VS_PLENO, &format!("{CIELO}{FS_CIELO}"))?, s_final, s_chispa: Sombreador::nuevo(VS_CHISPA, FS_CHISPA)?, m_chispas, v_chispas: vec![], vacia: Malla::nueva::<Vertice>(&[[0, 0]; 3], &[0, 1, 2], VERTICE), lienzo: Lienzo::nuevo(8, 8), mapa: None, ind, tex, medios, cuenta: (0, 0) })
+        Ok(Dibujante { s_ser, s_ser_s: Sombreador::nuevo(VS_SER_S, FS_NADA)?, m_ser, s, sombra, s_cielo: Sombreador::nuevo(VS_PLENO, &format!("{CIELO}{FS_CIELO}"))?, s_final, s_chispa: Sombreador::nuevo(VS_CHISPA, FS_CHISPA)?, m_chispas, v_chispas: vec![], vacia: Malla::nueva::<Vertice>(&[[0, 0]; 3], &[0, 1, 2], VERTICE), lienzo: Lienzo::nuevo(8, 8), mapa: None, ind, tex, medios, cuenta: (0, 0) })
     }
     /// Dibuja las secciones visibles de una malla juntando las que están seguidas.
     fn tramos(m: &Malla, t: &[Tramo; SECCIONES], ver: impl Fn(usize) -> bool, n: &mut (usize, usize)) {
@@ -158,7 +182,7 @@ impl Dibujante {
         if cant > 0 { m.dibujar_tramo(ini as i32 * 6, cant as i32 * 6); n.0 += cant as usize * 2; n.1 += 1; }
     }
     #[allow(clippy::too_many_arguments)]
-    pub fn cuadro(&mut self, tam: (i32, i32), mundo: &Mundo, cam: &Camara, h: &Hora, cal: Calidad, tiempo: f32, bajo_agua: bool, a_cielo: bool, chispas: &[Chispa]) {
+    pub fn cuadro(&mut self, tam: (i32, i32), mundo: &Mundo, cam: &Camara, h: &Hora, cal: Calidad, tiempo: f32, bajo_agua: bool, a_cielo: bool, chispas: &[Chispa], seres: &[VSer]) {
         let (w, al) = (((tam.0 as f32 * cal.escala) as i32).max(1), ((tam.1 as f32 * cal.escala) as i32).max(1));
         if (self.lienzo.ancho, self.lienzo.alto) != (w, al) { self.lienzo = Lienzo::nuevo(w, al); }
         let aspecto = tam.0 as f32 / tam.1.max(1) as f32;
@@ -176,6 +200,7 @@ impl Dibujante {
         vis.sort_by(|a, b| a.0.total_cmp(&b.0));
         unsafe { gl::Enable(gl::PROFUNDIDAD); gl::DepthFunc(0x203); gl::DepthMask(1); gl::Enable(gl::CARAS); gl::Disable(gl::MEZCLA); }
 
+        if !seres.is_empty() { self.m_ser.actualizar_cuads(seres, &self.ind); }
         let radio_s = 60.0;
         // el centro de las sombras se ajusta en coordenadas del mundo para que no tiemblen
         let mundo_luz = matriz_sol(cam.ojo, h.al_luz, radio_s, cal.lado_sombra) * Mat4::trasladar(cam.ojo);
@@ -191,6 +216,7 @@ impl Dibujante {
                 if *d > radio_s * 1.9 { break; }
                 if let Some(s) = &m.solido { self.sombra.vec3("origen", *o); Self::tramos(s, &m.ts, |i| !m.oscura[i] && fl.toca_caja(*o + v3(0., i as f32 * 16., 0.), *o + v3(16., i as f32 * 16. + 16., 16.)), &mut self.cuenta); }
             }
+            if !seres.is_empty() { self.s_ser_s.usar().mat4("vp", &mundo_luz); self.m_ser.dibujar(); }
             unsafe { gl::Disable(0x8037); gl::Enable(gl::CARAS); }
             m.usar_profundidad(3);
         }
@@ -206,6 +232,12 @@ impl Dibujante {
         for (d, o, m, c, edad) in &vis {
             if !fr.toca_caja(*o, *o + v3(16., 192., 16.)) { continue; }
             if let Some(q) = &m.solido { situar(o, c, *edad); Self::tramos(q, &m.ts, |i| ver(*o, *d, m, i), &mut self.cuenta); }
+        }
+        if !seres.is_empty() {
+            self.s_ser.usar().mat4("vp", &vp).mat4("luz", &mundo_luz).vec3("c_luz", h.c_luz).vec3("c_amb", h.c_amb).vec3("al_luz", h.al_luz).vec3("niebla_agua", niebla_agua).f32("lejos", lejos).f32("bajo_agua", bajo_agua as i32 as f32).entero("con_sombra", con_sombra as i32)
+                .vec3("sol", h.sol).vec3("c_alto", h.alto).vec3("c_bajo", h.bajo).vec3("c_ocaso", h.ocaso);
+            self.m_ser.dibujar();
+            self.cuenta.0 += self.m_ser.triangulos(); self.cuenta.1 += 1;
         }
         // Partículas
         if !chispas.is_empty() {
