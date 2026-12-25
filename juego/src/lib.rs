@@ -58,7 +58,7 @@ impl Opciones {
 pub enum Pantalla { Inicio, Mundos, Nuevo, Opciones, Jugando, Pausa, Inventario }
 
 pub struct Vista { semilla: u64, x: f32, z: f32, hora: f32, giro: f32, inc: f32, alto: f32, archivo: String }
-pub struct App { pub dib: Dibujante, pub son: sonidos::Sonidos, pub op: Opciones, pub pantalla: Pantalla, pub vuelve: Pantalla, pub partida: Partida, pub form: pantallas::Formulario, pub info: bool, pub aviso: (String, f32), vista: Option<Vista>, pub medir: Option<(f32, u32)>, pub tactil: tactil::Tactil }
+pub struct App { pub dib: Dibujante, pub son: sonidos::Sonidos, pub op: Opciones, pub pantalla: Pantalla, pub vuelve: Pantalla, pub partida: Partida, pub form: pantallas::Formulario, pub info: bool, pub aviso: (String, f32), vista: Option<Vista>, pub medir: Option<(f32, u32)>, pub tactil: tactil::Tactil, reloj: Option<std::time::Instant> }
 
 impl App {
     pub fn avisar(&mut self, s: impl Into<String>) { self.aviso = (s.into(), 2.6); }
@@ -110,7 +110,7 @@ impl Juego for App {
         if self.info { pantallas::info(self, m); }
         pantallas::aviso(self, m);
         if let Some(v) = &self.vista { if lista && self.partida.mundo.estado().1 == 0 { self.form.espera += 1; if self.form.espera == 40 { m.capturar(v.archivo.clone()); } if self.form.espera > 41 { m.salir(); } } }
-        if let Some((t, n)) = &mut self.medir { if lista { *t += m.dt; *n += 1; self.partida.jug.giro += m.dt * 0.3; self.partida.jug.caja.pies.z -= m.dt * 14.0; if *t > 12.0 { let (c, _, b) = self.partida.mundo.estado(); println!("{:.0} fps promedio · {c} columnas · {:.0} MB de mallas · {} triángulos en {} llamadas · {}", *n as f32 / *t, b as f32 / 1e6, self.dib.cuenta.0, self.dib.cuenta.1, m.video); m.salir(); } } }
+        if let Some((t, n)) = &mut self.medir { if lista { if *n == 0 { self.reloj = Some(std::time::Instant::now()); } *t = self.reloj.unwrap().elapsed().as_secs_f32(); *n += 1; self.partida.jug.giro += m.dt * 0.3; self.partida.jug.caja.pies.z -= m.dt * 14.0; if *t > 12.0 { let (c, _, b) = self.partida.mundo.estado(); println!("{:.2} fps promedio · {c} columnas · {:.0} MB de mallas · {} triángulos en {} llamadas · {}", *n as f32 / *t, b as f32 / 1e6, self.dib.cuenta.0, self.dib.cuenta.1, m.video); m.salir(); } } }
     }
     fn pausa(&mut self, _m: &mut Motor) { if self.vista.is_none() && self.medir.is_none() { self.partida.guardar(); self.op.guardar(); } }
     fn cerrar(&mut self, _m: &mut Motor) { if self.vista.is_none() && self.medir.is_none() { self.partida.guardar(); self.op.guardar(); } }
@@ -151,7 +151,7 @@ pub fn iniciar() {
         m.audio.musica(Some(son.musica()));
         m.rendimiento.nivel = op.nivel;
         op.aplicar(m);
-        let mut app = App { dib: Dibujante::nuevo()?, son, op, pantalla: Pantalla::Inicio, vuelve: Pantalla::Inicio, partida: Partida::de_menu(), form: Default::default(), info: false, aviso: (String::new(), 0.0), vista, medir: medir.then_some((0.0, 0)), tactil: Default::default() };
+        let mut app = App { dib: Dibujante::nuevo()?, son, op, pantalla: Pantalla::Inicio, vuelve: Pantalla::Inicio, partida: Partida::de_menu(), form: Default::default(), info: false, aviso: (String::new(), 0.0), vista, medir: medir.then_some((0.0, 0)), tactil: Default::default(), reloj: None };
         if let Some(v) = &app.vista { app.partida = Partida::nueva(None, "Vista".into(), v.semilla, true); app.partida.jug.caja.pies = v3(v.x, 100.0, v.z); app.pantalla = Pantalla::Jugando; }
         if medir { app.partida = Partida::nueva(None, "Medir".into(), 11, true); app.partida.jug.caja.pies.y += 25.0; app.partida.jug.vuela = true; app.pantalla = Pantalla::Jugando; }
         Ok(app)

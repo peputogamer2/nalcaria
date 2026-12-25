@@ -7,7 +7,7 @@ use std::sync::{mpsc::*, Arc};
 
 pub type Col = (i32, i32);
 pub const VERTICE: &[Atributo] = &[Atributo::U32(2)];
-pub struct MallaCol { pub solido: Option<Malla>, pub agua: Option<Malla>, pub ts: [Tramo; SECCIONES], pub ta: [Tramo; SECCIONES], pub oscura: [bool; SECCIONES] }
+pub struct MallaCol { pub solido: Option<Malla>, pub agua: Option<Malla>, pub ts: [Tramo; SECCIONES], pub th: [Tramo; SECCIONES], pub tf: [Tramo; SECCIONES], pub ta: [Tramo; SECCIONES], pub oscura: [bool; SECCIONES] }
 struct Columnas { b: Arc<Bloques>, tinte: Arc<[u16; 256]>, bioma: [Bioma; 256], modificada: bool, version: u32, pedida: u32, lista: u32, malla: Option<MallaCol>, nacio: f32 }
 
 enum Listo { Columna(Col, Box<Columna>, bool), Malla(Col, u32, u32, Box<Triangulos>) }
@@ -141,7 +141,7 @@ impl Mundo {
         q.lista = ver;
         if q.malla.is_none() { q.nacio = self.tiempo; }
         let f = |v: &[Vertice]| (!v.is_empty()).then(|| Malla::de_cuads(v, VERTICE, ind));
-        q.malla = Some(MallaCol { solido: f(&t.solido), agua: f(&t.agua), ts: t.t_solido, ta: t.t_agua, oscura: t.oscura });
+        q.malla = Some(MallaCol { solido: f(&t.solido), agua: f(&t.agua), ts: t.t_solido, th: t.t_hoja, tf: t.t_flora, ta: t.t_agua, oscura: t.oscura });
     }
     pub fn actualizar(&mut self, p: Vec3, dt: f32, ind: &IndicesCuad) {
         self.tiempo += dt;

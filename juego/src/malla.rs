@@ -14,7 +14,9 @@ pub struct Tramo { pub desde: u32, pub cuads: u32 }
 #[derive(Default)]
 pub struct Triangulos {
     pub solido: Vec<Vertice>, pub agua: Vec<Vertice>,
-    pub t_solido: [Tramo; SECCIONES], pub t_agua: [Tramo; SECCIONES],
+    pub t_solido: [Tramo; SECCIONES], /// Hojas y vidrios: necesitan descartar píxeles, así que van aparte.
+    pub t_hoja: [Tramo; SECCIONES], /// Plantas y láminas: de lejos no se dibujan.
+    pub t_flora: [Tramo; SECCIONES], pub t_agua: [Tramo; SECCIONES],
     /// Secciones sin nada de luz del cielo: cuevas que no hace falta dibujar desde la superficie.
     pub oscura: [bool; SECCIONES],
 }
@@ -114,8 +116,9 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
         let mut dd = lado(ejes[0]); dd[ejes[1]] = q[ejes[1]] * 2 - 1;
         [paso(lado(ejes[0])), paso(lado(ejes[1])), paso(dd)]
     }));
+    let (mut hojas, mut flora): (Vec<Vertice>, Vec<Vertice>) = (Vec::with_capacity(4096), Vec::with_capacity(2048));
     for sec in 0..SECCIONES {
-        let (i0, a0) = (s.solido.len(), s.agua.len());
+        let (i0, a0, h0, f0) = (s.solido.len(), s.agua.len(), hojas.len(), flora.len());
         let mut max_cielo = 0;
         for y in sec * 16..((sec + 1) * 16).min(alto) { for z in 0..16usize { for x in 0..16usize {
             let i = (y * CAPA + (z + 16) * L + x + 16) as isize;
@@ -133,7 +136,7 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
                 let t = d.lado as u32;
                 for (a, e) in [([0, 0], [1, 1]), ([1, 1], [0, 0]), ([1, 0], [0, 1]), ([0, 1], [1, 0])] {
                     for (uv, (h, yy)) in [(a, 0), (e, 0), (e, 1), (a, 1)].into_iter().enumerate() {
-                        s.solido.push(vert([p0[0] + h[0], p0[1] + yy, p0[2] + h[1]], 6, 3, uv as u32, yy as u32, t, c * 4, l * 4));
+                        flora.push(vert([p0[0] + h[0], p0[1] + yy, p0[2] + h[1]], 6, 3, uv as u32, yy as u32, t, c * 4, l * 4));
                     }
                 }
                 continue;
@@ -141,7 +144,7 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
             if d.forma == Figura::Placa { // lámina apoyada en el suelo, visible desde arriba
                 let (_, c, l) = leer(i);
                 max_cielo = max_cielo.max(c);
-                for (k, h) in [[0, 1], [1, 1], [1, 0], [0, 0]].into_iter().enumerate() { s.solido.push(vert([p0[0] + h[0], p0[1], p0[2] + h[1]], 7, 3, k as u32, 0, d.arriba as u32, c * 4, l * 4)); }
+                for (k, h) in [[0, 1], [1, 1], [1, 0], [0, 0]].into_iter().enumerate() { flora.push(vert([p0[0] + h[0], p0[1], p0[2] + h[1]], 7, 3, k as u32, 0, d.arriba as u32, c * 4, l * 4)); }
                 continue;
             }
             let es_liq = liquido(q);
@@ -170,13 +173,21 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
                 }
                 // elegir la diagonal correcta evita un quiebre feo en las sombras de esquina
                 if aos[0] + aos[2] < aos[1] + aos[3] { vs.rotate_left(1); }
-                if q == AGUA { s.agua.extend(vs); } else { s.solido.extend(vs); }
+                if q == AGUA { s.agua.extend(vs); } else if matches!(d.forma, Figura::Hoja | Figura::Vidrio) { hojas.extend(vs); } else { s.solido.extend(vs); }
             }
         } } }
         s.t_solido[sec] = Tramo { desde: i0 as u32 / 4, cuads: (s.solido.len() - i0) as u32 / 4 };
+        s.t_hoja[sec] = Tramo { desde: h0 as u32 / 4, cuads: (hojas.len() - h0) as u32 / 4 };
+        s.t_flora[sec] = Tramo { desde: f0 as u32 / 4, cuads: (flora.len() - f0) as u32 / 4 };
         s.t_agua[sec] = Tramo { desde: a0 as u32 / 4, cuads: (s.agua.len() - a0) as u32 / 4 };
         s.oscura[sec] = max_cielo == 0;
     }
+    // todo queda en un solo búfer por columna: un grupo detrás del otro
+    let (a, b) = (s.solido.len() as u32 / 4, (s.solido.len() + hojas.len()) as u32 / 4);
+    for t in &mut s.t_hoja { t.desde += a; }
+    for t in &mut s.t_flora { t.desde += b; }
+    s.solido.reserve_exact(hojas.len() + flora.len());
+    s.solido.extend(hojas); s.solido.extend(flora);
     s
 }
 

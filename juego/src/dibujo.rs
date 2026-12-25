@@ -57,7 +57,9 @@ void main(){
     o=vec4(col,mix(.74,.97,fr));
     if(bajo_agua>.5) o.a=.55;
   } else {
+#ifdef RECORTE
     if(t.a<.42) discard;
+#endif
     bool lava=abs(uv.z-LAVA)<.5;
     if(lava){ // corre lento y brilla por sí sola
       vec2 w=(n.y>.5||n.y<-.5)?p.xz-origen.xz+mundo:vec2(p.x+p.z-origen.x-origen.z+mundo.x+mundo.y,-(p.y-origen.y)*1.0-tiempo*.35);
@@ -79,7 +81,11 @@ const VS_SOMBRA: &str = "
 layout(location=0) in uvec2 a; uniform mat4 vp; uniform vec3 origen; out vec3 uv;
 const vec2 U[4]=vec2[4](vec2(0,1),vec2(1,1),vec2(1,0),vec2(0,0));
 void main(){ uv=vec3(U[(a.x>>23)&3u], float(((a.x>>27)&15u)|((a.y&15u)<<4))); gl_Position=vp*vec4(vec3(a.x&31u,(a.x>>5)&255u,(a.x>>13)&31u)+origen,1.); }";
-const FS_SOMBRA: &str = "in vec3 uv; uniform sampler2DArray tex; void main(){ if(texture(tex,uv).a<.42) discard; }";
+const FS_SOMBRA: &str = "in vec3 uv; uniform sampler2DArray tex; void main(){
+#ifdef RECORTE
+ if(texture(tex,uv).a<.42) discard;
+#endif
+}";
 const VS_PLENO: &str = "out vec2 q; void main(){ q=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(q*2.-1.,.99999,1.); }";
 const FS_CIELO: &str = "
 in vec2 q; out vec4 o; uniform vec3 der, arr, fre; uniform float tiempo, noche; uniform vec2 desvio; uniform vec3 c_nube; uniform int nubes;
@@ -151,7 +157,7 @@ pub fn hora(h: f32) -> Hora {
 }
 
 pub struct Dibujante {
-    pub ind: IndicesCuad, pub tex: Textura, pub medios: Vec<Color>, s: Sombreador, sombra: Sombreador, s_cielo: Sombreador, s_final: Sombreador, s_chispa: Sombreador,
+    pub ind: IndicesCuad, pub tex: Textura, pub medios: Vec<Color>, s: Sombreador, s_rec: Sombreador, sombra: Sombreador, sombra_rec: Sombreador, sol_mapa: Mat4, turno: u32, dibujadas: usize, s_cielo: Sombreador, s_final: Sombreador, s_chispa: Sombreador,
     s_ser: Sombreador, s_ser_s: Sombreador, m_ser: Malla, m_chispas: Malla, v_chispas: Vec<VChispa>, vacia: Malla, lienzo: Lienzo, mapa: Option<Lienzo>,
     /// (triángulos, llamadas) del último cuadro.
     pub cuenta: (usize, usize),
@@ -161,16 +167,19 @@ impl Dibujante {
         let ind = IndicesCuad::nuevo(150_000);
         let (tex, medios) = texturas::crear();
         let s = Sombreador::nuevo(VS, &format!("#define LAVA {}.\n{CIELO}{FS}", texturas::T::Lava as u32))?;
-        s.usar().entero("tex", 2).entero("mapa", 3);
+        // Dos versiones: sin "discard" la GPU descarta lo tapado antes de calcularlo, clave en celulares.
+        let s_rec = Sombreador::nuevo(VS, &format!("#define RECORTE\n#define LAVA {}.\n{CIELO}{FS}", texturas::T::Lava as u32))?;
+        for q in [&s, &s_rec] { q.usar().entero("tex", 2).entero("mapa", 3); }
         let sombra = Sombreador::nuevo(VS_SOMBRA, FS_SOMBRA)?;
-        sombra.usar().entero("tex", 2);
+        let sombra_rec = Sombreador::nuevo(VS_SOMBRA, &format!("#define RECORTE\n{FS_SOMBRA}"))?;
+        for q in [&sombra, &sombra_rec] { q.usar().entero("tex", 2); }
         let s_final = Sombreador::nuevo(VS_PLENO, FS_FINAL)?;
         s_final.usar().entero("img", 0);
         let s_ser = Sombreador::nuevo(VS_SER, &format!("{CIELO}{FS_SER}"))?;
         s_ser.usar().entero("mapa", 3);
         let m_ser = Malla::de_cuads::<VSer>(&[], VSER, &ind);
         let m_chispas = Malla::de_cuads::<VChispa>(&[], &[Atributo::F(3), Atributo::Color], &ind);
-        Ok(Dibujante { s_ser, s_ser_s: Sombreador::nuevo(VS_SER_S, FS_NADA)?, m_ser, s, sombra, s_cielo: Sombreador::nuevo(VS_PLENO, &format!("{CIELO}{FS_CIELO}"))?, s_final, s_chispa: Sombreador::nuevo(VS_CHISPA, FS_CHISPA)?, m_chispas, v_chispas: vec![], vacia: Malla::nueva::<Vertice>(&[[0, 0]; 3], &[0, 1, 2], VERTICE), lienzo: Lienzo::nuevo(8, 8), mapa: None, ind, tex, medios, cuenta: (0, 0) })
+        Ok(Dibujante { s_ser, s_ser_s: Sombreador::nuevo(VS_SER_S, FS_NADA)?, m_ser, s, s_rec, sombra, sombra_rec, sol_mapa: Mat4::IDENTIDAD, turno: 0, dibujadas: 0, s_cielo: Sombreador::nuevo(VS_PLENO, &format!("{CIELO}{FS_CIELO}"))?, s_final, s_chispa: Sombreador::nuevo(VS_CHISPA, FS_CHISPA)?, m_chispas, v_chispas: vec![], vacia: Malla::nueva::<Vertice>(&[[0, 0]; 3], &[0, 1, 2], VERTICE), lienzo: Lienzo::nuevo(8, 8), mapa: None, ind, tex, medios, cuenta: (0, 0) })
     }
     /// Dibuja las secciones visibles de una malla juntando las que están seguidas.
     fn tramos(m: &Malla, t: &[Tramo; SECCIONES], ver: impl Fn(usize) -> bool, n: &mut (usize, usize)) {
@@ -202,36 +211,53 @@ impl Dibujante {
 
         if !seres.is_empty() { self.m_ser.actualizar_cuads(seres, &self.ind); }
         let radio_s = 60.0;
-        // el centro de las sombras se ajusta en coordenadas del mundo para que no tiemblen
-        let mundo_luz = matriz_sol(cam.ojo, h.al_luz, radio_s, cal.lado_sombra) * Mat4::trasladar(cam.ojo);
         let con_sombra = cal.sombras && !bajo_agua && h.c_luz.largo() > 0.03 && a_cielo;
         if con_sombra {
-            if self.mapa.as_ref().is_none_or(|m| m.ancho != cal.lado_sombra) { self.mapa = Some(Lienzo::de_sombras(cal.lado_sombra)); }
+            // El sol casi no se mueve de un cuadro a otro: el mapa se rehace cuadro por medio (cada tres en
+            // celulares). Queda fijo al mundo, así que las sombras no se desplazan entre una vez y otra.
+            let nuevo = self.mapa.as_ref().is_none_or(|m| m.ancho != cal.lado_sombra);
+            if nuevo { self.mapa = Some(Lienzo::de_sombras(cal.lado_sombra)); }
+            self.turno = (self.turno + 1) % if cal.lado_sombra < 2048 { 3 } else { 2 };
             let m = self.mapa.as_ref().unwrap();
-            m.empezar();
-            let fl = Frustum::de(&mundo_luz);
-            unsafe { gl::Clear(gl::LIMPIA_PROF); gl::Enable(0x8037); gl::PolygonOffset(1.6, 2.0); gl::Disable(gl::CARAS); }
-            self.sombra.usar().mat4("vp", &mundo_luz);
-            for (d, o, m, _, _) in &vis {
-                if *d > radio_s * 1.9 { break; }
-                if let Some(s) = &m.solido { self.sombra.vec3("origen", *o); Self::tramos(s, &m.ts, |i| !m.oscura[i] && fl.toca_caja(*o + v3(0., i as f32 * 16., 0.), *o + v3(16., i as f32 * 16. + 16., 16.)), &mut self.cuenta); }
+            if nuevo || self.turno == 0 || vis.len().abs_diff(self.dibujadas) > 3 {
+                self.dibujadas = vis.len();
+                self.sol_mapa = matriz_sol(cam.ojo, h.al_luz, radio_s, cal.lado_sombra);
+                let luz = self.sol_mapa * Mat4::trasladar(cam.ojo);
+                m.empezar();
+                let fl = Frustum::de(&luz);
+                unsafe { gl::Clear(gl::LIMPIA_PROF); gl::Enable(0x8037); gl::PolygonOffset(1.6, 2.0); gl::Disable(gl::CARAS); }
+                for (q, hojas) in [(&self.sombra, false), (&self.sombra_rec, true)] {
+                    q.usar().mat4("vp", &luz);
+                    for (d, o, m, _, _) in &vis {
+                        if *d > radio_s * 1.5 { break; }
+                        let Some(s) = &m.solido else { continue };
+                        q.vec3("origen", *o);
+                        let ver = |i: usize| !m.oscura[i] && fl.toca_caja(*o + v3(0., i as f32 * 16., 0.), *o + v3(16., i as f32 * 16. + 16., 16.));
+                        if hojas { Self::tramos(s, &m.th, ver, &mut self.cuenta); if *d < 28.0 { Self::tramos(s, &m.tf, ver, &mut self.cuenta); } } else { Self::tramos(s, &m.ts, ver, &mut self.cuenta); }
+                    }
+                }
+                if !seres.is_empty() { self.s_ser_s.usar().mat4("vp", &luz); self.m_ser.dibujar(); }
+                unsafe { gl::Disable(0x8037); gl::Enable(gl::CARAS); }
             }
-            if !seres.is_empty() { self.s_ser_s.usar().mat4("vp", &mundo_luz); self.m_ser.dibujar(); }
-            unsafe { gl::Disable(0x8037); gl::Enable(gl::CARAS); }
             m.usar_profundidad(3);
         }
+        let mundo_luz = self.sol_mapa * Mat4::trasladar(cam.ojo);
         self.lienzo.empezar();
-        unsafe { gl::Clear(gl::LIMPIA_PROF); }
+        unsafe { gl::Clear(gl::LIMPIA_PROF | gl::LIMPIA_COLOR); } // limpiar todo evita que la GPU del celular recupere la imagen anterior
         let niebla_agua = v3(0.02, 0.16, 0.22) * (0.25 + h.dia);
-        let s = self.s.usar();
-        s.mat4("vp", &vp).mat4("luz", &mundo_luz).f32("tiempo", tiempo).f32("lejos", lejos).f32("bajo_agua", bajo_agua as i32 as f32).f32("dia", h.dia).entero("con_sombra", con_sombra as i32).entero("es_agua", 0)
+        for s in [&self.s_rec, &self.s] {
+        s.usar().mat4("vp", &vp).mat4("luz", &mundo_luz).f32("tiempo", tiempo).f32("lejos", lejos).f32("bajo_agua", bajo_agua as i32 as f32).f32("dia", h.dia).entero("con_sombra", con_sombra as i32).entero("es_agua", 0)
             .vec3("c_luz", h.c_luz).vec3("c_amb", h.c_amb).vec3("al_luz", h.al_luz).vec3("niebla_agua", niebla_agua).vec3("sol", h.sol).vec3("c_alto", h.alto).vec3("c_bajo", h.bajo).vec3("c_ocaso", h.ocaso);
+        }
         // Desde la superficie las cuevas lejanas no se ven: se omiten las secciones sin luz de cielo.
         let ver = |o: Vec3, d: f32, m: &MallaCol, i: usize| { (!m.oscura[i] || d < if a_cielo { 40.0 } else { 110.0 }) && fr.toca_caja(o + v3(0., i as f32 * 16., 0.), o + v3(16., i as f32 * 16. + 16., 16.)) };
-        let situar = |o: &Vec3, c: &Col, edad: f32| { s.vec3("origen", *o).vec2("mundo", v2((c.0.rem_euclid(64) * 16) as f32, (c.1.rem_euclid(64) * 16) as f32)).f32("nace", (1.0 - edad * 2.2).max(0.0)); };
+        let situar = |s: &Sombreador, o: &Vec3, c: &Col, edad: f32| { s.vec3("origen", *o).vec2("mundo", v2((c.0.rem_euclid(64) * 16) as f32, (c.1.rem_euclid(64) * 16) as f32)).f32("nace", (1.0 - edad * 2.2).max(0.0)); };
+        vis.retain(|(_, o, _, _, _)| fr.toca_caja(*o, *o + v3(16., 192., 16.)));
+        for (d, o, m, c, edad) in &vis { if let Some(q) = &m.solido { situar(&self.s, o, c, *edad); Self::tramos(q, &m.ts, |i| ver(*o, *d, m, i), &mut self.cuenta); } }
+        self.s_rec.usar();
+        let flora = if cal.lado_sombra < 2048 || !cal.sombras { 44.0 } else { 80.0 };
         for (d, o, m, c, edad) in &vis {
-            if !fr.toca_caja(*o, *o + v3(16., 192., 16.)) { continue; }
-            if let Some(q) = &m.solido { situar(o, c, *edad); Self::tramos(q, &m.ts, |i| ver(*o, *d, m, i), &mut self.cuenta); }
+            if let Some(q) = &m.solido { situar(&self.s_rec, o, c, *edad); Self::tramos(q, &m.th, |i| ver(*o, *d, m, i), &mut self.cuenta); if *d < flora { Self::tramos(q, &m.tf, |i| ver(*o, *d, m, i), &mut self.cuenta); } }
         }
         if !seres.is_empty() {
             self.s_ser.usar().mat4("vp", &vp).mat4("luz", &mundo_luz).vec3("c_luz", h.c_luz).vec3("c_amb", h.c_amb).vec3("al_luz", h.al_luz).vec3("niebla_agua", niebla_agua).f32("lejos", lejos).f32("bajo_agua", bajo_agua as i32 as f32).entero("con_sombra", con_sombra as i32)
@@ -264,7 +290,7 @@ impl Dibujante {
         let s = self.s.usar();
         s.entero("es_agua", 1);
         for (d, o, m, c, edad) in vis.iter().rev() {
-            if let Some(q) = &m.agua { situar(o, c, *edad); Self::tramos(q, &m.ta, |i| ver(*o, *d, m, i), &mut self.cuenta); }
+            if let Some(q) = &m.agua { situar(s, o, c, *edad); Self::tramos(q, &m.ta, |i| ver(*o, *d, m, i), &mut self.cuenta); }
         }
         unsafe { gl::Disable(gl::MEZCLA); gl::Disable(gl::PROFUNDIDAD); }
         Lienzo::terminar(tam);
