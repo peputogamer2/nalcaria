@@ -1,5 +1,56 @@
 [
  {
+  "tag_name": "v0.6.0",
+  "body": "- Multijugador: juega en la red de tu casa con «Abrir a la red» en la pausa, o entra a cualquier servidor por su dirección.\n- App para hostear: se abre desde el launcher, con ajustes, clave, lista de jugadores y órdenes. También hay versión sin ventana para un servidor Linux arrendado.\n- Nombres de jugador, chat con la T, lista de conectados con Tab y peleas entre jugadores.\n- Agua y lava como en Minecraft: fuentes y corrientes que bajan, se secan si cortas la fuente y hacen piedra u obsidiana al juntarse. Llévalas en un balde.\n- La arena y el ripio caen, y las hojas se pudren si talas el árbol.\n- El bloque se va agrietando mientras lo rompes.\n- Tronadura, tronadura de Chuqui y la Furia del Cherufe, que deja un cráter enorme y casi no se puede conseguir. Se encienden con el chispero.\n- Barrio alto en más pueblos, con dos a cuatro casas y cuatro estilos: moderna, georgiana, casona patronal y refugio de montaña.\n- Los vecinos entran caminando a su casa. Si les rompes la cama, se levantan y buscan otra.\n- De noche los vecinos se ven mejor: ahora les llega la luz de los faroles.\n- La mayoría de los vecinos es del pueblo originario de cada zona.\n- Las sillas recuperaron su respaldo: tenían mal puesta la textura.",
+  "published_at": "2026-12-25T06:22:42Z",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "Nalcaria-Launcher.exe",
+    "size": 666112,
+    "digest": "sha256:bb3a314ca16722b8a06781f657fa1a67556549de5ea7aa7aa2a33a19c2a3b06a",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.6.0/Nalcaria-Launcher.exe"
+   },
+   {
+    "name": "Nalcaria-Servidor-linux",
+    "size": 2365344,
+    "digest": "sha256:54353096a09b4ee2f5ee7da4fdc96de149118f56119605e7218fa449e28b19d8",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.6.0/Nalcaria-Servidor-linux"
+   },
+   {
+    "name": "Nalcaria-Servidor.exe",
+    "size": 1257984,
+    "digest": "sha256:bea191e126e544683cb923f153d70c12232b57fbdcf049503017be5b64b8180b",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.6.0/Nalcaria-Servidor.exe"
+   },
+   {
+    "name": "Nalcaria.apk",
+    "size": 1897435,
+    "digest": "sha256:9971edf690decedb6707bd22c1f8ec6fc11f86b91d93b509d02c506ff6cb31d5",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.6.0/Nalcaria.apk"
+   },
+   {
+    "name": "Nalcaria.exe",
+    "size": 2162176,
+    "digest": "sha256:8074f5b7a4d48c458772389c4b95d658426bc036cf414778957150270f6a0b2b",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.6.0/Nalcaria.exe"
+   },
+   {
+    "name": "juego-arm64-b1.so",
+    "size": 1840232,
+    "digest": "sha256:5ae800ab8521cc68762cbd3b45d3460431b68046f97b23caea69c3754d671afc",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.6.0/juego-arm64-b1.so"
+   },
+   {
+    "name": "juego-armv7-b1.so",
+    "size": 1416600,
+    "digest": "sha256:37b5194d7e478845e9afa81988b5c6c6485775e46a8e3574b59f8167b7f4c745",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.6.0/juego-armv7-b1.so"
+   }
+  ]
+ },
+ {
   "tag_name": "v0.5.0",
   "body": "- La Supervivencia ahora tiene principio y final: arriba de la pantalla ves el paso que sigue.\n- Picotas, hachas, palas, echonas y corvos de lenga, piedra, cobre, hierro y litio. Cada material se gasta y sirve para sacar otros.\n- Minerales de Chile: carbón, cobre, hierro, plata, oro, litio y salitre, que además abona la siembra.\n- Taller con recetas de varios ingredientes. Los metales se funden junto a un horno de barro.\n- Manta de cuero y corazas: póntelas con clic derecho.\n- Peleas como en Minecraft: el golpe se carga, pega más fuerte si vas cayendo, empuja, y hay medio segundo de gracia. También el caminar, el salto y el correr con doble W.\n- De noche los vecinos se acuestan y salen lanzas a robar. Los carabineros los persiguen, los vecinos corren a la casa y tú puedes ayudar. En los pueblos con condominio casi no hay.\n- Criaturas de los cuentos chilenos: Tue-tué, Calchona, Chupacabras, Culebrón, Trauco, Imbunche, Anchimallén y Camahueto.\n- Dos mundos nuevos: la Minche Mapu y la Ciudad de los Césares, cada uno con su jefe.\n- El cura, la alcaldesa, los carabineros y los demás cargos son del pueblo originario de cada zona.\n- Las escaleras de la municipalidad ya no chocan con el techo, y el liceo tiene segundo piso de verdad.\n- La lava ya no se puede picar: para taparla, pon un bloque encima.",
   "published_at": "2026-12-25T05:22:51Z",
