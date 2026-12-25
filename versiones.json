@@ -1,5 +1,56 @@
 [
  {
+  "tag_name": "v0.8.1",
+  "body": "- Encendedor: prende fuego de verdad. Se contagia por madera, hojas, lana y pasto, enciende la tronadura y se apaga con agua o lluvia. Puertas, camas y baúles no se queman, y en Opciones puedes hacer que no se esparza\n- Animales, vecinos y criaturas se queman con lava, fuego y fogones, corren y se apagan en el agua. Lo que dejan queda asado\n- Tú también quedas ardiendo unos segundos si tocas fuego o lava\n- Al amanecer las criaturas de la noche arden al sol en vez de desaparecer de golpe\n- La pelota ahora es un objeto y no un ser: el botón de usar la patea, el de romper la recoge, y caminando la empujas. En la mano se ve en 3D\n- Letra nueva de bloques en todo el juego. Si prefieres la lisa, está en Opciones, y un paquete de texturas puede traer la suya\n- Bordes limpios de lejos: techos, ramas, rejas y cerros ya no se ven con dientes de sierra\n- Arreglado: la lava de los volcanes bajaba en cubos sueltos\n- Arreglado: animales y vecinos que quedaban metidos en los bloques, y la cabeza que atravesaba las murallas\n- Arreglado: los vecinos entran a su casa caminando por donde hay paso\n- Para jugar juntos todos tienen que tener esta versión",
+  "published_at": "2026-12-25T20:26:05Z",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "Nalcaria-Launcher.exe",
+    "size": 742912,
+    "digest": "sha256:78f6489a8a3fb1fde8588909af3ea808924b22e25fd9249c9f7871913f1f5d82",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.8.1/Nalcaria-Launcher.exe"
+   },
+   {
+    "name": "Nalcaria-Servidor-linux",
+    "size": 3030528,
+    "digest": "sha256:1466be66b30f5369fabf11999ef19ade63903a643ab7c124d09e0a133b195276",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.8.1/Nalcaria-Servidor-linux"
+   },
+   {
+    "name": "Nalcaria-Servidor.exe",
+    "size": 1869312,
+    "digest": "sha256:cf0a1cbc737a5dd2971abd0042cf01b28c577b5f2a2ddab44946a173f3dbd936",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.8.1/Nalcaria-Servidor.exe"
+   },
+   {
+    "name": "Nalcaria.apk",
+    "size": 16253915,
+    "digest": "sha256:78a85add2feab3993b08078612d2b3d554eb81dab47bc8a9ded2546615c2bef0",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.8.1/Nalcaria.apk"
+   },
+   {
+    "name": "Nalcaria.exe",
+    "size": 10491904,
+    "digest": "sha256:48126cf0bb16cd9736f0e950b5909db3f610fbe90f3066d3fdf63e63d20a08d0",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.8.1/Nalcaria.exe"
+   },
+   {
+    "name": "juego-arm64-b1.so",
+    "size": 9715664,
+    "digest": "sha256:5fdb6d695458e16bcb599f53ae9e7e43bd2daacab4d93e6a94b9ccbcd6ad8ee3",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.8.1/juego-arm64-b1.so"
+   },
+   {
+    "name": "juego-armv7-b1.so",
+    "size": 9251160,
+    "digest": "sha256:1c8be29eadbb6d6c0ebd72efb6691ee451ffaecc51e13feda40e1afdeb1560ae",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.8.1/juego-armv7-b1.so"
+   }
+  ]
+ },
+ {
   "tag_name": "v0.8.0",
   "body": "- Interfaz nueva completa: menús, bolsa, taller, opciones, launcher y app de servidores, con el mismo estilo y pensada para mouse, dedo y mando\n- El taller va por pestañas (útiles, ropa y armas, cocina, casa, bloques), muestra qué te falta y hace muchos con Mayús\n- «Seguir en tu mundo» con un solo toque desde el inicio\n- Armadura completa: sombreros, pantalones y zapatillas de cuero, cobre, hierro y litio, con los puntos de Minecraft. Se ve puesta, también en los demás jugadores\n- Cocinar de verdad: toca una cocina, horno, parrilla o fogón y elige qué hacer\n- Los Andes: cordones de norte a sur con paredones de colores, cumbres nevadas, valles con lengas y lagunas\n- Biomas nuevos: Torres del Paine, Valle de la Luna, Alerzal, Palmar de Ocoa, Turbera y Géiseres del Tatio\n- Quebradas que se abren desde la superficie y dejan las vetas a la vista\n- 16 lugares para encontrar, varios con baúles: la cabaña del huaso, el Caleuche, la cueva de los brujos, la morada del Trauco, pukarás, oficinas salitreras, faros, refugios, geoglifos y más\n- El Confín: un mundo de islas sobre el vacío donde vive el Piuchén, la serpiente alada. Rompe los cristales de los pilares o se va a curar\n- Diez criaturas nuevas: la Viuda, el Brujo, el Basilisco, el Colocolo, el Cuero, las ánimas, el minero fantasma, el Alicanto, el Carbunclo y el Piuchén\n- Los enemigos piensan: rodean murallas, entran por los lados, pegan y se alejan, tiran de lejos y no te siguen si no te vieron. Ya no pegan a través de las paredes\n- Los animales siguen a quien lleva trigo\n- ¡Fútbol! Hay pelota en las canchas y los vecinos juegan. Patéala caminando o pegándole, recógela, o fabrica la tuya. Los goles se cuentan\n- Huevos para hacer aparecer a cualquier animal, vecino o criatura en modo Libre\n- Paquetes de texturas: bloques, objetos, animales, personas y menús. Se eligen en Opciones y se aplican al momento, y puedes sacar las del juego para pintarles encima\n- Más opciones: brillo, resplandor, rayos de sol, tamaño de la interfaz, invertir la cámara, cuánto mantener para romper, volúmenes por separado y otras\n- Lo que brilla resplandece, hay rayos de sol y un farol en la mano alumbra el camino\n- El mundo llega hasta los 240 bloques, y bajo el cimiento hay vacío\n- Arreglado: al poner algo ya no se derrumba la calle\n- Arreglado: las texturas que parpadeaban en maceteros y otros muebles\n- Arreglado: la mano se veía negra cuando no había nadie cerca\n- Lo nuevo del mapa aparece en mundos creados desde esta versión: los que ya tienes no cambian su terreno",
   "published_at": "2026-12-25T19:45:08Z",
