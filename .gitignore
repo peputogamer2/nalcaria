@@ -3,3 +3,4 @@
 *.png
 !/android/res/**/*.png
 !/docs/*.png
+!/motor/pruebas/*.png
