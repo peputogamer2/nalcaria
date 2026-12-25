@@ -14,13 +14,13 @@ pub enum Figura { Nada, Cubo, Hoja, Vidrio, Agua, Lava, Planta, Placa, /// Hecho
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Material { Tierra, Piedra, Madera, Hojas, Arena, Nieve, Vidrio, Metal }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Grupo { Terreno, Madera, Construccion, Naturaleza, Muebles, Comida, Herramientas, Oculto }
+pub enum Grupo { Terreno, Madera, Construccion, Naturaleza, Muebles, Comida, Herramientas, Seres, Oculto }
 
 #[derive(Clone, Copy)]
 pub struct Def { pub nombre: &'static str, pub arriba: T, pub lado: T, pub abajo: T, pub forma: Figura, pub luz: u8, pub dureza: f32, pub mat: Material, pub grupo: Grupo, pub tinte: bool }
 
 /// ¿Se puede dejar puesto en el mundo? La comida, la lana y el cuero no: son cosas para llevar.
-pub fn se_coloca(b: Bloque) -> bool { let d = def(b); d.grupo != Grupo::Herramientas && !(d.forma == Figura::Planta && (d.grupo == Grupo::Comida || matches!(b, LANA | CUERO))) }
+pub fn se_coloca(b: Bloque) -> bool { let d = def(b); !matches!(d.grupo, Grupo::Herramientas | Grupo::Seres) && !(d.forma == Figura::Planta && (d.grupo == Grupo::Comida || matches!(b, LANA | CUERO))) }
 macro_rules! bloques { ($($c:ident $nombre:literal $a:ident $l:ident $b:ident $f:ident $luz:literal $dur:literal $m:ident $g:ident $t:literal;)+) => {
     #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
     #[allow(dead_code)]
@@ -234,10 +234,38 @@ bloques! {
     LONGANIZA_ASADA "Longaniza asada" LonganizaAsada LonganizaAsada LonganizaAsada Planta 0 0.0 Hojas Comida false;
     SEMILLAS "Semillas de trigo" Semillas Semillas Semillas Planta 0 0.0 Hojas Comida false;
     SURCO "Tierra arada" Surco Tierra Tierra Cubo 0 0.6 Tierra Terreno false;
+    GRANITO "Granito" Granito Granito Granito Cubo 0 1.5 Piedra Terreno false;
+    GREDA_ROJA "Greda roja" GredaRoja GredaRoja GredaRoja Cubo 0 1.2 Piedra Terreno false;
+    TURBA "Turba" Turba Turba Turba Cubo 0 0.5 Tierra Terreno false;
+    FUMAROLA "Boca de géiser" Fumarola GredaClara GredaClara Cubo 0 1.2 Piedra Terreno false;
+    PIEDRA_CONFIN "Piedra del Confín" PiedraConfin PiedraConfin PiedraConfin Cubo 0 3.0 Piedra Terreno false;
+    CRISTAL_LUNA "Cristal de luna" CristalLuna CristalLuna CristalLuna Cubo 15 0.6 Vidrio Construccion false;
+    UMBRAL_CONFIN "Umbral del Confín" UmbralConfin UmbralConfin UmbralConfin Cubo 12 2.0 Piedra Construccion false;
+    OXIDO "Lata oxidada" Oxido Oxido Oxido Cubo 0 1.0 Metal Construccion false;
+    HUESO "Hueso" Hueso Hueso Hueso Cubo 0 1.0 Piedra Construccion false;
+    PIEDRA_MUSGOSA "Bolones con musgo" PiedraMusgosa PiedraMusgosa PiedraMusgosa Cubo 0 1.6 Piedra Construccion false;
+    MADERA_VIEJA "Tablón gastado" MaderaVieja MaderaVieja MaderaVieja Cubo 0 0.7 Madera Madera false;
+    HUEVO_PIUCHEN "Huevo del Piuchén" HuevoPiuchen HuevoPiuchen HuevoPiuchen Cubo 4 3.0 Piedra Construccion false;
+    SOMBRERO_CUERO "Sombrero de cuero" SombreroCuero SombreroCuero SombreroCuero Planta 0 0.0 Metal Herramientas false;
+    PANTALON_CUERO "Pantalón de cuero" PantalonCuero PantalonCuero PantalonCuero Planta 0 0.0 Metal Herramientas false;
+    ZAPATILLAS_CUERO "Zapatillas de cuero" ZapatillasCuero ZapatillasCuero ZapatillasCuero Planta 0 0.0 Metal Herramientas false;
+    SOMBRERO_COBRE "Sombrero de cobre" SombreroCobre SombreroCobre SombreroCobre Planta 0 0.0 Metal Herramientas false;
+    PANTALON_COBRE "Pantalón de cobre" PantalonCobre PantalonCobre PantalonCobre Planta 0 0.0 Metal Herramientas false;
+    ZAPATILLAS_COBRE "Zapatillas de cobre" ZapatillasCobre ZapatillasCobre ZapatillasCobre Planta 0 0.0 Metal Herramientas false;
+    SOMBRERO_HIERRO "Sombrero de hierro" SombreroHierro SombreroHierro SombreroHierro Planta 0 0.0 Metal Herramientas false;
+    PANTALON_HIERRO "Pantalón de hierro" PantalonHierro PantalonHierro PantalonHierro Planta 0 0.0 Metal Herramientas false;
+    ZAPATILLAS_HIERRO "Zapatillas de hierro" ZapatillasHierro ZapatillasHierro ZapatillasHierro Planta 0 0.0 Metal Herramientas false;
+    SOMBRERO_LITIO "Sombrero de litio" SombreroLitio SombreroLitio SombreroLitio Planta 0 0.0 Metal Herramientas false;
+    PANTALON_LITIO "Pantalón de litio" PantalonLitio PantalonLitio PantalonLitio Planta 0 0.0 Metal Herramientas false;
+    ZAPATILLAS_LITIO "Zapatillas de litio" ZapatillasLitio ZapatillasLitio ZapatillasLitio Planta 0 0.0 Metal Herramientas false;
+    ESCAMA_MAR "Escama de Cai Cai" EscamaMar EscamaMar EscamaMar Planta 0 0.0 Metal Herramientas false;
+    ESCAMA_PIUCHEN "Escama del Piuchén" EscamaPiuchen EscamaPiuchen EscamaPiuchen Planta 0 0.0 Metal Herramientas false;
 }
 /// Una ficha por tipo: primero los bloques comunes y luego cada familia de muebles con sus materiales.
 static DEFS: LazyLock<Vec<Def>> = LazyLock::new(|| (0..TIPOS as Bloque).map(|b| {
     if let Some(d) = SIMPLES.get(b as usize) { return *d; }
+    if b == PELOTA { return Def { nombre: "Pelota de fútbol", arriba: T::PelotaFut, lado: T::PelotaFut, abajo: T::PelotaFut, forma: Figura::Planta, luz: 0, dureza: 0.0, mat: Material::Hojas, grupo: Grupo::Seres, tinte: false }; }
+    if let Some(e) = huevo_de(b) { return Def { nombre: Box::leak(format!("Huevo de {}", if e == crate::fauna::Especie::Persona { "vecino" } else { e.nombre() }).into_boxed_str()), arriba: T::HuevoSer, lado: T::HuevoSer, abajo: T::HuevoSer, forma: Figura::Planta, luz: 0, dureza: 0.0, mat: Material::Hojas, grupo: Grupo::Seres, tinte: false }; }
     if !muebles::existe(b) { return SIMPLES[0]; }
     let (f, m) = muebles::familia(b).unwrap();
     let q = &FAMILIAS[f as usize];
@@ -246,6 +274,10 @@ static DEFS: LazyLock<Vec<Def>> = LazyLock::new(|| (0..TIPOS as Bloque).map(|b| 
     let mat = match t { T::Roca | T::Bolones | T::Ladrillo | T::Sillar | T::Baldosa | T::Teja | T::BasaltoArriba | T::Encalado | T::Adobe => Material::Piedra, T::Cobre | T::CobreVerde | T::Fierro | T::Negro => Material::Metal, T::TablasAraucaria | T::TablasLenga | T::TablasUlmo | T::TablasAlerce | T::Tejuela | T::TejuelaRoja | T::TejuelaAzul => Material::Madera, T::Calamina | T::ZincRojo | T::ZincVerde if matches!(f, F::Tejado | F::Cumbrera) => Material::Metal, T::Paja => Material::Hojas, _ => q.mat };
     Def { nombre, arriba: t, lado: t, abajo: t, forma: Figura::Mueble, luz: q.luz, dureza: q.dureza, mat, grupo: if matches!(f, F::Losa | F::Peldano | F::Tejado | F::Cumbrera) { Grupo::Construccion } else if f == F::Mata { Grupo::Oculto } else { Grupo::Muebles }, tinte: false }
 }).collect());
+/// Los huevos para hacer aparecer seres ocupan los últimos números: uno por especie.
+pub const HUEVOS: Bloque = 1952;
+pub fn huevo_de(b: Bloque) -> Option<crate::fauna::Especie> { crate::fauna::TODAS.get(tipo(b).checked_sub(HUEVOS)? as usize).copied() }
+pub const PELOTA: Bloque = HUEVOS + crate::fauna::Especie::Pelota as u16;
 /// La tabla completa, para los recorridos que miran miles de bloques.
 pub fn fichas() -> &'static [Def; TIPOS] { (&DEFS[..]).try_into().unwrap() }
 #[inline]
@@ -279,7 +311,7 @@ const RECETAS_BASE: &[(Bloque, u16, Bloque, u16)] = &[
 /// Recetas escritas a mano más una por cada mueble y material.
 pub static RECETAS: LazyLock<Vec<(Bloque, u16, Bloque, u16)>> = LazyLock::new(|| {
     let mut v = RECETAS_BASE.to_vec();
-    v.extend(catalogo().filter(|b| *b >= muebles::PRIMERO).map(|b| { let (f, m) = muebles::familia(b).unwrap(); let q = &FAMILIAS[f as usize]; (q.mats[m as usize].3, q.costo.0, b, q.costo.1) }));
+    v.extend(catalogo().filter(|b| *b >= muebles::PRIMERO && *b < HUEVOS).map(|b| { let (f, m) = muebles::familia(b).unwrap(); let q = &FAMILIAS[f as usize]; (q.mats[m as usize].3, q.costo.0, b, q.costo.1) }));
     v
 });
 /// Bloques que dejan pasar al jugador y fluyen.

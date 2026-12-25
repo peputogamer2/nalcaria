@@ -1,6 +1,6 @@
 //! Nalcaria: un mundo de cubos original inspirado en los paisajes de Chile, sobre el motor Puelche.
 #![allow(clippy::too_many_arguments)]
-mod aldeas; mod clima; mod vecinos; mod teclas; mod bloques; mod dibujo; mod fauna; mod genera; mod guardado; mod inventario; mod jugador; mod malla; mod mundo; mod partida; mod pantallas; mod musica; mod sonidos; mod tactil; mod muebles; mod texturas; mod usar; mod actualiza; mod vida; mod utiles; mod enemigos; mod dimension; mod aventura; mod fluidos; mod tronadura; pub mod protocolo; pub mod servidor; mod enlace; mod objetos; mod botin;
+mod aldeas; mod estructuras; mod paquetes; mod clima; mod vecinos; mod teclas; mod bloques; mod dibujo; mod fauna; mod genera; mod guardado; mod inventario; mod jugador; mod malla; mod mundo; mod partida; mod pantallas; pub mod piel; mod musica; mod sonidos; mod tactil; mod muebles; mod texturas; mod usar; mod actualiza; mod vida; mod utiles; mod enemigos; mod dimension; mod aventura; mod fluidos; mod tronadura; pub mod protocolo; pub mod servidor; mod enlace; mod objetos; mod botin;
 
 use dibujo::*;
 use guardado::Ficha;
@@ -15,11 +15,13 @@ pub struct Opciones { pub radio: f32, pub fov: f32, pub sens: f32, pub general: 
     /// Solo con pantalla táctil.
     pub botones: f32, pub zurdo: bool, pub gestos: bool, pub auto_salto: bool, /// Indicaciones del camino en Supervivencia, y si la bolsa se conserva al morir.
     pub indicaciones: bool, pub conserva: bool, pub vuelo_libre: bool, pub cruceta: bool, pub teclas: teclas::Teclas,
+    pub brujula: bool, pub fps: bool, pub interfaz: f32, pub invertir: bool, pub rompe: f32, pub opaco: f32, pub brillo: f32, pub resplandor: f32, pub rayos: bool, pub nubes: bool, pub sincronia: bool, pub ambiente: f32, pub botonera: f32, /// Paquete de texturas elegido; vacío es el de fábrica.
+    pub paquete: String,
     /// Multijugador: nombre, llave que prueba que ese nombre es tuyo, y servidores guardados.
     pub apodo: String, pub llave: u64, pub servidores: Vec<String>, pub conectado: bool }
 impl Opciones {
     pub fn de_fabrica(movil: bool) -> Opciones {
-        Opciones { radio: if movil { 7.0 } else { 12.0 }, fov: if movil { 70.0 } else { 75.0 }, sens: 1.0, general: 0.8, musica: 0.55, efectos: 0.9, sombras: true, auto: true, completa: false, suavizar: true, balanceo: true, nivel: if movil { 0.35 } else { 0.6 }, botones: 1.0, indicaciones: true, conserva: false, zurdo: false, gestos: movil, auto_salto: movil, vuelo_libre: movil, cruceta: false, teclas: Default::default(), apodo: String::new(), llave: 0, servidores: vec![], conectado: false }
+        Opciones { radio: if movil { 7.0 } else { 12.0 }, fov: if movil { 70.0 } else { 75.0 }, sens: 1.0, general: 0.8, musica: 0.55, efectos: 0.9, sombras: true, auto: true, completa: false, suavizar: true, balanceo: true, nivel: if movil { 0.35 } else { 0.6 }, botones: 1.0, indicaciones: true, conserva: false, zurdo: false, gestos: movil, auto_salto: movil, vuelo_libre: movil, cruceta: false, brujula: true, fps: false, interfaz: 1.0, invertir: false, rompe: 0.27, opaco: 0.8, brillo: 1.0, resplandor: if movil { 0.35 } else { 0.5 }, rayos: true, nubes: true, sincronia: true, ambiente: 0.9, botonera: 0.8, paquete: String::new(), teclas: Default::default(), apodo: String::new(), llave: 0, servidores: vec![], conectado: false }
     }
     fn leer(movil: bool) -> Opciones {
         let d = Self::de_fabrica(movil);
@@ -28,20 +30,22 @@ impl Opciones {
         Opciones { radio: n("radio", d.radio, 4.0, 24.0), fov: n("fov", d.fov, 50.0, 110.0), sens: n("sensibilidad", 1.0, 0.1, 3.0), general: n("general", 0.8, 0.0, 1.0), musica: n("musica", 0.55, 0.0, 1.0), efectos: n("efectos", 0.9, 0.0, 1.0),
             sombras: f.num("sombras", true), auto: f.num("automatico", true), completa: f.num("completa", false), suavizar: f.num("suavizar", true), balanceo: f.num("balanceo", true), nivel: n("nivel", d.nivel, 0.0, 1.0),
             botones: n("botones", 1.0, 0.8, 1.3), indicaciones: f.num("indicaciones", true), conserva: f.num("conservar_bolsa", false), zurdo: f.num("zurdo", false), gestos: f.num("tocar_mundo", d.gestos), cruceta: f.num("cruceta", false), vuelo_libre: f.num("vuelo_libre", d.vuelo_libre), auto_salto: f.num("salto_automatico", d.auto_salto), teclas: f.texto("teclas").map(teclas::Teclas::de_texto).unwrap_or_default(),
+            brujula: f.num("brujula", true), fps: f.num("fps", false), interfaz: n("interfaz", 1.0, 0.8, 1.25), invertir: f.num("invertir", false), rompe: n("rompe", 0.27, 0.15, 0.5), opaco: n("opaco", 0.8, 0.3, 1.0), brillo: n("brillo", 1.0, 0.7, 1.5), resplandor: n("resplandor", d.resplandor, 0.0, 1.0), rayos: f.num("rayos", true), nubes: f.num("nubes", true), sincronia: f.num("sincronia", true), ambiente: n("ambiente", 0.9, 0.0, 1.0), botonera: n("botonera", 0.8, 0.0, 1.0), paquete: f.texto("paquete").unwrap_or("").into(),
             apodo: f.texto("apodo").unwrap_or("").into(), servidores: f.texto("servidores").unwrap_or("").split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(), conectado: false,
             llave: match f.num("llave", 0u64) { 0 => { use std::hash::{BuildHasher, Hasher}; std::collections::hash_map::RandomState::new().build_hasher().finish() | 1 } k => k } }
     }
     pub fn guardar(&self) {
         let mut f = Ficha::default();
-        for (k, v) in [("radio", self.radio), ("fov", self.fov), ("sensibilidad", self.sens), ("general", self.general), ("musica", self.musica), ("efectos", self.efectos), ("nivel", self.nivel), ("botones", self.botones)] { f.poner(k, v); }
-        for (k, v) in [("indicaciones", self.indicaciones), ("conservar_bolsa", self.conserva), ("sombras", self.sombras), ("automatico", self.auto), ("completa", self.completa), ("suavizar", self.suavizar), ("balanceo", self.balanceo), ("zurdo", self.zurdo), ("tocar_mundo", self.gestos), ("cruceta", self.cruceta), ("vuelo_libre", self.vuelo_libre), ("salto_automatico", self.auto_salto)] { f.poner(k, v); }
-        f.poner("teclas", self.teclas.a_texto()); f.poner("apodo", &self.apodo); f.poner("llave", self.llave); f.poner("servidores", self.servidores.join(","));
+        for (k, v) in [("radio", self.radio), ("fov", self.fov), ("sensibilidad", self.sens), ("general", self.general), ("musica", self.musica), ("efectos", self.efectos), ("nivel", self.nivel), ("botones", self.botones), ("interfaz", self.interfaz), ("rompe", self.rompe), ("opaco", self.opaco), ("brillo", self.brillo), ("resplandor", self.resplandor), ("ambiente", self.ambiente), ("botonera", self.botonera)] { f.poner(k, v); }
+        for (k, v) in [("indicaciones", self.indicaciones), ("conservar_bolsa", self.conserva), ("sombras", self.sombras), ("automatico", self.auto), ("completa", self.completa), ("suavizar", self.suavizar), ("balanceo", self.balanceo), ("zurdo", self.zurdo), ("tocar_mundo", self.gestos), ("cruceta", self.cruceta), ("vuelo_libre", self.vuelo_libre), ("salto_automatico", self.auto_salto), ("brujula", self.brujula), ("fps", self.fps), ("invertir", self.invertir), ("rayos", self.rayos), ("nubes", self.nubes), ("sincronia", self.sincronia)] { f.poner(k, v); }
+        f.poner("teclas", self.teclas.a_texto()); f.poner("apodo", &self.apodo); f.poner("paquete", &self.paquete); f.poner("llave", self.llave); f.poner("servidores", self.servidores.join(","));
         if let Err(e) = f.guardar(&guardado::raiz().join("opciones.txt")) { eprintln!("No se pudieron guardar las opciones: {e}"); }
     }
     pub fn aplicar(&self, m: &mut Motor) {
         m.audio.volumen_general(self.general);
         m.audio.volumen(Bus::Musica, self.musica);
-        for b in [Bus::Efectos, Bus::Ambiente, Bus::Interfaz] { m.audio.volumen(b, self.efectos); }
+        for (b, v) in [(Bus::Efectos, self.efectos), (Bus::Ambiente, self.ambiente), (Bus::Interfaz, self.botonera)] { m.audio.volumen(b, v); }
+        m.alto_ui = if m.entrada.tactil { 500.0 } else { 720.0 } / self.interfaz; m.ventana.sincronia(self.sincronia);
         if m.ventana.es_completa() != self.completa { m.ventana.pantalla_completa(self.completa); }
         m.rendimiento.automatico = self.auto;
         if !self.auto { m.rendimiento.escala = if m.entrada.tactil { 0.8 } else { 1.0 }; }
@@ -52,11 +56,11 @@ impl Opciones {
             // Celular: horizonte más corto, y la imagen 3D nunca pasa de 1080 líneas aunque la pantalla sea 2K
             let tope = (1080.0 / m.tamano().1.max(1) as f32).min(1.0);
             let r = if self.auto { (4.0 + n * 9.0) as i32 } else { self.radio as i32 };
-            return (r, Calidad { escala: m.rendimiento.escala * tope, sombras: self.sombras && (!self.auto || n > 0.4), lado_sombra: if n > 0.75 { 2048 } else { 1024 }, suavizar: self.suavizar && (!self.auto || n > 0.15), nubes: !self.auto || n > 0.05 });
+            return (r, Calidad { escala: m.rendimiento.escala * tope, sombras: self.sombras && (!self.auto || n > 0.4), lado_sombra: if n > 0.75 { 2048 } else { 1024 }, suavizar: self.suavizar && (!self.auto || n > 0.15), nubes: self.nubes && (!self.auto || n > 0.05), rayos: self.rayos && self.resplandor > 0.0, resplandor: if !self.auto || n > 0.3 { self.resplandor } else { 0.0 }, brillo: self.brillo, mano: 0.0 });
         }
         let r = if self.auto { (6.0 + n * 14.0) as i32 } else { self.radio as i32 };
         let s = self.sombras && (!self.auto || n > 0.15);
-        (r, Calidad { escala: if self.auto { m.rendimiento.escala } else { 1.0 }, sombras: s, lado_sombra: if self.auto && n < 0.45 { 1024 } else { 2048 }, suavizar: self.suavizar, nubes: true })
+        (r, Calidad { escala: if self.auto { m.rendimiento.escala } else { 1.0 }, sombras: s, lado_sombra: if self.auto && n < 0.45 { 1024 } else { 2048 }, suavizar: self.suavizar, nubes: self.nubes, rayos: self.rayos && self.resplandor > 0.0, resplandor: if !self.auto || n > 0.12 { self.resplandor } else { 0.0 }, brillo: self.brillo, mano: 0.0 })
     }
 }
 
@@ -72,6 +76,11 @@ pub struct App { pub dib: Dibujante, pub son: sonidos::Sonidos, pub op: Opciones
 impl App {
     pub fn avisar(&mut self, s: impl Into<String>) { self.aviso = (s.into(), 2.6); }
     fn cambiar_vista(&mut self) { if self.pantalla == Pantalla::Jugando { let p = &mut self.partida; p.vista = (p.vista + 1) % 3; self.avisar(["Primera persona", "Tercera persona", "Vista de frente"][self.partida.vista as usize]); } }
+    /// Con `VOLCADO=archivo`, deja anotados los controles de la pantalla, para revisar medidas y contraste.
+    fn volcar(&mut self, m: &mut Motor) {
+        let Some(f) = std::env::var_os("VOLCADO") else { return }; let v = m.interfaz.volcado.replace(vec![]).unwrap_or_default(); let t = m.pintor.tamano();
+        if !v.is_empty() && m.cuadros % 20 == 0 { let _ = std::fs::write(f, format!("{{\"pantalla\":[{:.0},{:.0}],\"controles\":[{}]}}", t.x, t.y, v.iter().map(|c| c.json()).collect::<Vec<_>>().join(",\n"))); }
+    }
     fn atajos(&mut self, m: &mut Motor) {
         if m.entrada.tactil { return; }
         if self.pantalla == Pantalla::Controles || m.interfaz.escribiendo() { return; }
@@ -94,7 +103,7 @@ impl App {
         self.partida = Partida::de_menu(); // al soltarla se despide del servidor
         self.op.conectado = false;
         if let Some(mut s) = self.servidor.take() { std::thread::sleep(std::time::Duration::from_millis(120)); s.parar(); }
-        self.pantalla = Pantalla::Inicio;
+        self.form.mundos = guardado::listar(); self.pantalla = Pantalla::Inicio;
     }
     /// Se une a un servidor. La respuesta llega en `cuadro`.
     pub fn unirse(&mut self, dir: String, clave: String) {
@@ -142,7 +151,7 @@ impl Juego for App {
         if jugando && !m.entrada.foco && self.vista.is_none() && self.medir.is_none() { self.pantalla = Pantalla::Pausa; }
         let lista = self.partida.lista;
         m.ventana.capturar_mouse(self.pantalla == Pantalla::Jugando && lista && self.vista.is_none() && !m.entrada.tactil);
-        let (mut radio, cal) = self.op.calidad(m);
+        let (mut radio, mut cal) = self.op.calidad(m); if !self.partida.menu { cal.mano = self.partida.bolsa.actual().map_or(0.0, |b| bloques::luz(b) as f32 / 15.0); }
         if let Some(r) = &self.partida.remota { radio = radio.min(r.radio); }
         self.partida.mundo.cambiar_radio(if self.partida.menu { radio.min(12) } else { radio });
         if lista && jugando && m.rendimiento.cuadro(m.dt) { self.op.nivel = m.rendimiento.nivel; }
@@ -174,6 +183,7 @@ impl Juego for App {
             _ => pantallas::inicio(self, m),
         }
         m.interfaz.mando = self.pantalla != Pantalla::Jugando;
+        self.volcar(m);
         if self.info { pantallas::info(self, m); }
         pantallas::aviso(self, m);
         if let Some(v) = &self.vista { if lista && self.partida.mundo.estado().1 == 0 { self.form.espera += 1; if self.form.espera == 40 { m.capturar(v.archivo.clone()); } if self.form.espera > 41 { m.salir(); } } }
@@ -187,11 +197,11 @@ impl App {
         if m.entrada.pulsada(Tecla::Escape) || m.entrada.mando().pulsado(BotonMando::Inicio) { self.pantalla = Pantalla::Pausa; self.partida.guardar(); }
         if self.op.teclas.pulsada(&m.entrada, teclas::Accion::Inventario) || m.entrada.mando().pulsado(BotonMando::Y) { self.abrir_inventario(); }
     }
-    fn abrir_inventario(&mut self) { self.pantalla = Pantalla::Inventario; self.form.busca.clear(); self.form.baja = 0.0; self.form.una = false; }
+    fn abrir_inventario(&mut self) { self.pantalla = Pantalla::Inventario; self.form.busca.clear(); self.form.una = false; }
     /// Junta teclado, mouse, dedos y mando en una sola orden para el juego.
     fn mando(&mut self, m: &Motor) -> tactil::Mando {
         let p = tactil::de_mando(m.entrada.mando(), &mut self.corre, self.op.sens, m.dt, self.partida.bolsa.mano);
-        self.sin_mando(m).mas(p)
+        let mut q = self.sin_mando(m).mas(p); if self.op.invertir { q.mira.y = -q.mira.y; } q
     }
     fn sin_mando(&mut self, m: &Motor) -> tactil::Mando {
         let e = &m.entrada;
@@ -228,7 +238,7 @@ pub fn iniciar() {
         m.audio.musica(Some(son.musica()));
         m.rendimiento.nivel = op.nivel;
         op.aplicar(m);
-        let mut app = App { dib: Dibujante::nuevo()?, son, op, pantalla: Pantalla::Inicio, vuelve: Pantalla::Inicio, partida: Partida::de_menu(), form: Default::default(), info: false, aviso: (String::new(), 0.0), vista, medir: medir.then_some((0.0, 0)), tactil: Default::default(), reloj: None, act: Default::default(), busca: Default::default(), conecta: None, servidor: None, corre: false, trote: (-9.0, false), palanca: None, cuadros: Default::default() };
+        let mut app = App { dib: { m.interfaz.tema = piel::tema(texturas::T::UiPanel as u32); Dibujante::nuevo(&op.paquete)? }, son, op, pantalla: Pantalla::Inicio, vuelve: Pantalla::Inicio, partida: Partida::de_menu(), form: Default::default(), info: false, aviso: (String::new(), 0.0), vista, medir: medir.then_some((0.0, 0)), tactil: Default::default(), reloj: None, act: Default::default(), busca: Default::default(), conecta: None, servidor: None, corre: false, trote: (-9.0, false), palanca: None, cuadros: Default::default() };
         if app.vista.is_none() && !medir { app.act.revisar(); }
         if let Some(v) = &app.vista { app.partida = Partida::nueva(None, "Vista".into(), v.semilla, partida::Modo::Libre); app.partida.clima.fijo = match std::env::var("TIEMPO").as_deref() { Ok("tormenta") => clima::Pronostico::Tormenta, Ok("lluvia") => clima::Pronostico::Lluvia, _ => clima::Pronostico::Despejado }; if let Some(d) = std::env::var("DIM").ok().and_then(|d| d.parse().ok()) { app.partida.cambiar_mundo(d); } app.partida.muestra = std::env::var_os("MUESTRA").is_some(); app.partida.jug.caja.pies = v3(v.x, 100.0, v.z); app.pantalla = Pantalla::Jugando; }
         if medir { app.partida = Partida::nueva(None, "Medir".into(), 11, partida::Modo::Libre); app.partida.jug.caja.pies.y += 25.0; app.partida.jug.vuela = true; app.pantalla = Pantalla::Jugando; }

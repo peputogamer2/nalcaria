@@ -1,3 +1,28 @@
+# 0.8.0
+- Interfaz nueva completa: menús, bolsa, taller, opciones, launcher y app de servidores, con el mismo estilo y pensada para mouse, dedo y mando
+- El taller va por pestañas (útiles, ropa y armas, cocina, casa, bloques), muestra qué te falta y hace muchos con Mayús
+- «Seguir en tu mundo» con un solo toque desde el inicio
+- Armadura completa: sombreros, pantalones y zapatillas de cuero, cobre, hierro y litio, con los puntos de Minecraft. Se ve puesta, también en los demás jugadores
+- Cocinar de verdad: toca una cocina, horno, parrilla o fogón y elige qué hacer
+- Los Andes: cordones de norte a sur con paredones de colores, cumbres nevadas, valles con lengas y lagunas
+- Biomas nuevos: Torres del Paine, Valle de la Luna, Alerzal, Palmar de Ocoa, Turbera y Géiseres del Tatio
+- Quebradas que se abren desde la superficie y dejan las vetas a la vista
+- 16 lugares para encontrar, varios con baúles: la cabaña del huaso, el Caleuche, la cueva de los brujos, la morada del Trauco, pukarás, oficinas salitreras, faros, refugios, geoglifos y más
+- El Confín: un mundo de islas sobre el vacío donde vive el Piuchén, la serpiente alada. Rompe los cristales de los pilares o se va a curar
+- Diez criaturas nuevas: la Viuda, el Brujo, el Basilisco, el Colocolo, el Cuero, las ánimas, el minero fantasma, el Alicanto, el Carbunclo y el Piuchén
+- Los enemigos piensan: rodean murallas, entran por los lados, pegan y se alejan, tiran de lejos y no te siguen si no te vieron. Ya no pegan a través de las paredes
+- Los animales siguen a quien lleva trigo
+- ¡Fútbol! Hay pelota en las canchas y los vecinos juegan. Patéala caminando o pegándole, recógela, o fabrica la tuya. Los goles se cuentan
+- Huevos para hacer aparecer a cualquier animal, vecino o criatura en modo Libre
+- Paquetes de texturas: bloques, objetos, animales, personas y menús. Se eligen en Opciones y se aplican al momento, y puedes sacar las del juego para pintarles encima
+- Más opciones: brillo, resplandor, rayos de sol, tamaño de la interfaz, invertir la cámara, cuánto mantener para romper, volúmenes por separado y otras
+- Lo que brilla resplandece, hay rayos de sol y un farol en la mano alumbra el camino
+- El mundo llega hasta los 240 bloques, y bajo el cimiento hay vacío
+- Arreglado: al poner algo ya no se derrumba la calle
+- Arreglado: las texturas que parpadeaban en maceteros y otros muebles
+- Arreglado: la mano se veía negra cuando no había nadie cerca
+- Lo nuevo del mapa aparece en mundos creados desde esta versión: los que ya tienes no cambian su terreno
+
 # 0.7.2
 - Celular: romper es más cómodo. El dedo puede temblar sin cortar el golpe, parte más rápido y puedes arrastrar para seguir con el bloque de al lado
 - Celular: si giras la cámara y te detienes, un anillo avisa antes de empezar a romper; un barrido rápido lo corta

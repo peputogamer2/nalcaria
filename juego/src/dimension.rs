@@ -1,10 +1,11 @@
-//! Los otros dos mundos: la Minche Mapu, bajo los volcanes, y la Ciudad de los Césares, en su isla.
+//! Los otros mundos: la Minche Mapu, bajo los volcanes; la Ciudad de los Césares, en su isla; y el Confín, sobre el vacío.
 use crate::{bloques::*, dibujo::Hora, enemigos::*, genera::*};
 use puelche::prelude::*;
 
 const LAVA_A: i32 = 26;
 fn lejos(x: i32, z: i32, c: (i32, i32)) -> f32 { v2((x - c.0) as f32, (z - c.1) as f32).largo() }
 pub fn punto(g: &Generador, x: i32, z: i32) -> Punto {
+    if g.version == CONFIN { let (a, _) = isla(g, x, z); return Punto { alto: a, bioma: Bioma::Confin, temp: 0.0, hum: -0.4, crater: false, colada: false, laguna: false, pueblo: 0.0 }; }
     let (fx, fz) = (x as f32, z as f32);
     let n = g.detalle.capas2(fx / 95.0, fz / 95.0, 4);
     let (alto, bioma, temp) = if g.version == MINCHE {
@@ -22,10 +23,34 @@ pub fn punto(g: &Generador, x: i32, z: i32) -> Punto {
         let h = if d < 104.0 { 66.0 } else { mezcla(66.0, 46.0 + n * 6.0, suave(104.0, 140.0, d)) };
         (h.round() as i32, Bioma::CiudadCesares, 0.05)
     };
-    Punto { alto: alto.clamp(5, 150), bioma, temp, hum: 0.2, crater: false, colada: false, pueblo: 0.0 }
+    Punto { alto: alto.clamp(5, 150), bioma, temp, hum: 0.2, crater: false, colada: false, laguna: false, pueblo: 0.0 }
 }
-pub fn inicio(g: &Generador) -> Vec3 { let (x, z) = if g.version == MINCHE { (0, 0) } else { (0, 92) }; v3(x as f32 + 0.5, punto(g, x, z).alto as f32 + 1.0, z as f32 + 0.5) }
+/// Superficie y fondo de las islas del Confín en un punto; superficie 0 es puro vacío.
+fn isla(g: &Generador, x: i32, z: i32) -> (i32, i32) {
+    let (fx, fz) = (x as f32, z as f32); let n = g.detalle.capas2(fx / 34.0, fz / 34.0, 3);
+    let d = lejos(x, z, (0, 0)) + n * 9.0;
+    if d < 60.0 { let k = 1.0 - d / 60.0; return (76 + (n * 3.0 * suave(8.0, 20.0, d)) as i32 + (suave(0.0, 0.25, k) * 3.0) as i32, 76 - (k.powf(0.55) * 40.0 + (n + 0.6) * 5.0) as i32); }
+    // las islas de afuera empiezan después de un buen trecho de nada
+    let k = g.cont_en(fx / 62.0, fz / 62.0) - mezcla(0.9, 0.30, suave(96.0, 150.0, d)); if k <= 0.0 { return (0, 0); }
+    let y = 78 + (g.detalle.d2(fx / 170.0, fz / 170.0) * 16.0) as i32; (y + (n * 3.0) as i32 + (k * 9.0) as i32, y - (k * 46.0) as i32 - 2)
+}
+fn confin(g: &Generador, cx: i32, cz: i32) -> Columna {
+    let (ox, oz) = (cx * 16, cz * 16); let mut b = vec![AIRE; 256 * ALTO]; let i0 = inicio(g); let (ix, iz) = (i0.x.floor() as i32, i0.z.floor() as i32);
+    for z in 0..16usize { for x in 0..16usize {
+        let (wx, wz) = (ox + x as i32, oz + z as i32); let (h, bajo) = isla(g, wx, wz);
+        let mut pon = |y: i32, q: Bloque| if (1..ALTO as i32).contains(&y) { b[indice(x, y as usize, z)] = q; };
+        let k = hash2(g.semilla ^ 0xC0F, wx, wz);
+        for y in bajo..=h { if h > 0 { pon(y, if h - y > 6 && hash2(k, y >> 1, 0) % 61 == 0 { OBSIDIANA } else { PIEDRA_CONFIN }); } }
+        if h > 0 && lejos(wx, wz, (0, 0)) > 12.0 && k % 420 == 0 && cristales().iter().all(|c| lejos(wx, wz, (c[0], c[2])) > 6.0) && lejos(wx, wz, (ix, iz)) > 9.0 { for y in 1..=3 + (k >> 9) as i32 % 5 { pon(h + y, HUESO); } pon(h + 4 + (k >> 9) as i32 % 5, HONGO); } // espinas de hueso
+        for (i, c) in cristales().iter().enumerate() { let d = v2((wx - c[0]) as f32, (wz - c[2]) as f32).largo(); let r = 2.2 + (i % 3) as f32 * 0.7; if d < r { for y in 60..c[1] { pon(y, if d > r - 1.0 && (y + i as i32) % 9 == 0 { ORO_PULIDO } else { OBSIDIANA }); } if d < 0.5 { pon(c[1], CRISTAL_LUNA); } else if d < 1.5 { pon(c[1], CERCO); } } }
+        let d = lejos(wx, wz, (0, 0)); if d < 6.4 { for y in h + 1..h + 8 { pon(y, AIRE); } pon(h, if d > 5.4 { ORO_PULIDO } else if d < 2.0 { OBSIDIANA } else { SILLAR }); }
+        if wz == iz + 5 && (wx - ix).abs() <= 1 { for y in 1..=3 { pon(h + y, if wx == ix && y < 3 { UMBRAL_CONFIN } else { SILLAR }); } }
+    } }
+    Columna { b, tinte: [color565(v3(0.42, 0.36, 0.55)); 256], bioma: [Bioma::Confin; 256] }
+}
+pub fn inicio(g: &Generador) -> Vec3 { let (x, z) = if g.version == MINCHE { (0, 0) } else if g.version == CONFIN { (0, 46) } else { (0, 92) }; v3(x as f32 + 0.5, punto(g, x, z).alto as f32 + 1.0, z as f32 + 0.5) }
 pub fn columna(g: &Generador, cx: i32, cz: i32) -> Columna {
+    if g.version == CONFIN { return confin(g, cx, cz); }
     let (ox, oz) = (cx * 16, cz * 16);
     let mut b = vec![AIRE; 256 * ALTO];
     let mut az = Azar::nuevo(hash2(g.semilla ^ 0xD1 ^ (g.version as u64) << 20, cx, cz));
@@ -104,6 +129,7 @@ pub fn cielo(version: u32, t: f32) -> Option<Hora> {
     match version {
         MINCHE => { let k = 0.9 + 0.1 * (t * 1.7).sin(); Some(Hora { sol: v3(0.0, -1.0, 0.0), al_luz: v3(0.3, 0.9, 0.3).unitario(), c_luz: v3(0.50, 0.24, 0.13) * k, c_amb: v3(0.40, 0.24, 0.20) * k, alto: v3(0.05, 0.012, 0.012), bajo: v3(0.34, 0.09, 0.035) * k, ocaso: Vec3::CERO, nube: v3(0.18, 0.06, 0.05), dia: 0.25, cubre: 0.0, bruma: 0.45 }) }
         CESARES => Some(Hora { sol: v3(0.35, 0.30, 0.88).unitario(), al_luz: v3(0.45, 0.62, 0.64).unitario(), c_luz: v3(0.92, 0.72, 0.42), c_amb: v3(0.48, 0.47, 0.50), alto: v3(0.30, 0.40, 0.62), bajo: v3(0.96, 0.78, 0.52), ocaso: v3(0.45, 0.24, 0.06), nube: v3(1.0, 0.86, 0.68), dia: 1.0, cubre: 0.0, bruma: 0.35 }),
+        CONFIN => { let k = 0.94 + 0.06 * (t * 0.6).sin(); Some(Hora { sol: v3(0.2, -0.9, 0.3), al_luz: v3(0.35, 0.86, 0.36).unitario(), c_luz: v3(0.50, 0.47, 0.58) * k, c_amb: v3(0.38, 0.37, 0.45) * k, alto: v3(0.015, 0.008, 0.035), bajo: v3(0.20, 0.09, 0.30) * k, ocaso: Vec3::CERO, nube: v3(0.16, 0.08, 0.24), dia: 0.1, cubre: 0.0, bruma: 0.12 }) }
         _ => None,
     }
 }
@@ -112,7 +138,7 @@ mod pruebas {
     use super::*;
     #[test]
     fn se_llega_caminando_al_jefe() {
-        for v in [MINCHE, CESARES] { for semilla in [1, 2026, 77] {
+        for v in [MINCHE, CESARES, CONFIN] { for semilla in [1, 2026, 77] {
             let g = Generador::con_version(semilla, v);
             let i = inicio(&g);
             let fin = if v == MINCHE { TEMPLO } else { PLAZA };
@@ -125,7 +151,8 @@ mod pruebas {
             assert!(llega, "dimensión {v}, semilla {semilla}");
             let c = g.columna((i.x as i32) >> 4, (i.z as i32) >> 4);
             let u = g.columna(0, (i.z as i32 + 5) >> 4);
-            assert!(c.b[indice(0, i.y as usize, i.z as usize & 15)] == AIRE && u.b.contains(&if v == MINCHE { UMBRAL_MINCHE } else { UMBRAL_CESARES }));
+            assert!(c.b[indice(0, i.y as usize, i.z as usize & 15)] == AIRE && u.b.contains(&if v == MINCHE { UMBRAL_MINCHE } else if v == CONFIN { UMBRAL_CONFIN } else { UMBRAL_CESARES }));
+            if v == CONFIN { for c in cristales() { let q = g.columna(c[0] >> 4, c[2] >> 4); assert_eq!(q.b[indice((c[0] & 15) as usize, c[1] as usize, (c[2] & 15) as usize)], CRISTAL_LUNA); } }
         } }
     }
 }

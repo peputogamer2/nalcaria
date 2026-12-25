@@ -3,17 +3,20 @@
 use puelche::prelude::*;
 use puelche::red::{self, Espera, Version};
 use std::path::PathBuf;
+#[path = "../../juego/src/piel.rs"]
+mod piel;
 
 const REPO: &str = "peputogamer2/nalcaria";
 const EXE: &str = "Nalcaria.exe";
-const COBRE: Color = Color::hex(0xe08a4c);
-const CREMA: Color = Color::hex(0xf4ecdc);
+const ORO: Color = piel::AMARILLO;
+const TIZA: Color = piel::TIZA;
+const GRIS: Color = Color::hex(0xc4d2c6);
 
 fn raiz() -> PathBuf { puelche::plataforma::carpeta_datos("Nalcaria") }
 fn ruta(e: &str) -> PathBuf { raiz().join("versiones").join(e).join(EXE) }
 fn fecha(f: &str) -> String { match f.split('-').collect::<Vec<_>>()[..] { [a, m, d] => format!("{d}-{m}-{a}"), _ => String::new() } }
 
-struct Lanzador { v: Vec<Version>, puesta: Vec<bool>, sel: usize, eligio: bool, busca: Option<Espera<(Vec<Version>, String)>>, baja: Option<(String, u64, Espera<()>)>, jugar_al_llegar: bool, estado: String, corre: f32, lista: f32, borrar: Option<String>, propio: Option<Espera<bool>>, anfitrion: Option<Espera<PathBuf>> }
+struct Lanzador { v: Vec<Version>, puesta: Vec<bool>, sel: usize, eligio: bool, busca: Option<Espera<(Vec<Version>, String)>>, baja: Option<(String, u64, Espera<()>)>, jugar_al_llegar: bool, estado: String, borrar: Option<String>, propio: Option<Espera<bool>>, anfitrion: Option<Espera<PathBuf>> }
 
 /// El launcher se cambia a sí mismo: Windows no deja borrar un programa abierto, pero sí cambiarle el nombre.
 fn renovar(v: &Version) -> Result<bool, String> {
@@ -32,7 +35,7 @@ impl Lanzador {
     fn nuevo() -> Lanzador {
         // sin internet se usa la última lista conocida
         let v = std::fs::read_to_string(raiz().join("versiones.json")).ok().and_then(|t| red::leer_versiones(&t, REPO).ok()).unwrap_or_default();
-        let mut l = Lanzador { v: vec![], puesta: vec![], sel: 0, eligio: false, busca: None, baja: None, jugar_al_llegar: false, estado: String::new(), corre: 0.0, lista: 0.0, borrar: None, propio: None, anfitrion: None };
+        let mut l = Lanzador { v: vec![], puesta: vec![], sel: 0, eligio: false, busca: None, baja: None, jugar_al_llegar: false, estado: String::new(), borrar: None, propio: None, anfitrion: None };
         if let Ok(y) = std::env::current_exe() { let _ = std::fs::remove_file(y.with_extension("viejo")); }
         l.poner(v); l.buscar(); l
     }
@@ -94,93 +97,80 @@ impl Lanzador {
 }
 
 fn logo(p: &mut Pintor, c: Vec2) {
-    p.circulo(c, 34.0, Color::hex(0x17303a));
-    p.circulo(c + v2(9.0, -9.0), 9.0, Color::hex(0xf2c063));
-    p.triangulo(c + v2(-27.0, 14.0), c + v2(-6.0, -17.0), c + v2(15.0, 14.0), Color::hex(0x4c8f86));
-    p.triangulo(c + v2(-5.0, 14.0), c + v2(11.0, -5.0), c + v2(27.0, 14.0), COBRE);
-    p.triangulo(c + v2(-11.0, -9.6), c + v2(-6.0, -17.0), c + v2(-1.0, -9.6), CREMA);
-    p.anillo(c, 34.0, 3.0, CREMA);
+    p.circulo(c, 34.0, Color::hex(0x1b2f28)); p.circulo(c + v2(9.0, -9.0), 9.0, ORO);
+    p.triangulo(c + v2(-27.0, 14.0), c + v2(-6.0, -17.0), c + v2(15.0, 14.0), Color::hex(0x5f9a86));
+    p.triangulo(c + v2(-5.0, 14.0), c + v2(11.0, -5.0), c + v2(27.0, 14.0), Color::hex(0xb5603c));
+    p.triangulo(c + v2(-11.0, -9.6), c + v2(-6.0, -17.0), c + v2(-1.0, -9.6), TIZA); p.anillo(c, 34.0, 3.0, TIZA);
 }
-/// Cordillera al atardecer, dibujada con franjas.
-fn fondo(p: &mut Pintor, t: Vec2) {
-    p.degradado(rect(0.0, 0.0, t.x, t.y), Color::hex(0x24404e), Color::hex(0xc9835a));
-    p.circulo(v2(t.x * 0.74, t.y * 0.58), 46.0, Color::hex(0xf6d08a));
-    for (k, (alto, c)) in [(0.56, 0x54707a), (0.70, 0x35525c), (0.84, 0x1a3038)].into_iter().enumerate() {
-        let f = |x: f32| { let q = x * (0.0055 + k as f32 * 0.0016) + k as f32 * 9.0; t.y * alto - ((q.sin() * 0.5 + (q * 2.3).sin() * 0.3 + (q * 5.1).sin() * 0.12).abs()) * (130.0 - k as f32 * 30.0) };
-        let mut x = 0.0;
-        while x < t.x { p.poligono4([v2(x, f(x)), v2(x + 9.0, f(x + 9.0)), v2(x + 9.0, t.y), v2(x, t.y)], Color::hex(c)); x += 9.0; }
-    }
+/// La cordillera al amanecer, pintada píxel a píxel con las mismas reglas de las texturas del juego.
+fn paisaje() -> Textura {
+    const W: i32 = 320; const H: i32 = 180; let n = Ruido::nuevo(41); let mut p = vec![Color::NEGRO; (W * H) as usize];
+    let c = |k: u32| Color::hex(k).vec3(); let trama = |x: i32, y: i32| [0.0, 0.5, 0.125, 0.625, 0.75, 0.25, 0.875, 0.375, 0.1875, 0.6875, 0.0625, 0.5625, 0.9375, 0.4375, 0.8125, 0.3125][((y & 3) * 4 + (x & 3)) as usize] - 0.5f32;
+    let cielo = [0x2c4a6e, 0x3f6285, 0x5f82a0, 0x8fa5b4, 0xc9b9a8, 0xf0c896, 0xf7dcae].map(c);
+    for y in 0..H { for x in 0..W { let t = (y as f32 / 118.0 * 6.0 + trama(x, y)).clamp(0.0, 6.0).round() as usize; let mut q = cielo[t]; let d = v2(x as f32 - 214.0, y as f32 - 82.0).largo(); if d < 13.0 { q = c(0xfff4d0); } else if d < 17.0 + trama(x, y) * 4.0 { q = c(0xfbe3b0); }
+        // tres cordones: cada uno con su cara al sol, su sombra y su nieve
+        for (k, (base, alto, paso, col)) in [(104.0f32, 62.0f32, 58.0f32, [0x7b8fa6u32, 0x93a5b6, 0xe9eef0, 0xc3cfd8]), (124.0, 66.0, 44.0, [0x4c6072, 0x66788a, 0xf2f1ea, 0xaebccb]), (146.0, 30.0, 30.0, [0x2f4a44, 0x3d5c50, 0x3d5c50, 0x2f4a44])].into_iter().enumerate() {
+            let o = k as f32 * 37.0; let f = |x: f32| base - (n.crestas2(x / paso + o, o, 4) - 0.25).max(0.0) * alto; let h = f(x as f32); if (y as f32) < h { continue; }
+            let sol = f(x as f32 + 2.0) > f(x as f32 - 2.0) - n.d2(x as f32 / 5.0, y as f32 / 5.0) * 2.4; let nieve = (y as f32) < base - alto * 0.30 + n.d2(x as f32 / 6.0, y as f32 / 9.0) * 9.0 && k < 2;
+            q = c(col[match (nieve, sol) { (true, true) => 2, (true, false) => 3, (false, true) => 1, _ => 0 }]); let niebla = ((y as f32 - h) / 46.0).clamp(0.0, 1.0) * [0.5, 0.36, 0.0][k]; q = q.mezcla(c(0xf0d2a8), ((niebla * 5.0 + trama(x, y)).round() / 5.0).clamp(0.0, 1.0)); }
+        let suelo = 157.0 + n.capas2(x as f32 / 60.0, 3.0, 3) * 9.0; if y as f32 > suelo { q = c([0x1c332c, 0x24403a][(n.d2(x as f32 / 4.0, y as f32 / 3.0) > 0.1) as usize]); }
+        p[(y * W + x) as usize] = Color::de_vec3(q); } }
+    // alerces en primer plano
+    let mut z = Azar::nuevo(8); for _ in 0..34 { let (x, h) = (z.entero(0, W), z.entero(16, 42)); let y0 = 163 + z.entero(0, 14); for i in 0..h { let w = ((i as f32 / h as f32) * 6.5 + (i % 4) as f32 * 0.7) as i32; for d in -w..=w { let (a, b) = (x + d, y0 - h + i); if (0..W).contains(&a) && (0..H).contains(&b) { p[(b * W + a) as usize] = Color::hex(if d > w / 3 { 0x274a40 } else { 0x14282a }); } } } }
+    Textura::rgba(W, H, &p, puelche::grafico::Filtro::Pixelado)
 }
 
-impl Juego for Lanzador {
+struct Ventana { l: Lanzador, fondo: Textura, pieles: Textura, rod: puelche::ui::Rodillo, rod2: puelche::ui::Rodillo, alto: f32 }
+fn abrir_carpeta(n: &str) { let d = raiz().join(n); let _ = std::fs::create_dir_all(&d); let _ = std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" }).arg(d).spawn(); }
+impl Juego for Ventana {
     fn cuadro(&mut self, m: &mut Motor) {
-        self.pasos(m);
-        m.interfaz.mando = true;
-        let t = m.pintor.tamano();
-        m.limpiar(Color::hex(0x1c2b33));
-        fondo(&mut m.pintor, t);
-        m.pintor.caja(rect(0.0, 0.0, 400.0, t.y), Color::hex(0x0e1c22).alfa(0.92));
-        m.pintor.caja(rect(400.0, 0.0, 2.0, t.y), COBRE);
-        logo(&mut m.pintor, v2(80.0, 72.0));
-        m.pintor.texto_peso("Nalcaria", v2(128.0, 52.0), 28.0, 1.0, CREMA, Alinear::Izquierda);
-        m.pintor.texto("Launcher", v2(130.0, 94.0), 9.5, CREMA.alfa(0.7), Alinear::Izquierda);
-        // botón principal
-        let r = rect(36.0, 136.0, 328.0, 62.0);
-        let i = self.sel;
-        if let Some((e, tam, _)) = &self.baja {
-            let k = (red::en_disco(&red::parcial(&ruta(e))) as f32 / (*tam).max(1) as f32).min(1.0);
-            m.pintor.caja_redonda(r, 10.0, Color::hex(0x203038));
-            m.pintor.caja_redonda(rect(r.x, r.y, (r.w * k).max(20.0), r.h), 10.0, COBRE.alfa(0.55));
-            m.pintor.texto_peso(&format!("Descargando {} · {:.0} %", e.trim_start_matches('v'), k * 100.0), v2(r.x + r.w / 2.0, r.y + 24.0), 11.0, 0.7, CREMA, Alinear::Centro);
-        } else if let Some(v) = self.v.get(i) {
-            let t = format!("{} {}", if self.puesta[i] { "Jugar" } else { "Descargar y jugar" }, v.numero());
-            if m.ui().boton(&t, r, Estilo::Principal) { if self.puesta[i] { self.jugar(i, m); } else { self.jugar_al_llegar = true; self.bajar(i); } }
-        } else { m.pintor.texto(if self.busca.is_some() { "Buscando versiones…" } else { "Sin versiones por ahora" }, v2(r.x + r.w / 2.0, r.y + 24.0), 11.0, CREMA.alfa(0.7), Alinear::Centro); }
-        // lista de versiones
-        m.ui().titulo("Versiones", v2(36.0, 226.0), 12.5, Alinear::Izquierda);
-        let z = rect(28.0, 250.0, 344.0, t.y - 250.0 - 104.0);
-        if z.contiene(m.mouse()) { self.lista -= m.entrada.rueda * 48.0; }
-        self.lista = self.lista.clamp(0.0, (self.v.len() as f32 * 62.0 - z.h).max(0.0));
-        m.pintor.recortar(Some(z));
-        for i in 0..self.v.len() {
-            let r = rect(36.0, z.y + 4.0 + i as f32 * 62.0 - self.lista, 328.0, 54.0);
-            if !r.toca(&z) { continue; }
-            let (e, n, f) = (self.v[i].etiqueta.clone(), self.v[i].numero().to_string(), fecha(&self.v[i].fecha));
-            let mut u = m.ui();
-            let q = rect(r.derecha() - 86.0, r.y + 13.0, 76.0, 28.0);
-            let quitable = self.puesta[i] && self.baja.is_none();
-            let dentro = z.contiene(u.mouse) || u.en.con_mando;
-            let (s, c) = if dentro && !(quitable && q.contiene(u.mouse)) { u.zona(&e, r) } else { (false, false) };
-            u.p.caja_redonda(r, 9.0, Color::hex(if s { 0x2f444f } else { 0x203038 }));
-            if i == self.sel { u.p.borde(r, 9.0, 2.0, COBRE); }
-            u.titulo(&n, v2(r.x + 16.0, r.y + 11.0), 11.5, Alinear::Izquierda);
-            let d = match (i, self.puesta[i]) { (0, true) => "la última · instalada", (0, false) => "la última", (_, true) => "instalada", _ => "sin descargar" };
-            u.etiqueta(&if f.is_empty() { d.to_string() } else { format!("{f} · {d}") }, v2(r.x + 16.0, r.y + 33.0), 8.2, Alinear::Izquierda);
-            if quitable { let seguro = self.borrar.as_ref() == Some(&e); if u.boton(if seguro { "¿Seguro?" } else { "Quitar" }, q, if seguro { Estilo::Peligro } else { Estilo::Fantasma }) && dentro { if seguro { if let Err(x) = std::fs::remove_file(ruta(&e)) { self.estado = format!("No se pudo quitar: {x}"); } self.borrar = None; self.revisar(); } else { self.borrar = Some(e); } } }
-            if c { self.sel = i; self.eligio = true; self.corre = 0.0; self.borrar = None; }
+        let l = &mut self.l; l.pasos(m);
+        m.interfaz.mando = true; m.interfaz.tema = piel::tema(0); self.pieles.usar(2);
+        let t = m.pintor.tamano(); m.limpiar(Color::hex(0x14282a));
+        let k = (t.x / 320.0).max(t.y / 180.0); m.pintor.imagen(&self.fondo, rect((t.x - 320.0 * k) / 2.0, t.y - 180.0 * k, 320.0 * k, 180.0 * k), rect(0.0, 0.0, 1.0, 1.0), 0.0, Color::BLANCO);
+        // ---- izquierda: jugar, y con qué versión
+        let r = rect(24.0, 24.0, 372.0, t.y - 48.0); m.ui().panel(r); let (x, w) = (r.x + 28.0, r.w - 56.0);
+        logo(&mut m.pintor, v2(r.x + 66.0, r.y + 64.0)); m.pintor.texto_peso("Nalcaria", v2(r.x + 114.0, r.y + 42.0), 28.0, 1.0, TIZA, Alinear::Izquierda);
+        let dato = if !l.estado.is_empty() { l.estado.clone() } else if l.sel == 0 && l.puesta.first() == Some(&true) { "Estás al día".into() } else { "Un mundo de cubos del sur del mundo".into() };
+        m.pintor.texto(&dato, v2(r.x + 115.0, r.y + 82.0), 9.0, if l.estado.is_empty() { GRIS } else { ORO }, Alinear::Izquierda);
+        let q = rect(x, r.y + 116.0, w, 68.0); let i = l.sel;
+        if let Some((e, tam, _)) = &l.baja {
+            let k = (red::en_disco(&red::parcial(&ruta(e))) as f32 / (*tam).max(1) as f32).min(1.0); m.ui().hueco(q);
+            m.pintor.texto_peso(&format!("Bajando la {} · {:.0} %", e.trim_start_matches('v'), k * 100.0), v2(q.centro().x, q.y + 16.0), 11.0, 0.6, TIZA, Alinear::Centro); m.ui().avance(rect(q.x + 16.0, q.y + 40.0, q.w - 32.0, 16.0), k);
+        } else if let Some(v) = l.v.get(i) {
+            let t = if l.puesta[i] { format!("Jugar {}", v.numero()) } else { format!("Bajar y jugar {}", v.numero()) };
+            if m.ui().boton(&t, q, Estilo::Principal) { if l.puesta[i] { l.jugar(i, m); } else { l.jugar_al_llegar = true; l.bajar(i); } }
+        } else { m.ui().hueco(q); m.ui().etiqueta(if l.busca.is_some() { "Buscando versiones…" } else { "Sin versiones: revisa tu internet" }, q.centro() - v2(0.0, 5.0), 10.0, Alinear::Centro); }
+        if m.ui().boton(if l.anfitrion.is_some() { "Bajando la app de servidores…" } else { "Abrir un servidor para mis amigos" }, rect(x, q.abajo() + 12.0, w, 46.0), Estilo::Normal) { l.hostear(); }
+        let y = q.abajo() + 78.0; m.ui().titulo("Versiones", v2(x, y), 11.5, Alinear::Izquierda);
+        if l.busca.is_none() && m.ui().boton("Buscar nuevas", rect(x + w - 124.0, y - 12.0, 124.0, 34.0), Estilo::Fantasma) { l.buscar(); }
+        let z = rect(x, y + 28.0, w, r.abajo() - 82.0 - y - 28.0); m.ui().hueco(z); let z = z.crecer(-6.0); let n = l.v.len();
+        let baja = m.rodar(&mut self.rod, z, 54.0, n as f32 * 60.0 - 6.0); m.pintor.recortar(Some(z)); m.interfaz.corte = Some(z);
+        for i in 0..n {
+            let q = rect(z.x, z.y + i as f32 * 60.0 - baja, z.w - 12.0, 54.0); if !q.toca(&z) { continue; }
+            let (e, n, f) = (l.v[i].etiqueta.clone(), l.v[i].numero().to_string(), fecha(&l.v[i].fecha)); let quitable = l.puesta[i] && l.baja.is_none(); let mut u = m.ui();
+            let (_, c) = u.ficha(&e, if quitable { rect(q.x, q.y, q.w - 88.0, q.h) } else { q }, i == l.sel);
+            u.titulo(&n, v2(q.x + 14.0, q.y + 12.0), 11.5, Alinear::Izquierda); let d = match (i, l.puesta[i]) { (0, _) => "la última", (_, true) => "instalada", _ => "sin bajar" };
+            u.etiqueta(&if f.is_empty() { d.to_string() } else { format!("{f} · {d}") }, v2(q.x + 14.0, q.y + 33.0), 8.6, Alinear::Izquierda);
+            if quitable { let seguro = l.borrar.as_ref() == Some(&e); if u.boton(if seguro { "¿Seguro?" } else { "Quitar" }, rect(q.derecha() - 82.0, q.y + 9.0, 82.0, 36.0), if seguro { Estilo::Peligro } else { Estilo::Fantasma }) { if seguro { if let Err(x) = std::fs::remove_file(ruta(&e)) { l.estado = format!("No se pudo quitar: {x}"); } l.borrar = None; l.revisar(); break; } l.borrar = Some(e.clone()); } }
+            if c { l.sel = i; l.eligio = true; self.rod2 = Default::default(); l.borrar = None; }
         }
-        m.pintor.recortar(None);
-        if self.sel > 0 { m.pintor.parrafo("Las versiones anteriores guardan sus mundos aparte, para no dañar los nuevos.", v2(36.0, t.y - 94.0), 8.2, 328.0, CREMA.alfa(0.6)); }
-        if !self.estado.is_empty() { m.pintor.texto(&self.estado, v2(36.0, t.y - 58.0), 8.4, COBRE, Alinear::Izquierda); }
-        if self.busca.is_none() && m.ui().boton("Buscar actualizaciones", rect(36.0, t.y - 44.0, 200.0, 32.0), Estilo::Fantasma) { self.buscar(); }
-        if m.ui().boton("Mis capturas", rect(240.0, t.y - 44.0, 124.0, 32.0), Estilo::Fantasma) { let d = raiz().join("capturas"); let _ = std::fs::create_dir_all(&d); let _ = std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" }).arg(d).spawn(); }
-        // novedades de la versión elegida
-        let r = rect(430.0, 28.0, t.x - 460.0, t.y - 120.0);
-        if m.ui().boton(if self.anfitrion.is_some() { "Bajando…" } else { "Abrir un servidor para jugar con amigos" }, rect(430.0, t.y - 78.0, t.x - 460.0, 48.0), Estilo::Normal) { self.hostear(); }
-        m.ui().panel(r);
-        let Some(v) = self.v.get(self.sel) else { m.ui().titulo("Novedades", v2(r.x + 28.0, r.y + 26.0), 16.0, Alinear::Izquierda); return };
-        m.ui().titulo(&format!("Novedades de la {}", v.numero()), v2(r.x + 28.0, r.y + 26.0), 16.0, Alinear::Izquierda);
-        let z = rect(r.x + 20.0, r.y + 66.0, r.w - 40.0, r.h - 86.0);
-        if z.contiene(m.mouse()) { self.corre -= m.entrada.rueda * 48.0; }
-        m.pintor.recortar(Some(z));
-        let mut y = z.y + 4.0 - self.corre;
-        for l in if v.notas.trim().is_empty() { "Sin notas para esta versión." } else { &v.notas }.lines() {
-            let l = l.trim();
-            if let Some(x) = l.strip_prefix("- ").or(l.strip_prefix("* ")) { m.pintor.circulo(v2(z.x + 13.0, y + 6.0), 2.6, COBRE); y += m.pintor.parrafo(x, v2(z.x + 28.0, y), 10.2, z.w - 40.0, CREMA) + 9.0; }
-            else if !l.is_empty() { y += m.pintor.parrafo(l.trim_start_matches(['#', ' ']), v2(z.x + 8.0, y), 10.6, z.w - 20.0, CREMA.alfa(0.9)) + 9.0; }
+        m.interfaz.corte = None; m.pintor.recortar(None);
+        let y = r.abajo() - 68.0; let an = (w - 12.0) / 2.0;
+        if m.ui().boton("Mis capturas", rect(x, y, an, 44.0), Estilo::Normal) { abrir_carpeta("capturas"); }
+        if m.ui().boton("Mis texturas", rect(x + an + 12.0, y, an, 44.0), Estilo::Normal) { abrir_carpeta("texturas"); }
+        // ---- derecha: qué trae la versión elegida
+        let r = rect(420.0, 24.0, t.x - 444.0, ((t.y - 48.0) * 0.66).max(360.0)); m.ui().panel(r); let Some(v) = l.v.get(l.sel) else { m.ui().titulo("Novedades", v2(r.x + 30.0, r.y + 32.0), 16.0, Alinear::Izquierda); return };
+        m.ui().titulo(&format!("Qué trae la {}", v.numero()), v2(r.x + 30.0, r.y + 32.0), 16.0, Alinear::Izquierda);
+        if l.sel > 0 { m.ui().etiqueta("Las versiones anteriores guardan sus mundos aparte", v2(r.x + 30.0, r.y + 58.0), 9.0, Alinear::Izquierda); }
+        let z = rect(r.x + 24.0, r.y + 78.0, r.w - 48.0, r.h - 102.0); m.ui().hueco(z); let z = z.crecer(-14.0);
+        let baja = m.rodar(&mut self.rod2, z, 0.0, self.alto.max(z.h)); m.pintor.recortar(Some(z)); let mut y = z.y + 2.0 - baja;
+        for q in if v.notas.trim().is_empty() { "Sin notas para esta versión." } else { &v.notas }.lines() {
+            let q = q.trim();
+            if let Some(x) = q.strip_prefix("- ").or(q.strip_prefix("* ")) { m.pintor.caja(rect(z.x + 6.0, y + 3.0, 5.0, 5.0), ORO); y += m.pintor.parrafo(x, v2(z.x + 24.0, y), 10.2, z.w - 44.0, TIZA) + 9.0; }
+            else if !q.is_empty() { y += m.pintor.parrafo(q.trim_start_matches(['#', ' ']), v2(z.x + 4.0, y), 10.6, z.w - 24.0, GRIS) + 9.0; }
         }
-        m.pintor.recortar(None);
-        self.corre = self.corre.clamp(0.0, (y + self.corre - z.y - z.h).max(0.0));
+        m.pintor.recortar(None); self.alto = y + baja - z.y;
     }
 }
-fn main() { puelche::ejecutar(Config { titulo: "Nalcaria Launcher".into(), ancho: 1040, alto: 640, sonido: false, ..Default::default() }, |_| Ok(Lanzador::nuevo())); }
+fn main() { puelche::ejecutar(Config { titulo: "Nalcaria Launcher".into(), ancho: 1080, alto: 680, sonido: false, ..Default::default() }, |_| Ok(Ventana { l: Lanzador::nuevo(), fondo: paisaje(), pieles: Textura::arreglo(piel::L, &(0..piel::PIEZAS).map(piel::dibujar).collect::<Vec<_>>()), rod: Default::default(), rod2: Default::default(), alto: 0.0 })); }

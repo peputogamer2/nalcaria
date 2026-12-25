@@ -91,10 +91,10 @@ impl Modelos {
         } else if d.forma == Figura::Mueble {
             let otra = con_estado(b, estado(b) | muebles::OTRA);
             let mitades: Vec<(Bloque, Vec3)> = match muebles::modo(b) { muebles::Modo::Alto => vec![(b, Vec3::CERO), (otra, v3(0.0, 1.0, 0.0))], muebles::Modo::Largo => vec![(b, Vec3::CERO), (otra, v3(0.0, 0.0, 1.0))], muebles::Modo::Conecta if !muebles::es(b, muebles::F::Mesa) => vec![(con_estado(b, 0b1010), Vec3::CERO)], _ => vec![(b, Vec3::CERO)] };
-            for (b, o) in mitades { for q in muebles::piezas(b).0 { for (n, p, uv) in muebles::caras(q) {
+            for (b, o) in mitades { for q in muebles::piezas(b).0 { for (cara, (n, p, uv)) in muebles::caras(q).into_iter().enumerate() {
                 let e = (0..3).find(|e| n[*e] != 0).unwrap();
                 if (0..3).any(|k| k != e && q.a[k] == q.b[k]) { continue; }
-                v.push(CaraMini { p: p.map(|p| v3(p[0] as f32, p[1] as f32, p[2] as f32) / 16.0 + o), n: v3(n[0] as f32, n[1] as f32, n[2] as f32), uv: uv.map(|u| [u[0] as f32 / 16.0, u[1] as f32 / 16.0]), capa: q.t as u32 as f32, tinte, brilla: q.brilla });
+                v.push(CaraMini { p: p.map(|p| v3(p[0] as f32, p[1] as f32, p[2] as f32) / 16.0 + o + v3(n[0] as f32, n[1] as f32, n[2] as f32) * (q.sep[cara] as f32 * muebles::SEPARA)), n: v3(n[0] as f32, n[1] as f32, n[2] as f32), uv: uv.map(|u| [u[0] as f32 / 16.0, u[1] as f32 / 16.0]), capa: q.t as u32 as f32, tinte, brilla: q.brilla });
             } } }
             // al centro, y achicado si sobresale
             let (mut lo, mut hi) = (v3(9.0, 9.0, 9.0), v3(-9.0, -9.0, -9.0));

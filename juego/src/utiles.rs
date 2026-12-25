@@ -13,10 +13,17 @@ pub fn util(b: Bloque) -> Option<(Clase, u8)> {
 }
 /// Se gasta con el uso y va de a uno: su «cantidad» es lo que le queda, de 1 a 99.
 pub fn se_gasta(b: Bloque) -> bool { util(b).is_some() || coraza(b) > 0.0 || b == CHISPERO }
-/// Puntos de defensa. Cada uno quita 4 % del daño.
-pub fn coraza(b: Bloque) -> f32 { match b { MANTA_CUERO => 7.0, CORAZA_COBRE => 11.0, CORAZA_HIERRO => 15.0, CORAZA_LITIO => 20.0, _ => 0.0 } }
+/// Dónde va una prenda (sombrero, pecho, pantalón, zapatillas) y de qué es (cuero, cobre, hierro, litio).
+pub fn prenda(b: Bloque) -> Option<(usize, usize)> {
+    Some(match b { MANTA_CUERO => (1, 0), CORAZA_COBRE => (1, 1), CORAZA_HIERRO => (1, 2), CORAZA_LITIO => (1, 3), SOMBRERO_CUERO..=ZAPATILLAS_LITIO => { let i = (b - SOMBRERO_CUERO) as usize; ([0, 2, 3][i % 3], i / 3) } _ => return None })
+}
+/// Puntos de defensa de cada prenda: los de Minecraft (cuero, cobre, hierro y diamante).
+pub fn coraza(b: Bloque) -> f32 { prenda(b).map_or(0.0, |(k, m)| [[1.0, 3.0, 2.0, 1.0], [2.0, 4.0, 3.0, 1.0], [2.0, 6.0, 5.0, 2.0], [3.0, 8.0, 6.0, 3.0]][m][k]) }
+pub fn dureza(b: Bloque) -> f32 { if prenda(b).is_some_and(|p| p.1 == 3) { 2.0 } else { 0.0 } }
+/// Lo que queda de un golpe después de la ropa. Fórmula de Minecraft Java.
+pub fn amortiguar(dano: f32, (d, r): (f32, f32)) -> f32 { dano * (1.0 - (d / 5.0).max(d - 4.0 * dano / (r + 8.0)).min(20.0) / 25.0) }
 /// Usos que aguanta.
-pub fn aguante(b: Bloque) -> f32 { match util(b) { Some((_, n)) => [59.0, 131.0, 190.0, 250.0, 1561.0][n as usize - 1], None => match b { MANTA_CUERO => 80.0, CORAZA_COBRE => 165.0, CORAZA_HIERRO => 240.0, CHISPERO => 64.0, _ => 528.0 } } }
+pub fn aguante(b: Bloque) -> f32 { match util(b) { Some((_, n)) => [59.0, 131.0, 190.0, 250.0, 1561.0][n as usize - 1], None => match prenda(b) { Some((k, m)) => [[55.0, 80.0, 75.0, 65.0], [121.0, 176.0, 165.0, 143.0], [165.0, 240.0, 225.0, 195.0], [363.0, 528.0, 495.0, 429.0]][m][k], None => 64.0 } } }
 /// (daño, golpes por segundo)
 pub fn golpe(b: Option<Bloque>) -> (f32, f32) {
     match b.and_then(util) {
@@ -72,9 +79,13 @@ pub static UTILES: LazyLock<Vec<Receta>> = LazyLock::new(|| {
     for (k, m) in [TABLAS_LENGA, ROCA, LINGOTE_COBRE, LINGOTE_HIERRO, LITIO].into_iter().enumerate() {
         for (c, (n, palos)) in [(3, 2), (3, 2), (1, 2), (2, 2), (2, 1)].into_iter().enumerate() { v.push(r(&[(m, n), (PALO, palos)], PICOTA_LENGA + k as u16 * 5 + c as u16, 99, None)); }
     }
+    // un juego de ropa por material: 5 + 8 + 7 + 4, como en Minecraft
+    for (k, m) in [CUERO, LINGOTE_COBRE, LINGOTE_HIERRO, LITIO].into_iter().enumerate() { let k = k as u16; for (n, da) in [(5, SOMBRERO_CUERO + k * 3), (8, [MANTA_CUERO, CORAZA_COBRE, CORAZA_HIERRO, CORAZA_LITIO][k as usize]), (7, PANTALON_CUERO + k * 3), (4, ZAPATILLAS_CUERO + k * 3)] { v.push(r(&[(m, n)], da, 99, None)); } }
+    v.push(r(&[(CUERO, 3), (LANA, 1)], PELOTA, 1, None));
+    v.push(r(&[(TABLAS_LENGA, 3), (PALO, 3)], muebles::mueble(F::Fogon, 0), 1, None));
     v.extend([
         r(&[(PAN, 1), (LONGANIZA_ASADA, 1), (PEBRE, 1)], CHORIPAN, 2, None), r(&[(PAN, 1), (LONGANIZA_ASADA, 1)], CHORIPAN, 1, None), r(&[(CARNE_CRUDA, 1), (AJI, 1)], LONGANIZA, 2, None), r(&[(CARNE_CRUDA, 1), (MERKEN, 1)], LONGANIZA, 3, None),
-        r(&[(CUERO, 6)], MANTA_CUERO, 99, None), r(&[(LINGOTE_COBRE, 8)], CORAZA_COBRE, 99, None), r(&[(LINGOTE_HIERRO, 8)], CORAZA_HIERRO, 99, None), r(&[(LITIO, 8), (LINGOTE_PLATA, 2)], CORAZA_LITIO, 99, None),
+        r(&[(ESCAMA_MAR, 1), (OBSIDIANA, 4), (LITIO, 4)], UMBRAL_CONFIN, 1, None),
         r(&[(ROCA, 3), (CUERO, 1), (LANA, 1)], BOLEADORAS, 8, None), r(&[(ROCA, 3), (LINGOTE_PLATA, 1), (LANA, 1)], BOLEADORAS, 24, None),
         r(&[(ROCA, 8)], muebles::mueble(F::Horno, 0), 1, None), r(&[(LINGOTE_HIERRO, 3)], BALDE, 1, None), r(&[(LINGOTE_HIERRO, 1), (ROCA, 1)], CHISPERO, 99, None),
         r(&[(SALITRE, 5), (ARENA, 4)], TRONADURA, 1, None), r(&[(TRONADURA, 9), (LINGOTE_HIERRO, 4)], TRONADURA_CHUQUI, 1, None),
@@ -85,6 +96,8 @@ pub static UTILES: LazyLock<Vec<Receta>> = LazyLock::new(|| {
     // en el horno de barro
     for (de, da) in [(VETA_COBRE, LINGOTE_COBRE), (VETA_HIERRO, LINGOTE_HIERRO), (VETA_PLATA, LINGOTE_PLATA), (VETA_ORO, LINGOTE_ORO)] { v.push(r(&[(de, 1), (CARBON, 1)], da, 1, Some(F::Horno))); v.push(r(&[(de, 8), (CARBON, 1)], da, 8, Some(F::Horno))); }
     v.push(r(&[(TRONCO_LENGA, 1), (TABLAS_LENGA, 1)], CARBON, 1, Some(F::Horno)));
+    // la cocina: todo lo que hacen los aparatos también se puede hacer desde el taller
+    for (f, a, n, b, k) in muebles::PROCESOS { v.push(r(&[(*a, *n)], *b, *k, Some(*f))); }
     // todo lo de antes, con un solo ingrediente
     v.extend(RECETAS.iter().map(|x| Receta { de: vec![(x.0, x.1)], da: x.2, n: x.3, junto: None }));
     v
@@ -92,6 +105,12 @@ pub static UTILES: LazyLock<Vec<Receta>> = LazyLock::new(|| {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    #[test]
+    fn la_ropa_protege_como_en_minecraft() {
+        let total = |m: usize| (0..4).map(|k| { let b = if k == 1 { [MANTA_CUERO, CORAZA_COBRE, CORAZA_HIERRO, CORAZA_LITIO][m] } else { SOMBRERO_CUERO + m as u16 * 3 + [0, 0, 1, 2][k] }; assert_eq!(prenda(b), Some((k, m))); coraza(b) }).sum::<f32>();
+        assert_eq!([0, 1, 2, 3].map(total), [7.0, 10.0, 15.0, 20.0]);
+        assert!((amortiguar(10.0, (20.0, 8.0)) - 3.0).abs() < 0.01 && (amortiguar(4.0, (15.0, 0.0)) - 4.0 * (1.0 - 13.0 / 25.0)).abs() < 0.01);
+    }
     #[test]
     fn herramientas_en_orden() {
         assert_eq!((util(PICOTA_LENGA), util(CORVO_LITIO), util(HACHA_COBRE), util(ROCA)), (Some((Clase::Picota, 1)), Some((Clase::Corvo, 5)), Some((Clase::Hacha, 3)), None));
@@ -111,6 +130,6 @@ mod pruebas {
             let nuevos: Vec<Bloque> = UTILES.iter().filter(|r| r.junto.is_none_or(|f| hay.contains(&muebles::mueble(f, 0))) && r.de.iter().all(|d| hay.iter().any(|h| vale(d.0, *h)))).map(|r| r.da).collect();
             hay.extend(nuevos);
         }
-        for b in [UMBRAL_MINCHE, UMBRAL_CESARES, CORVO_LITIO, CORAZA_LITIO] { assert!(hay.contains(&b), "no se puede hacer {}", def(b).nombre); }
+        hay.insert(ESCAMA_MAR); assert!(hay.contains(&LITIO)); for b in [UMBRAL_MINCHE, UMBRAL_CESARES, SOMBRERO_LITIO, ZAPATILLAS_COBRE, CORVO_LITIO, CORAZA_LITIO] { assert!(hay.contains(&b), "no se puede hacer {}", def(b).nombre); }
     }
 }

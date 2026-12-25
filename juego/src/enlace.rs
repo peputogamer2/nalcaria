@@ -53,7 +53,7 @@ impl Partida {
         let f = Ficha::de_texto(&b.ficha);
         let dim: u32 = f.num("dimension", 0);
         p.remota = Some(Box::new(e));
-        p.cambiar_mundo(if dim == MINCHE || dim == CESARES { dim } else { 0 });
+        p.cambiar_mundo(if (MINCHE..=CONFIN).contains(&dim) { dim } else { 0 });
         p.jug.caja.pies = p.mundo.gen.inicio();
         // los nuevos no aparecen unos dentro de otros
         if b.ficha.is_empty() { let id = p.remota.as_ref().map_or(0, |r| r.id); let g = id as f32 * 2.4; p.jug.caja.pies += v3(g.cos(), 0.0, g.sin()) * (1.2 + (id % 5) as f32 * 0.5); }
@@ -131,7 +131,7 @@ impl Partida {
         for g in v.chunks(200) { r.pide(Pide::Pon { v: g.to_vec() }); }
         let v = std::mem::take(&mut self.mundo.pedidos);
         r.reloj_yo -= dt; r.reloj_ficha -= dt; r.reloj_cofres -= dt;
-        if r.reloj_yo <= 0.0 || !v.is_empty() { r.reloj_yo = 0.05; r.pide(Pide::Yo { p: self.jug.caja.pies, v: self.jug.v, giro: self.jug.giro, inc: self.jug.inc, marcas, mano: self.bolsa.actual().unwrap_or(0), salud: self.vida.salud }); }
+        if r.reloj_yo <= 0.0 || !v.is_empty() { r.reloj_yo = 0.05; r.pide(Pide::Yo { p: self.jug.caja.pies, v: self.jug.v, giro: self.jug.giro, inc: self.jug.inc, marcas, mano: self.bolsa.actual().unwrap_or(0), salud: self.vida.salud, ropa: self.bolsa.ropa() }); }
         if !v.is_empty() { r.pide(Pide::Columnas { v }); }
         if r.reloj_cofres <= 0.0 {
             r.reloj_cofres = 0.15;

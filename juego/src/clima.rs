@@ -21,10 +21,10 @@ pub fn frente(semilla: u64, t: f32) -> f32 {
 /// Desde qué carga empieza a precipitar en cada zona. Sobre 1 no llueve nunca.
 fn umbral(b: Bioma) -> f32 {
     use Bioma::*;
-    match b { Chiloe | SelvaValdiviana | CampoDeHielo => 0.42, Arrayanes | PatagoniaNevada => 0.48, Araucania | BosqueDeLengas | Cordillera | Oceano => 0.54, Pradera | Playa | Volcan => 0.62, ValleCentral | Estepa => 0.66, MatorralCentral => 0.7, Altiplano => 0.78, DesiertoFlorido => 0.86, DesiertoAtacama | Salar | MincheMapu | CiudadCesares => 2.0 }
+    match b { Turbera | Alerzal | Chiloe | SelvaValdiviana | CampoDeHielo => 0.42, Arrayanes | PatagoniaNevada => 0.48, Araucania | BosqueDeLengas | Cordillera | Oceano | Andes | Torres => 0.54, Pradera | Playa | Volcan => 0.62, PalmarOcoa | ValleCentral | Estepa => 0.66, MatorralCentral => 0.7, Altiplano | Geiseres => 0.78, DesiertoFlorido => 0.86, DesiertoAtacama | Salar | MincheMapu | CiudadCesares | Confin | ValleLuna => 2.0 }
 }
 /// ¿Cae nieve en vez de lluvia?
-pub fn nieva(b: Bioma, y: i32) -> bool { matches!(b, Bioma::PatagoniaNevada | Bioma::CampoDeHielo) || y > if matches!(b, Bioma::BosqueDeLengas | Bioma::Estepa) { MAR + 34 } else { MAR + 56 } }
+pub fn nieva(b: Bioma, y: i32) -> bool { matches!(b, Bioma::PatagoniaNevada | Bioma::CampoDeHielo) || y > if matches!(b, Bioma::BosqueDeLengas | Bioma::Estepa | Bioma::Torres | Bioma::Turbera) { MAR + 34 } else if b == Bioma::Andes { 130 } else { MAR + 56 } }
 pub fn capas(b: Bloque) -> u16 { if muebles::es(b, F::Nevada) { (estado(b) >> 2) + 1 } else { 0 } }
 /// Capa de nieve de `n` octavos de bloque.
 pub fn capa(n: u16) -> Bloque { con_estado(mueble(F::Nevada, 0), (n.clamp(1, 8) - 1) << 2) }

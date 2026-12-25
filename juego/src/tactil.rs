@@ -21,7 +21,6 @@ pub struct Tactil { dedos: Vec<Dedito>, picando: Option<u32>, pub dedo: Option<V
 
 const RADIO: f32 = 58.0;
 /// Segundos con el dedo quieto para empezar a romper, y cuánto puede temblar sin contar como movimiento.
-const MANTENER: f32 = 0.27;
 const QUIETO: f32 = 14.0;
 
 /// Dónde va cada botón: (uso, centro, radio). Se adapta al ancho de pantalla, al tamaño elegido y a los zurdos.
@@ -77,10 +76,10 @@ impl Mando {
 impl Tactil {
     /// Círculo bajo el dedo: se cierra al apoyar y luego se llena mientras se rompe el bloque.
     pub fn cursor(&self, g: &mut Pintor, progreso: f32) {
-        let (claro, cobre) = (Color::hex(0xf4ecdc), Color::hex(0xe08a4c));
+        let (claro, cobre) = (crate::piel::TIZA, Color::hex(0xe0a030));
         if let Some((c, k)) = self.toque { if k > 0.25 { g.anillo(c, 62.0 - 14.0 * k, 3.0, claro.alfa(0.55 * k)); } }
         let Some(c) = self.dedo else { return };
-        g.anillo(c, 50.0, 6.5, Color::hex(0x101d23).alfa(0.45)); g.anillo(c, 49.0, 3.0, claro.alfa(0.9)); g.circulo(c, 5.0, claro.alfa(0.9));
+        g.anillo(c, 50.0, 6.5, Color::hex(0x101c18).alfa(0.45)); g.anillo(c, 49.0, 3.0, claro.alfa(0.9)); g.circulo(c, 5.0, claro.alfa(0.9));
         let n = (progreso.clamp(0.0, 1.0) * 60.0) as i32;
         for i in 0..n { let z = i as f32 / 60.0 * std::f32::consts::TAU - 1.5708; g.circulo(c + v2(z.cos(), z.sin()) * 48.0, 3.6, cobre); }
     }
@@ -145,7 +144,7 @@ impl Tactil {
                         if !pica || puede || rapido { q.movido = true; if pica { self.picando = None; } }
                     }
                     let q = &self.dedos[i]; let pica = self.picando == Some(d.id);
-                    let falta = if !q.movido { MANTENER } else if puede { 0.8 } else { 0.5 };
+                    let falta = if !q.movido { op.rompe } else if puede { 0.8 } else { 0.5 };
                     let k = ((d.edad - q.desde) / falta).min(1.0);
                     let punto = op.gestos.then(|| v2(q.ancla.x / t.x * 2.0 - 1.0, 1.0 - q.ancla.y / t.y * 2.0));
                     if d.soltado && !d.cancelado && d.edad < 0.26 && !q.movido && !pica { m.colocar_nuevo = true; m.punto = punto; }
@@ -170,7 +169,7 @@ impl Tactil {
 
     pub fn dibujar(&self, g: &mut Pintor, op: &Opciones, vuela: bool, puede: bool) {
         let t = g.tamano();
-        let (claro, cobre, fondo) = (Color::hex(0xf4ecdc), Color::hex(0xe08a4c), Color::hex(0x101d23));
+        let (claro, cobre, fondo) = (crate::piel::TIZA, Color::hex(0xe0a030), Color::hex(0x101c18));
         let (base, pos) = self.palanca.unwrap_or_else(|| { let b = centro_palanca(t, op); (b, b) });
         let a = if self.palanca.is_some() { 1.0 } else { 0.55 };
         g.circulo(base, RADIO, fondo.alfa(0.32 * a)); g.anillo(base, RADIO, 2.0, if self.corre { cobre } else { claro }.alfa(0.5 * a));
@@ -181,9 +180,9 @@ impl Tactil {
         if let Some(q) = self.trato { let r = boton_trato(t); let ap = self.activo(Uso::Tratar); g.caja_redonda(r, 20.0, if ap { cobre } else { fondo.alfa(0.78) }); g.borde(r, 20.0, 1.6, claro.alfa(0.6)); g.texto(q, v2(r.centro().x, r.centro().y - 5.0), 10.5, claro, Alinear::Centro); }
         for (u, c, r) in botones(t, op, vuela, puede) {
             let ap = self.activo(u) || (u == Uso::Volar && vuela) || (u == Uso::Correr && self.fijo);
-            g.circulo(c, r, if ap { cobre.alfa(0.72) } else { fondo.alfa(0.42) });
-            g.anillo(c, r, 1.6, claro.alfa(if ap { 0.9 } else { 0.42 }));
-            let q = claro.alfa(0.92);
+            g.circulo(c, r, if ap { cobre.alfa(0.72) } else { fondo.alfa(0.55 * op.opaco) });
+            g.anillo(c, r, 1.6, claro.alfa(if ap { 0.9 } else { 0.55 * op.opaco }));
+            let q = claro.alfa((op.opaco + 0.15).min(1.0));
             let k = r / 40.0;
             let p = |x: f32, y: f32| c + v2(x, y) * k;
             let gr = (3.4 * k).max(2.0);

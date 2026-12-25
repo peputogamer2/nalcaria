@@ -44,7 +44,7 @@ pub fn leer_columna(dir: &Path, c: (i32, i32)) -> Option<Vec<Bloque>> {
     }
     // en las cuevas de la 0.1 había roca ardiente donde ahora hay lava
     if !nuevo { for q in b.iter_mut().take(256 * 10) { if *q == ARDIENTE { *q = LAVA; } } }
-    let bien = if nuevo { !b.is_empty() && b.len() % 256 == 0 && b.len() <= 256 * ALTO } else { b.len() == 256 * ALTO };
+    let bien = if nuevo { !b.is_empty() && b.len() % 256 == 0 && b.len() <= 256 * ALTO } else { b.len() == 256 * 192 };
     bien.then_some(b) // un archivo dañado se ignora y la columna se genera de nuevo
 }
 /// Partidas existentes, la más reciente primero.

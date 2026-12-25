@@ -4,8 +4,11 @@ use juego_nalcaria::{protocolo::nombre_valido, servidor::{self, Ajustes, Dificul
 use puelche::prelude::*;
 use std::path::{Path, PathBuf};
 
-const COBRE: Color = Color::hex(0xe08a4c);
-const CREMA: Color = Color::hex(0xf4ecdc);
+use juego_nalcaria::piel;
+const COBRE: Color = piel::AMARILLO;
+const CREMA: Color = piel::TIZA;
+struct Ventana { a: App, pieles: Textura }
+impl Juego for Ventana { fn cuadro(&mut self, m: &mut Motor) { m.interfaz.tema = piel::tema(0); self.pieles.usar(2); self.a.cuadro(m); } fn cerrar(&mut self, m: &mut Motor) { self.a.cerrar(m); } }
 fn raiz() -> PathBuf { puelche::plataforma::carpeta_datos("Nalcaria").join("servidores") }
 fn copiar(a: &Path, b: &Path) -> std::io::Result<()> { std::fs::create_dir_all(b)?; for e in std::fs::read_dir(a)?.flatten() { let (p, q) = (e.path(), b.join(e.file_name())); if p.is_dir() { copiar(&p, &q)?; } else { std::fs::copy(&p, &q)?; } } Ok(()) }
 fn carpeta(nombre: &str) -> PathBuf { let base: String = nombre.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect(); let (mut d, mut n) = (raiz().join(&base), 2); while d.exists() { d = raiz().join(format!("{base}-{n}")); n += 1; } d }
@@ -41,23 +44,22 @@ impl Juego for App {
         if self.reloj < 0.0 { self.reloj = 0.25; if let Some(g) = &self.mango { self.estado = g.mirar(); if !g.andando() { self.mango = None; self.aviso = "El servidor se detuvo".into(); } } }
         let t = m.pintor.tamano();
         let anda = self.mango.is_some();
-        m.limpiar(Color::hex(0x14232a));
-        m.pintor.degradado(rect(0.0, 0.0, t.x, t.y), Color::hex(0x1d343e), Color::hex(0x101b20));
+        m.limpiar(Color::hex(0x16261f));
+        m.pintor.degradado(rect(0.0, 0.0, t.x, t.y), Color::hex(0x24403a), Color::hex(0x14241e));
         // izquierda: servidores
-        m.pintor.caja(rect(0.0, 0.0, 270.0, t.y), Color::hex(0x0e1c22).alfa(0.95)); m.pintor.caja(rect(270.0, 0.0, 2.0, t.y), COBRE);
+        m.ui().panel(rect(6.0, 6.0, 262.0, t.y - 12.0)); m.ui().panel(rect(276.0, 6.0, 376.0, t.y - 12.0));
         m.pintor.texto_peso("Nalcaria", v2(28.0, 26.0), 20.0, 1.0, CREMA, Alinear::Izquierda); m.pintor.texto(concat!("Servidor ", env!("CARGO_PKG_VERSION")), v2(30.0, 56.0), 9.0, CREMA.alfa(0.6), Alinear::Izquierda);
         let mut elige = None;
         for (i, a) in self.lista.iter().enumerate().take(((t.y - 260.0) / 52.0) as usize) {
             let r = rect(20.0, 90.0 + i as f32 * 52.0, 230.0, 46.0);
-            let mut u = m.ui(); let (s, c) = u.zona(&format!("s{i}"), r);
-            u.p.caja_redonda(r, 9.0, Color::hex(if s { 0x2f444f } else { 0x203038 })); if i == self.sel { u.p.borde(r, 9.0, 2.0, COBRE); }
+            let mut u = m.ui(); let (_, c) = u.ficha(&format!("s{i}"), r, i == self.sel);
             u.p.circulo(v2(r.x + 17.0, r.y + 23.0), 4.5, if anda && i == self.sel { Color::hex(0x5fd08a) } else { Color::hex(0x5a666c) });
             u.titulo(&a.nombre, v2(r.x + 32.0, r.y + 16.0), 10.4, Alinear::Izquierda);
             if c && !anda { elige = Some(i); }
         }
         if let Some(i) = elige { let _ = self.anotar(); self.elegir(i); }
         if !anda {
-            if m.ui().boton("Nuevo servidor", rect(20.0, t.y - 148.0, 230.0, 42.0), Estilo::Principal) { let _ = self.anotar(); self.crear("Servidor nuevo", None); }
+            if m.ui().boton("Nuevo servidor", rect(20.0, t.y - 148.0, 230.0, 42.0), Estilo::Normal) { let _ = self.anotar(); self.crear("Servidor nuevo", None); }
             if m.ui().boton("Usar un mundo mío", rect(20.0, t.y - 98.0, 230.0, 38.0), Estilo::Normal) { let _ = self.anotar(); self.propios = Some(servidor::mundos_propios()); }
             if let Some(a) = self.lista.get(self.sel) { let d = a.dir.clone(); if m.ui().boton(if self.borrar { "¿Seguro? Se borra el mundo" } else { "Borrar este" }, rect(20.0, t.y - 52.0, 230.0, 34.0), if self.borrar { Estilo::Peligro } else { Estilo::Fantasma }) { if self.borrar { if let Err(e) = std::fs::remove_dir_all(&d) { self.aviso = format!("No se pudo borrar: {e}"); } self.borrar = false; self.sel = 0; self.leer(); } else { self.borrar = true; } } }
         }
@@ -69,7 +71,7 @@ impl Juego for App {
                 u.titulo(&a.nombre, v2(x, 32.0), 16.0, Alinear::Izquierda);
                 u.etiqueta(&format!("{} de {} jugando · {:.1} ms por vuelta · {} columnas", self.estado.gente.len(), a.max, self.estado.ms, self.estado.columnas), v2(x, 62.0), 9.0, Alinear::Izquierda);
                 u.titulo("Dirección", v2(x, 98.0), 11.0, Alinear::Izquierda);
-                let r = rect(x, 118.0, w, 44.0); u.p.caja_redonda(r, 9.0, Color::hex(0x203038)); u.p.texto_peso(&format!("{}:{}", self.ip, a.puerto), v2(r.x + r.w / 2.0, r.y + 16.0), 12.5, 0.7, COBRE, Alinear::Centro);
+                let r = rect(x, 118.0, w, 44.0); u.hueco(r); u.p.texto_peso(&format!("{}:{}", self.ip, a.puerto), v2(r.x + r.w / 2.0, r.y + 16.0), 12.5, 0.7, COBRE, Alinear::Centro);
                 let col = u.e.tema.apagado;
                 u.p.parrafo("Quienes estén en tu misma red lo ven solo, en Multijugador. Para amigos de otras casas, abre el puerto en tu router (TCP) y dales tu dirección pública; si tu compañía no lo permite, sirve arrendar un servidor.", v2(x, 174.0), 8.8, w, col);
                 u.titulo("Conectados", v2(x, 262.0), 11.0, Alinear::Izquierda);
@@ -82,9 +84,9 @@ impl Juego for App {
                 u.etiqueta("Nombre", v2(x, 66.0), 9.0, Alinear::Izquierda); u.campo("nombre", rect(x, 82.0, w, 38.0), &mut a.nombre, "Mi servidor", 32);
                 u.etiqueta("Puerto", v2(x, 130.0), 9.0, Alinear::Izquierda); u.campo("puerto", rect(x, 146.0, 100.0, 38.0), &mut self.puerto, "25700", 5);
                 u.etiqueta("Clave (opcional)", v2(x + 114.0, 130.0), 9.0, Alinear::Izquierda); u.campo("clave", rect(x + 114.0, 146.0, w - 114.0, 38.0), &mut a.clave, "Sin clave", 30);
-                for (i, (o, n)) in [(Modo::Supervivencia, "Supervivencia"), (Modo::Exploracion, "Exploración"), (Modo::Libre, "Libre")].into_iter().enumerate() { if u.boton(n, rect(x + i as f32 * 111.0, 198.0, 107.0, 36.0), if a.modo == o { Estilo::Principal } else { Estilo::Normal }) { a.modo = o; } }
+                const M: [Modo; 3] = [Modo::Supervivencia, Modo::Exploracion, Modo::Libre]; let mut i = M.iter().position(|q| *q == a.modo).unwrap_or(0); if u.opcion("Modo", rect(x, 196.0, w, 40.0), &["Supervivencia", "Exploración", "Libre"], &mut i) { a.modo = M[i]; }
                 u.interruptor("Los jugadores pueden pegarse", rect(x, 242.0, w, 28.0), &mut a.pvp);
-                for (i, d) in Dificultad::TODAS.into_iter().enumerate() { if u.boton(d.nombre(), rect(x + i as f32 * 66.4, 276.0, 63.4, 30.0), if a.dif == d { Estilo::Principal } else { Estilo::Normal }) { a.dif = d; } }
+                let v = Dificultad::TODAS; let mut i = v.iter().position(|q| *q == a.dif).unwrap_or(0); if u.opcion("Dificultad", rect(x, 274.0, w, 38.0), &v.iter().map(|d| d.nombre()).collect::<Vec<_>>(), &mut i) { a.dif = v[i]; }
                 u.deslizador("Jugadores", rect(x, 322.0, w, 34.0), &mut self.max, 1.0, 60.0, 1.0, |v| format!("{v:.0}"));
                 u.deslizador("Distancia que se ve", rect(x, 372.0, w, 34.0), &mut self.radio, 4.0, 14.0, 1.0, |v| format!("{:.0} bloques", v * 16.0));
                 u.etiqueta("Administradores (nombres separados por coma)", v2(x, 416.0), 9.0, Alinear::Izquierda); u.campo("admins", rect(x, 430.0, w, 36.0), &mut self.admin, "mateo, …", 120);
@@ -97,8 +99,8 @@ impl Juego for App {
         }
         if !self.aviso.is_empty() { m.pintor.texto(&self.aviso, v2(x, t.y - 28.0), 9.0, COBRE, Alinear::Izquierda); }
         // derecha: registro y órdenes
-        let r = rect(660.0, 28.0, t.x - 688.0, t.y - 56.0);
-        m.ui().panel(r); m.ui().titulo("Registro", v2(r.x + 20.0, r.y + 18.0), 11.0, Alinear::Izquierda);
+        let r = rect(660.0, 6.0, t.x - 666.0, t.y - 12.0);
+        m.ui().panel(r); m.ui().hueco(rect(r.x + 14.0, r.y + 38.0, r.w - 28.0, r.h - 96.0)); m.ui().titulo("Registro", v2(r.x + 20.0, r.y + 18.0), 11.0, Alinear::Izquierda);
         let z = rect(r.x + 16.0, r.y + 44.0, r.w - 32.0, r.h - 104.0);
         if z.contiene(m.mouse()) { self.corre = (self.corre + m.entrada.rueda * 3.0).clamp(0.0, self.estado.registro.len() as f32); }
         m.pintor.recortar(Some(z));
@@ -122,5 +124,5 @@ impl Juego for App {
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     if a.get(1).map(String::as_str) == Some("--consola") { servidor::consola(a.get(2).map_or_else(|| PathBuf::from("servidor"), PathBuf::from)); return; }
-    puelche::ejecutar(Config { titulo: "Nalcaria Servidor".into(), ancho: 1120, alto: 640, sonido: false, ..Default::default() }, |_| Ok(App::nueva()));
+    puelche::ejecutar(Config { titulo: "Nalcaria Servidor".into(), ancho: 1120, alto: 640, sonido: false, ..Default::default() }, |_| Ok(Ventana { a: App::nueva(), pieles: Textura::arreglo(piel::L, &(0..piel::PIEZAS).map(piel::dibujar).collect::<Vec<_>>()) }));
 }

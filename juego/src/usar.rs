@@ -37,7 +37,7 @@ impl Partida {
             return true;
         } }
         // con las manos en otra cosa, el horno abre el taller para fundir
-        if f == F::Horno && !self.libre { self.taller = true; self.golpe = 1.0; return true; }
+        if matches!(f, F::Horno | F::CocinaLena | F::CocinaGas | F::Parrilla | F::Fogon) && !self.libre { if estado(b) & ACTIVO == 0 { self.estado_de(c, |e| e | ACTIVO); self.apagar.retain(|a| a.0 != c); self.apagar.push((c, 25.0)); sonar(&son.freir, 0.5, 1.0); } self.taller = true; self.estacion = Some(f); self.golpe = 1.0; return true; }
         match FAMILIAS[f as usize].uso {
             Uso::Nada => return false,
             Uso::Abrir => {
@@ -119,6 +119,7 @@ impl Partida {
         let (i, _) = self.fauna.en_mira(self.jug.ojo(), self.jug.dir(), self.mira.map_or(4.0, |i| i.distancia).min(4.0))?;
         let s = &self.fauna.seres[i];
         if s.vecino.is_some() { return Some("Hablar"); }
+        if s.e == crate::fauna::Especie::Pelota { return Some("Recoger"); }
         if s.e.aguante() == 0 { return None; }
         if self.bolsa.actual() == Some(TRIGO) { return Some("Alimentar"); }
         if s.cria > 0.0 || s.da > 0.0 { return None; }
@@ -129,7 +130,7 @@ impl Partida {
         let der = dir.cruz(v3(0.0, 1.0, 0.0)).unitario(); let arr = der.cruz(dir);
         for (a, b) in [(0.0, 0.0), (0.07, 0.0), (-0.07, 0.0), (0.0, 0.07), (0.0, -0.07)] {
             let d = (dir + der * a + arr * b).unitario();
-            let habla = self.fauna.en_mira(self.jug.ojo(), d, tope.min(4.0)).is_some_and(|(i, _)| { let s = &self.fauna.seres[i]; s.vecino.is_some() || (s.e.aguante() == 0 && s.e.fuerza().is_none()) });
+            let habla = self.fauna.en_mira(self.jug.ojo(), d, tope.min(4.0)).is_some_and(|(i, _)| { let s = &self.fauna.seres[i]; s.vecino.is_some() || (s.e != crate::fauna::Especie::Pelota && s.e.aguante() == 0 && s.e.fuerza().is_none()) });
             if self.animal(m, son, dib, d, tope, !habla, habla) { return true; }
         }
         false
@@ -142,6 +143,7 @@ impl Partida {
         if pega {
             self.golpe = 1.0; self.espera = 0.05;
             let e = self.fauna.seres[i].e;
+            if e == crate::fauna::Especie::Pelota { let empuje = if self.jug.corre { 1.5 } else { 1.0 } + dir.y.max(0.0) * 0.5; m.audio.tocar_en(&son.golpe_animal, Bus::Efectos, 0.8, 0.6, p, 26.0); if let Some(r) = &self.remota { r.pide(crate::protocolo::Pide::Pega { id: self.fauna.seres[i].id, dir, dano: 0.0, empuje }); } else { let _ = self.fauna.golpear(i, dir, 0.0, empuje); } return true; }
             let (dano, empuje, critico) = self.fuerza_golpe();
             m.audio.tocar_en(&son.golpe_animal, Bus::Efectos, 0.6, 1.0, p, 20.0); self.fauna.quejar(&m.audio, e, p);
             if let Some(r) = &self.remota { r.pide(crate::protocolo::Pide::Pega { id: self.fauna.seres[i].id, dir, dano, empuje }); if critico { self.chispear(dib, [p.x.floor() as i32, (p.y + 1.0).floor() as i32, p.z.floor() as i32], ORO_PULIDO, 9); } return true; }
@@ -150,6 +152,11 @@ impl Partida {
             if critico && r.is_ok() { self.chispear(dib, [p.x.floor() as i32, (p.y + 1.0).floor() as i32, p.z.floor() as i32], ORO_PULIDO, 9); }
             self.resolver(m, son, e, p, r);
             return true;
+        }
+        if trata && self.fauna.seres[i].e == crate::fauna::Especie::Pelota {
+            if !self.bolsa.cabe(PELOTA) { self.decir("No te queda espacio en la bolsa"); return true; }
+            self.golpe = 1.0; self.espera = 0.3; if let Some(r) = &self.remota { r.pide(crate::protocolo::Pide::Junta { id: self.fauna.seres[i].id }); return true; }
+            if self.fauna.recoger(i) { self.bolsa.agregar(PELOTA, 1); m.audio.tocar(&son.tomar, Bus::Efectos, 0.4, 1.0); } return true;
         }
         if trata { if let Some(t) = self.fauna.hablar(i, self.charla) { self.charla += 1; self.espera = 0.5; self.decir(t); return true; } }
         if let (true, Some(r)) = (trata && self.fauna.seres[i].e.aguante() > 0, &self.remota) { r.pide(crate::protocolo::Pide::Trata { id: self.fauna.seres[i].id, mano: self.bolsa.actual().unwrap_or(0) }); self.golpe = 1.0; self.espera = 0.4; return true; }

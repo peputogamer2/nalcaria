@@ -9,7 +9,7 @@ const L: usize = 48; // la columna y sus 8 vecinas
 const CAPA: usize = L * L;
 
 pub type Vertice = [u32; 2];
-/// Vértice de los muebles, con posición y textura en dieciseisavos: x9 z9 y12 | normal3 u5 v5 capa9 brilla1 | cielo6 luz6 sombra2.
+/// Vértice de los muebles, con posición y textura en dieciseisavos: x9 z9 y12 | normal3 u5 v5 capa9 brilla1 | cielo6 luz6 sombra2 separa3.
 pub type VerticeM = [u32; 3];
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Tramo { pub desde: u32, pub cuads: u32 }
@@ -167,7 +167,7 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
                 let nevada = crate::clima::capas(q);
                 max_cielo = max_cielo.max(cl);
                 let (ps, g) = muebles::piezas(muebles::visto(q, |dx, dz| b[(i + dx as isize + dz as isize * L as isize) as usize]));
-                for p in ps { for (n, qs, uv) in muebles::caras(p) {
+                for p in ps { for (cara, (n, qs, uv)) in muebles::caras(p).into_iter().enumerate() {
                     // una caja sin espesor solo tiene dos caras
                     let eje = (0..3).find(|e| n[*e] != 0).unwrap();
                     if (0..3).any(|e| e != eje && p.a[e] == p.b[e]) { continue; }
@@ -184,7 +184,7 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
                         let w = |j: usize| (p0[j] * 16 + v[j] as i32) as u32;
                         let ao = if v[1] == 0 && k != 2 { 1 } else if v[1] < 4 { 2 } else { 3 };
                         let (cl, l) = if p.brilla { (0, 60) } else { (cl * 4, l * 4) };
-                        if obra || nevada > 0 { &mut s.mueble } else { &mut chicos }.push([w(0) | w(2) << 9 | w(1) << 18, k | (t[0] as u32) << 3 | (t[1] as u32) << 8 | (p.t as u32) << 13 | (p.brilla as u32) << 22, cl | l << 6 | ao << 12]);
+                        if obra || nevada > 0 { &mut s.mueble } else { &mut chicos }.push([w(0) | w(2) << 9 | w(1) << 18, k | (t[0] as u32) << 3 | (t[1] as u32) << 8 | (p.t as u32) << 13 | (p.brilla as u32) << 22, cl | l << 6 | ao << 12 | (p.sep[cara] as u32) << 14]);
                     }
                 } }
                 continue;

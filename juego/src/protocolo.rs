@@ -5,7 +5,7 @@ use puelche::{ficha, mensajes, prelude::*};
 pub use puelche::red::juego::*;
 
 /// Sube cuando cambia algo de este archivo o los bloques: las versiones distintas no se mezclan.
-pub const PROTOCOLO: u32 = 2;
+pub const PROTOCOLO: u32 = 3;
 pub const PUERTO: u16 = 25700;
 /// Cómo se reconocen entre sí los juegos y servidores en la red de la casa.
 pub const SELLO: &str = "NALCARIA";
@@ -13,17 +13,19 @@ pub const SELLO: &str = "NALCARIA";
 ficha!(/// Un animal, vecino o enemigo. `vecino` es pueblo, mujer, oficio y sorteo.
     DSer { id: u32, e: u8, s: u64, vecino: Option<(u8, (bool, (u8, u64)))>, p: Vec3, v: Vec3, giro: f32, marcas: u8, vida: f32 });
 ficha!(/// Un jugador visto por los demás.
-    DOtro { id: u32, p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32 });
+    DOtro { id: u32, p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32, ropa: u16 });
 ficha!(/// Un objeto tirado en el suelo.
     DObjeto { id: u32, b: u16, n: u16, p: Vec3, v: Vec3 });
 mensajes!(Pide {
     Hola { protocolo: u32, nombre: String, llave: u64, clave: String }
     Columnas { v: Vec<(i32, i32)> }
-    Yo { p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32 }
+    Yo { p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32, ropa: u16 }
     Pon { v: Vec<([i32; 3], u16)> }
     Pega { id: u32, dir: Vec3, dano: f32, empuje: f32 }
     PegaA { id: u32, dir: Vec3, dano: f32, empuje: f32 }
     Trata { id: u32, mano: u16 }
+    Cria { e: u8, p: Vec3 }
+    Junta { id: u32 }
     Lanza { p: Vec3, v: Vec3 }
     Roba { id: u32, b: u16, n: u16 }
     Chat { t: String }

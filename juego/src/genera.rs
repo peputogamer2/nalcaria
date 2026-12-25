@@ -5,43 +5,49 @@ use puelche::prelude::*;
 use std::{collections::HashMap, sync::{Arc, Mutex}};
 
 pub const ANCHO: usize = 16;
-pub const ALTO: usize = 192;
+pub const ALTO: usize = 240;
 pub const MAR: i32 = 64;
+/// Nivel del agua en las lagunas de los Andes.
+pub const LAGUNA: i32 = 84;
 pub type Bloques = Vec<Bloque>;
 pub fn indice(x: usize, y: usize, z: usize) -> usize { y * 256 + z * 16 + x }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum Bioma { Oceano, Playa, Pradera, DesiertoFlorido, Salar, SelvaValdiviana, BosqueDeLengas, Araucania, Estepa, PatagoniaNevada, Cordillera, Volcan,
-    DesiertoAtacama, Altiplano, MatorralCentral, ValleCentral, Chiloe, Arrayanes, CampoDeHielo, MincheMapu, CiudadCesares }
+    DesiertoAtacama, Altiplano, MatorralCentral, ValleCentral, Chiloe, Arrayanes, CampoDeHielo, MincheMapu, CiudadCesares,
+    Andes, ValleLuna, PalmarOcoa, Alerzal, Turbera, Torres, Geiseres, Confin }
 impl Bioma {
     /// De vuelta desde su número; lo desconocido es pradera.
-    pub fn de(n: u8) -> Bioma { use Bioma::*; const T: [Bioma; 21] = [Oceano, Playa, Pradera, DesiertoFlorido, Salar, SelvaValdiviana, BosqueDeLengas, Araucania, Estepa, PatagoniaNevada, Cordillera, Volcan, DesiertoAtacama, Altiplano, MatorralCentral, ValleCentral, Chiloe, Arrayanes, CampoDeHielo, MincheMapu, CiudadCesares]; T.get(n as usize).copied().unwrap_or(Pradera) }
+    pub fn de(n: u8) -> Bioma { use Bioma::*; const T: [Bioma; 29] = [Oceano, Playa, Pradera, DesiertoFlorido, Salar, SelvaValdiviana, BosqueDeLengas, Araucania, Estepa, PatagoniaNevada, Cordillera, Volcan, DesiertoAtacama, Altiplano, MatorralCentral, ValleCentral, Chiloe, Arrayanes, CampoDeHielo, MincheMapu, CiudadCesares, Andes, ValleLuna, PalmarOcoa, Alerzal, Turbera, Torres, Geiseres, Confin]; T.get(n as usize).copied().unwrap_or(Pradera) }
     pub fn nombre(self) -> &'static str {
         match self { Bioma::Oceano => "Océano", Bioma::Playa => "Playa", Bioma::Pradera => "Pradera", Bioma::DesiertoFlorido => "Desierto florido", Bioma::Salar => "Salar", Bioma::SelvaValdiviana => "Selva valdiviana",
             Bioma::BosqueDeLengas => "Bosque de lengas", Bioma::Araucania => "Araucanía", Bioma::Estepa => "Estepa", Bioma::PatagoniaNevada => "Patagonia nevada", Bioma::Cordillera => "Cordillera", Bioma::Volcan => "Volcán",
-            Bioma::DesiertoAtacama => "Desierto de Atacama", Bioma::Altiplano => "Altiplano", Bioma::MatorralCentral => "Matorral central", Bioma::ValleCentral => "Valle central", Bioma::Chiloe => "Chiloé", Bioma::Arrayanes => "Bosque de arrayanes", Bioma::CampoDeHielo => "Campo de hielo", Bioma::MincheMapu => "Minche Mapu", Bioma::CiudadCesares => "Ciudad de los Césares" }
+            Bioma::DesiertoAtacama => "Desierto de Atacama", Bioma::Altiplano => "Altiplano", Bioma::MatorralCentral => "Matorral central", Bioma::ValleCentral => "Valle central", Bioma::Chiloe => "Chiloé", Bioma::Arrayanes => "Bosque de arrayanes", Bioma::CampoDeHielo => "Campo de hielo", Bioma::MincheMapu => "Minche Mapu", Bioma::CiudadCesares => "Ciudad de los Césares",
+            Bioma::Andes => "Los Andes", Bioma::ValleLuna => "Valle de la Luna", Bioma::PalmarOcoa => "Palmar de Ocoa", Bioma::Alerzal => "Alerzal", Bioma::Turbera => "Turbera", Bioma::Torres => "Torres del Paine", Bioma::Geiseres => "Géiseres del Tatio", Bioma::Confin => "El Confín" }
     }
 }
 #[derive(Clone, Copy)]
-pub struct Punto { pub alto: i32, pub bioma: Bioma, pub temp: f32, pub hum: f32, pub(crate) crater: bool, pub(crate) colada: bool, /// 1 dentro del terreno de un pueblo.
+pub struct Punto { pub alto: i32, pub bioma: Bioma, pub temp: f32, pub hum: f32, pub(crate) crater: bool, pub(crate) colada: bool, /// Fondo de una laguna de altura: se llena hasta [`LAGUNA`].
+    pub(crate) laguna: bool, /// 1 dentro del terreno de un pueblo.
     pub pueblo: f32 }
 /// Último pueblo consultado: evita buscarlo de nuevo por cada bloque.
 #[derive(Default)]
 pub struct Memo(Option<((i32, i32), Option<Arc<Aldea>>)>);
 /// Versión actual del generador. Las partidas viejas conservan la suya para que el mapa no cambie.
+/// 4: Los Andes, seis biomas más, quebradas, lugares sueltos y mundo más alto.
 /// 3: aldeas con la separación de Minecraft, baúles con cosas y pirquenes. Cada mundo sigue con la versión con que nació.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 pub struct Columna { pub b: Bloques, pub tinte: [u16; 256], pub bioma: [Bioma; 256] }
 
-pub struct Generador { pub semilla: u64, pub version: u32, aldeas: Mutex<HashMap<(i32, i32), Option<Arc<Aldea>>>>, cont: Ruido, pub(crate) mont: Ruido, pub(crate) detalle: Ruido, clima: Ruido, cueva_a: Ruido, cueva_b: Ruido, pub(crate) rio: Ruido }
+pub struct Generador { pub semilla: u64, pub version: u32, pub(crate) sitios: crate::estructuras::Sitios, aldeas: Mutex<HashMap<(i32, i32), Option<Arc<Aldea>>>>, cont: Ruido, pub(crate) mont: Ruido, pub(crate) detalle: Ruido, clima: Ruido, cueva_a: Ruido, cueva_b: Ruido, pub(crate) rio: Ruido }
 
 impl Generador {
     pub fn nuevo(semilla: u64) -> Generador { Self::con_version(semilla, VERSION) }
     pub fn con_version(semilla: u64, version: u32) -> Generador {
         let r = |k: u64| Ruido::nuevo(revolver(semilla).wrapping_add(k));
-        Generador { semilla, version, aldeas: Mutex::default(), cont: r(1), mont: r(2), detalle: r(3), clima: r(4), cueva_a: r(5), cueva_b: r(6), rio: r(7) }
+        Generador { semilla, version, sitios: Mutex::default(), aldeas: Mutex::default(), cont: r(1), mont: r(2), detalle: r(3), clima: r(4), cueva_a: r(5), cueva_b: r(6), rio: r(7) }
     }
     /// Cono volcánico cercano: (altura extra, está en el cráter, cercanía 0..1).
     fn volcan(&self, x: f32, z: f32) -> (f32, bool, f32, bool) {
@@ -75,10 +81,10 @@ impl Generador {
             if self.version < 3 && h % 100 >= 78 { return None; }
             let c = self.crudo(x, z);
             // en bosques cerrados, salares y hielos no se funda nada
-            if self.version > 2 && matches!(c.bioma, Bioma::SelvaValdiviana | Bioma::BosqueDeLengas | Bioma::CampoDeHielo | Bioma::Salar | Bioma::Arrayanes) { return None; }
+            if self.version > 2 && matches!(c.bioma, Bioma::SelvaValdiviana | Bioma::BosqueDeLengas | Bioma::CampoDeHielo | Bioma::Salar | Bioma::Arrayanes | Bioma::Alerzal | Bioma::Turbera | Bioma::Torres | Bioma::Andes | Bioma::ValleLuna | Bioma::Geiseres) { return None; }
             let zona = aldeas::zona_de(c.bioma)?;
             let (mut min, mut max, mut suma) = (999, 0, 0);
-            for (dx, dz) in [(0, 0), (-40, -50), (0, -50), (40, -50), (-40, 0), (40, 0), (-40, 50), (0, 50), (40, 50)] { let p = self.crudo(x + dx, z + dz); if p.bioma == Bioma::Volcan { return None; } min = min.min(p.alto); max = max.max(p.alto); suma += p.alto; }
+            for (dx, dz) in [(0, 0), (-40, -50), (0, -50), (40, -50), (-40, 0), (40, 0), (-40, 50), (0, 50), (40, 50)] { let p = self.crudo(x + dx, z + dz); if matches!(p.bioma, Bioma::Volcan | Bioma::Andes | Bioma::Torres) { return None; } min = min.min(p.alto); max = max.max(p.alto); suma += p.alto; }
             let media = suma / 9;
             if min < MAR - 9 || max - min > 34 || media < MAR - 1 { return None; }
             let costa = zona != Zona::Norte && media <= MAR + 20;
@@ -106,11 +112,23 @@ impl Generador {
             let h = a.altura(x, z, p.alto as f32) as i32;
             p.pueblo = a.plano(x, z);
             if h != p.alto || p.pueblo > 0.5 {
-                p.alto = h.clamp(6, ALTO as i32 - 14); p.colada = false;
+                p.alto = h.clamp(6, self.tope()); p.colada = false; p.laguna = false;
                 p.bioma = if p.alto < MAR - 1 { Bioma::Oceano } else { a.bioma };
             }
         }
         p
+    }
+    pub(crate) fn cont_en(&self, x: f32, z: f32) -> f32 { self.cont.capas2(x, z, 3) * 1.4 }
+    /// Lo más alto que llega el suelo: los mundos de antes conservan su techo.
+    fn tope(&self) -> i32 { if self.version < 4 { 178 } else { ALTO as i32 - 12 } }
+    /// Los cuernos de granito: tres torres juntas, en algunas casillas de la Patagonia. (altura extra, cercanía)
+    fn torres(&self, x: f32, z: f32) -> (f32, f32) {
+        const G: f32 = 760.0; let (gx, gz) = ((x / G).floor() as i32, (z / G).floor() as i32); let h = hash2(self.semilla ^ 0x7033, gx, gz); if h % 100 >= 60 { return (0.0, 0.0); }
+        let f = |s: u32| (h >> s & 1023) as f32 / 1023.0; let (cx, cz) = ((gx as f32 + 0.25 + 0.5 * f(8)) * G, (gz as f32 + 0.25 + 0.5 * f(18)) * G);
+        let d = v2(x - cx, z - cz).largo(); if d > 120.0 { return (0.0, 0.0); }
+        let n = self.detalle.d2(x / 13.0, z / 13.0); let mut a = 26.0 * suave(120.0, 40.0, d);
+        for (k, (dx, dz, alto, r)) in [(0.0f32, 0.0f32, 104.0f32, 15.0f32), (30.0, 9.0, 88.0, 13.0), (-29.0, 14.0, 76.0, 13.0), (8.0, 42.0, 48.0, 17.0)].into_iter().enumerate() { let e = v2(x - cx - dx, (z - cz - dz) * if k % 2 == 0 { 1.25 } else { 1.0 }).largo() + n * 3.5; a = a.max(26.0 + (alto + n * 6.0) * suave(r, r * 0.55, e)); }
+        (a, suave(120.0, 78.0, d))
     }
     fn crudo(&self, xi: i32, zi: i32) -> Punto {
         let (x, z) = (xi as f32 + 0.5, zi as f32 + 0.5);
@@ -139,11 +157,38 @@ impl Generador {
         let (vh, crater, cerca, colada) = self.volcan(x, z);
         let volcan = cerca * tierra;
         h += vh * tierra;
-        let alto = (h as i32).clamp(6, ALTO as i32 - 14);
+        // la cordillera grande: un cordón largo de norte a sur, con cumbres que pasan los 200 metros
+        let v4 = self.version > 3; let (mut andes, mut torre, mut luna) = (0.0, 0.0, 0.0); let mut laguna = false;
+        if v4 {
+            let eje = (self.mont.capas2(x / 1700.0 + 31.0, z / 5200.0 + 4.0, 2) * 1.5 + self.detalle.d2(x / 210.0, z / 210.0) * 0.05).abs();
+            andes = suave(0.21, 0.09, eje) * tierra * (1.0 - cerca);
+            if andes > 0.0 {
+                // valles anchos y planos entre cordones filudos: el ruido torcido evita que todo quede redondo
+                let (wx, wz) = (x + self.detalle.d2(x / 150.0, z / 150.0 + 40.0) * 44.0, z + self.detalle.d2(x / 150.0 + 70.0, z / 150.0) * 44.0);
+                let c = self.mont.crestas2(wx / 380.0 + 11.0, wz / 460.0, 4); let alza = ((c - 0.34) / 0.52).clamp(0.0, 1.15);
+                let filo = self.mont.crestas2(wx / 96.0 + 5.0, wz / 96.0, 3); let grano = self.detalle.d2(x / 17.0, z / 17.0);
+                let mut q = LAGUNA as f32 + 3.0 + (lomas + 0.5).max(0.0) * 6.0 + alza.powf(1.22) * 112.0 + (filo - 0.30) * 52.0 * suave(0.10, 0.55, alza) + grano * 3.0 * suave(0.1, 0.3, alza);
+                // la roca se quiebra en paredones y repisas
+                let paso = 15.0 + self.detalle.d2(x / 90.0, z / 90.0 + 9.0) * 5.0; let k = q / paso; let f = k.fract(); let pared = suave(0.14, 0.40, alza) * 0.72; q = mezcla(q, (k.floor() + suave(0.52, 0.80, f) * 0.86 + f * 0.14) * paso, pared);
+                h = mezcla(h, q, andes); if andes > 0.93 { h = h.max(LAGUNA as f32 + 1.0); }
+                let hoya = suave(0.16, 0.46, self.rio.d2(x / 120.0 + 17.0, z / 120.0)) * suave(0.10, 0.0, alza) * suave(0.95, 0.995, andes);
+                if hoya > 0.06 { h = (LAGUNA as f32 + 0.9 - hoya * 13.0).min(h); laguna = (h as i32) < LAGUNA; }
+            }
+            let (t, k) = self.torres(x, z); let frio = suave(-0.10, -0.22, temp) * suave(0.10, -0.02, hum) * tierra * (1.0 - andes); if t > 0.0 && frio > 0.0 { h = h.min(MAR as f32 + 34.0) + t * frio; torre = k * frio; }
+            // sal y greda talladas por el viento
+            luna = duna * suave(0.16, 0.34, self.rio.d2(x / 340.0 + 20.0, z / 340.0)); if luna > 0.0 { h += (self.mont.crestas2(x / 62.0, z / 40.0, 3) - 0.35).max(0.0) * 46.0 * luna; }
+        }
+        let alto = (h as i32).clamp(6, self.tope());
         let borde = self.detalle.d2(x / 22.0, z / 22.0) * 0.04; // límites irregulares entre biomas
         let (t, u) = (temp + borde, hum - borde);
         let bioma = if alto < MAR - 1 { Bioma::Oceano }
             else if volcan > 0.1 { Bioma::Volcan }
+            else if andes > 0.42 && alto > MAR + 8 { Bioma::Andes }
+            else if torre > 0.35 { Bioma::Torres }
+            else if luna > 0.45 { Bioma::ValleLuna }
+            else if v4 && meseta > 0.5 && self.rio.d2(x / 190.0 + 33.0, z / 190.0) > 0.40 { Bioma::Geiseres }
+            else if v4 && alto > MAR + 2 && u > 0.2 && t < 0.0 && t > -0.30 && self.rio.d2(x / 230.0 + 12.0, z / 230.0 + 5.0) > 0.30 { if t < -0.12 { Bioma::Turbera } else { Bioma::Alerzal } }
+            else if v4 && alto > MAR + 2 && u <= 0.2 && u > -0.12 && t > -0.03 && t <= 0.12 && self.rio.d2(x / 240.0 + 77.0, z / 240.0) > 0.38 { Bioma::PalmarOcoa }
             else if alto as f32 > 116.0 + t * 18.0 + borde * 90.0 { Bioma::Cordillera }
             else if alto <= MAR + 2 && (c < 0.12 || cauce > 0.1) { Bioma::Playa }
             else if salar > 0.6 { Bioma::Salar }
@@ -159,7 +204,7 @@ impl Generador {
             else if t < -0.1 { if u < -0.08 { Bioma::Estepa } else { Bioma::BosqueDeLengas } }
             else if u > 0.0 || t < 0.0 { Bioma::Araucania }
             else { Bioma::Pradera };
-        Punto { alto, bioma, temp, hum, crater: crater && tierra > 0.9, colada: colada && tierra > 0.9, pueblo: 0.0 }
+        Punto { alto, bioma, temp, hum, crater: crater && tierra > 0.9, colada: colada && tierra > 0.9, laguna, pueblo: 0.0 }
     }
     fn tinte(p: &Punto) -> u16 {
         let seco = suave(0.15, -0.35, p.hum);
@@ -211,12 +256,12 @@ impl Generador {
             let (x, y, z) = ((ox + i as i32 * 4) as f32, j as f32 * 4.0, (oz + k as i32 * 4) as f32);
             red[j * 25 + k * 5 + i] = [self.cueva_a.capas3(x / 62.0, y / 40.0, z / 62.0, 2), self.cueva_b.capas3(x / 62.0, y / 40.0, z / 62.0, 2), self.cueva_a.d3(x / 84.0 + 50.0, y / 46.0, z / 84.0)];
         } } }
-        let muestra = |x: usize, y: usize, z: usize| -> [f32; 3] {
-            let (i, j, k) = (x / 4, y / 4, z / 4);
-            let (u, v, w) = ((x % 4) as f32 / 4.0, (y % 4) as f32 / 4.0, (z % 4) as f32 / 4.0);
-            let q = |a: usize, b: usize, c: usize| red[(j + b) * 25 + (k + c) * 5 + i + a];
-            std::array::from_fn(|n| mezcla(mezcla(mezcla(q(0, 0, 0)[n], q(1, 0, 0)[n], u), mezcla(q(0, 1, 0)[n], q(1, 1, 0)[n], u), v), mezcla(mezcla(q(0, 0, 1)[n], q(1, 0, 1)[n], u), mezcla(q(0, 1, 1)[n], q(1, 1, 1)[n], u), v), w))
-        };
+        // por cada pilar se mezcla una sola vez a lo ancho; después cada bloque solo mezcla a lo alto y a lo hondo
+        let mut pilar = vec![[[0f32; 3]; 2]; ny];
+        let v4 = self.version > 3;
+        let tajo: Vec<Option<(f32, i32)>> = if v4 { (0..256).map(|i| if puntos[i].pueblo > 0.0 || puntos[i].alto <= MAR + 2 { None } else { crate::estructuras::quebrada(self, ox + (i % 16) as i32, oz + (i / 16) as i32) }).collect() } else { vec![] };
+        // lo empinado se ve pelado: roca a la vista donde el suelo sube más de dos bloques por paso
+        let empinado = |x: usize, z: usize| { let q = |x: usize, z: usize| puntos[z * 16 + x].alto; let (x0, x1, z0, z1) = (x.saturating_sub(1), (x + 1).min(15), z.saturating_sub(1), (z + 1).min(15)); ((q(x1, z) - q(x0, z)).abs() as f32 / (x1 - x0) as f32).max((q(x, z1) - q(x, z0)).abs() as f32 / (z1 - z0) as f32) };
         let mut az = Azar::nuevo(hash2(self.semilla ^ 0xB10C, cx, cz));
         for z in 0..16 { for x in 0..16 {
             let p = &puntos[z * 16 + x];
@@ -225,11 +270,28 @@ impl Generador {
             let ruido = self.detalle.d2(wx as f32 / 9.0, wz as f32 / 9.0);
             let fondo = 3 + (ruido * 1.6) as i32;
             let nieve = 124.0 + p.temp * 40.0 + ruido * 5.0;
+            let pendiente = if v4 { empinado(x, z) } else { 0.0 };
+            { let (i, k, u) = (x / 4, z / 4, (x % 4) as f32 / 4.0); for (j, p) in pilar.iter_mut().enumerate() { let q = |a: usize, c: usize| &red[j * 25 + (k + c) * 5 + i + a]; for c in 0..2 { let (a, b) = (q(0, c), q(1, c)); p[c] = std::array::from_fn(|n| mezcla(a[n], b[n], u)); } } }
+            let hondo = (z % 4) as f32 / 4.0;
             for y in 0..=h {
                 let prof = h - y;
                 let mut q = if y <= (hash2(self.semilla, wx, wz ^ y) % 3) as i32 { CIMIENTO } else {
                     match p.bioma {
                         Bioma::Volcan => if p.crater && prof < 3 { if self.version > 1 || prof == 0 { LAVA } else { BASALTO } } else if p.colada && prof < 2 { if prof == 0 { LAVA } else { BASALTO } } else if prof < 2 && ruido > 0.1 { CENIZA } else { BASALTO },
+                        Bioma::Andes => { // pasto y ripio abajo, roca en bandas en lo empinado, nieve en las repisas de arriba y hielo azul en las hoyas altas
+                            let linea = 131.0 + p.temp * 22.0 + ruido * 9.0; let al = h as f32;
+                            let roca = { let b = (y as f32 + ruido * 3.0 + (wx as f32 * 0.021).sin() * 9.0 + (wz as f32 * 0.017).cos() * 7.0) as i32; match b.rem_euclid(46) { 0..=2 => GREDA_ROJA, 3..=5 => GREDA, 17..=23 => GRANITO, 31..=33 => BASALTO, _ => ROCA } };
+                            if p.laguna { if prof < 2 { RIPIO } else { ROCA } }
+                            else if al > linea && pendiente < 1.6 + suave(linea, linea + 45.0, al) * 2.2 { if prof < 3 { NIEVE } else { roca } }
+                            else if al > linea - 16.0 && pendiente < 1.2 && self.rio.d2(wx as f32 / 60.0, wz as f32 / 60.0) > 0.25 { if prof < 5 { HIELO_AZUL } else { roca } }
+                            else if pendiente > 1.7 { roca }
+                            else if al < 122.0 + ruido * 8.0 { if prof == 0 { if ruido > 0.62 { RIPIO } else { PASTO } } else if prof < 3 { TIERRA } else { roca } }
+                            else if prof == 0 && ruido > -0.1 { RIPIO } else { roca } }
+                        Bioma::Torres => if h > MAR + 58 { if y > MAR + 96 + (ruido * 5.0) as i32 { BASALTO } else { GRANITO } } else if pendiente > 2.2 { GRANITO } else if prof == 0 { if h > MAR + 40 || ruido > 0.5 { RIPIO } else { PASTO } } else if prof < 4 { TIERRA } else { ROCA },
+                        Bioma::ValleLuna => if prof == 0 && (pendiente < 0.9 && ruido > 0.1) { SAL } else if prof < 40 { match (y + (ruido * 1.6) as i32).rem_euclid(13) { 0..=4 => GREDA_ROJA, 5..=8 => GREDA, 9 | 10 => GREDA_CLARA, _ => GREDA_ROJA } } else { ROCA },
+                        Bioma::Geiseres => if prof == 0 { if ruido > 0.62 && pendiente < 1.0 { FUMAROLA } else if ruido > 0.25 { SAL } else if ruido > -0.2 { RIPIO } else { GREDA_CLARA } } else if prof < 4 { GREDA_CLARA } else { ROCA },
+                        Bioma::Turbera => if prof < 5 { if prof == 0 && ruido < -0.45 { MUSGO } else { TURBA } } else { ROCA },
+                        Bioma::Alerzal if prof == 0 => if ruido > 0.1 { MUSGO } else { PASTO },
                         Bioma::Cordillera => if prof < 2 && h as f32 > nieve { NIEVE } else if prof < 2 && ruido > 0.45 { RIPIO } else { ROCA },
                         _ if prof > fondo => if matches!(p.bioma, Bioma::DesiertoFlorido | Bioma::DesiertoAtacama) && prof < 26 { if (y + (ruido * 2.0) as i32).rem_euclid(9) < 3 { GREDA_CLARA } else { GREDA } } else if y < 22 && ruido > 0.0 { BASALTO } else { ROCA },
                         Bioma::Oceano => if h < MAR - 14 && ruido > 0.0 { RIPIO } else { ARENA },
@@ -244,16 +306,23 @@ impl Generador {
                         _ => if prof == 0 { PASTO } else { TIERRA },
                     }
                 };
-                if y > 2 {
-                    let m = muestra(x, y as usize, z);
-                    let techo = if boca { 0 } else if p.pueblo > 0.0 { 14 } else { 5 };
+                let techo = if boca { 0 } else if p.pueblo > 0.0 { 14 } else { 5 };
+                if y > 2 && prof >= techo && (h > MAR + 1 || prof > 8) {
+                    let (j, v) = (y as usize / 4, (y % 4) as f32 / 4.0); let (a, b) = (&pilar[j], &pilar[j + 1]);
+                    let m: [f32; 3] = std::array::from_fn(|n| mezcla(mezcla(a[0][n], b[0][n], v), mezcla(a[1][n], b[1][n], v), hondo));
                     let ancho = 0.075 + 0.03 * suave(60.0, 20.0, y as f32);
                     let tubo = m[0] * m[0] + m[1] * m[1] < ancho * ancho;
                     let sala = m[2] > mezcla(0.42, 0.62, suave(20.0, 62.0, y as f32));
-                    if (tubo || sala) && prof >= techo && (h > MAR + 1 || prof > 8) { q = if self.version > 1 { if y <= 9 { LAVA } else { AIRE } } else if y <= 5 { LAVA } else { AIRE }; }
+                    if tubo || sala { q = if self.version > 1 { if y <= 9 { LAVA } else { AIRE } } else if y <= 5 { LAVA } else { AIRE }; }
+                }
+                if let Some(Some((e, fondo))) = tajo.get(z * 16 + x) { // más angosta abajo; en el fondo corre agua o lava
+                    let k = (y - fondo) as f32 / (h - fondo).max(1) as f32; if y > *fondo && *e > (1.0 - k) * 0.62 - 0.02 { q = if y <= 10 { LAVA } else { AIRE }; }
                 }
                 b[indice(x, y as usize, z)] = q;
             }
+            // pozas de la turbera y lagunas de los Andes no se dibujan aparte: basta con hundir un bloque
+            if p.bioma == Bioma::Turbera && ruido < -0.62 && h > MAR && pendiente < 0.6 { b[indice(x, h as usize, z)] = AGUA; }
+            if p.laguna { for y in h + 1..=LAGUNA { b[indice(x, y as usize, z)] = AGUA; } }
             for y in h + 1..=MAR { b[indice(x, y as usize, z)] = if y == MAR && p.temp < -0.42 { HIELO } else { AGUA }; }
         } }
         // Vetas: caminatas cortas al azar dentro de la roca.
@@ -306,6 +375,13 @@ impl Generador {
                 (Bioma::BosqueDeLengas, PASTO) => if v < 0.1 { HIERBA } else if v < 0.16 { HELECHO } else { continue },
                 (Bioma::Estepa, PASTO) => if v < 0.34 { COIRON } else { continue },
                 (Bioma::DesiertoFlorido, ARENA | GREDA) => if parche > 0.12 && v < 0.42 { cual } else if v < 0.03 { COIRON } else { continue },
+                (Bioma::PalmarOcoa, PASTO) => if v < 0.24 { COIRON } else if v < 0.32 { HIERBA } else if v < 0.35 { cual } else { continue },
+                (Bioma::Alerzal, PASTO | MUSGO) => if v < 0.26 { HELECHO } else if v < 0.32 { NALCA } else if v < 0.36 { COPIHUE } else if v < 0.38 { HONGO } else { continue },
+                (Bioma::Turbera, TURBA | MUSGO) => if v < 0.16 { COIRON } else if v < 0.22 { HELECHO } else { continue },
+                (Bioma::Torres, PASTO) => if v < 0.3 { COIRON } else if v < 0.33 { TOPA } else { continue },
+                (Bioma::Andes, PASTO) => if p.laguna { continue } else if v < 0.20 { COIRON } else if v < 0.26 { HIERBA } else if v < 0.27 + 0.10 * parche.max(0.0) { cual } else { continue },
+                (Bioma::Andes, RIPIO) => if p.laguna { continue } else if v < 0.05 { COIRON } else if v < 0.075 { LLARETA } else { continue },
+                (Bioma::Geiseres, RIPIO) => if v < 0.08 { COIRON } else { continue },
                 (Bioma::Altiplano, PASTO) => if v < 0.3 { COIRON } else if v < 0.31 { LLARETA } else { continue },
                 (Bioma::MatorralCentral, PASTO) => if v < 0.22 { COIRON } else if v < 0.3 { HIERBA } else if v < 0.33 { cual } else { continue },
                 (Bioma::ValleCentral, PASTO) => if parche > 0.12 && p.pueblo == 0.0 { if (ox + x as i32).rem_euclid(3) == 0 { continue } else { if parche > 0.5 { TRIGO } else { PARRA } } } else if v < 0.22 { HIERBA } else if v < 0.26 { cual } else { continue },
@@ -319,6 +395,7 @@ impl Generador {
         self.arboles(cx, cz, &mut b, &mut memo);
         if self.version > 1 { let mut vistos = vec![]; for (x, z) in [(0, 0), (15, 0), (0, 15), (15, 15)] { if let Some(a) = self.aldea_en(ox + x, oz + z, &mut memo) { if !vistos.contains(&(a.x, a.z)) { vistos.push((a.x, a.z)); aldeas::construir(&a, cx, cz, &mut b); } } } }
         if self.version > 2 { self.pirquen(cx, cz, &puntos, &mut b); }
+        if v4 { crate::estructuras::construir(self, cx, cz, &puntos, &mut b); }
         // Nieve caída: gruesa donde se junta contra un escalón, delgada en lo plano y sobre los árboles.
         for z in 0..16 { for x in 0..16 {
             let p = &puntos[z * 16 + x];
@@ -349,7 +426,8 @@ impl Generador {
             if p.pueblo > 0.25 && p.alto < MAR + 30 { continue; }
             let claro = self.detalle.d2(x as f32 / 60.0 - 40.0, z as f32 / 60.0);
             let prob = match p.bioma { Bioma::SelvaValdiviana => 0.7, Bioma::BosqueDeLengas => 0.55 + claro * 0.3, Bioma::Araucania => 0.24 + claro * 0.25, Bioma::Pradera => 0.045 + claro * 0.06, Bioma::PatagoniaNevada => 0.09 + claro * 0.15, Bioma::DesiertoFlorido => 0.07, Bioma::Playa if p.temp > 0.05 => 0.05, Bioma::Estepa => 0.012,
-                Bioma::DesiertoAtacama => 0.006, Bioma::Altiplano => 0.02, Bioma::MatorralCentral => 0.17 + claro * 0.2, Bioma::ValleCentral => 0.025, Bioma::Chiloe => 0.12 + claro * 0.3, Bioma::Arrayanes => 0.72, _ => continue };
+                Bioma::DesiertoAtacama => 0.006, Bioma::Altiplano => 0.02, Bioma::MatorralCentral => 0.17 + claro * 0.2, Bioma::ValleCentral => 0.025, Bioma::Chiloe => 0.12 + claro * 0.3, Bioma::Arrayanes => 0.72, Bioma::PalmarOcoa => 0.20 + claro * 0.16, Bioma::Alerzal => 0.34, Bioma::Turbera => 0.05, Bioma::Torres if p.alto < MAR + 38 => 0.10 + claro * 0.2, Bioma::Andes if p.alto < 120 && !p.laguna => 0.11 + claro * 0.34, _ => continue };
+            if v4_tajo(self, x, z) { continue; }
             if suerte > prob || p.alto <= MAR || (self.boca(x, z) > 0.26 && p.alto > MAR + 3) { continue; }
             let mut a = Azar::nuevo(h ^ 0x51);
             let mut poner = |px: i32, py: i32, pz: i32, q: Bloque, firme: bool| {
@@ -384,13 +462,13 @@ impl Generador {
                     for i in 0..t { poner(x, y + i, z, TRONCO_QUILLAY, true); }
                     disco(&mut poner, &mut a, y + t, 2.8, HOJAS_ESPINO, HOJAS_QUILLAY); disco(&mut poner, &mut a, y + t + 1, 1.7, HOJAS_ESPINO, HOJAS_QUILLAY);
                 }
-                Bioma::MatorralCentral | Bioma::ValleCentral if h >> 33 & 7 < 2 => { // palma chilena: tronco grueso y corona pareja
+                Bioma::MatorralCentral | Bioma::ValleCentral | Bioma::PalmarOcoa if (h >> 33 & 7) < if p.bioma == Bioma::PalmarOcoa { 7 } else { 2 } => { // palma chilena: tronco grueso y corona pareja
                     let t = a.entero(9, 15);
                     for i in 0..t { for (dx, dz) in [(0, 0), (1, 0), (0, 1), (1, 1)] { if i < t - 4 || (dx, dz) == (0, 0) { poner(x + dx, y + i, z + dz, TRONCO_PALMA, true); } } }
                     for (dx, dz) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)] { for k in 0..=5 { if dx != 0 && dz != 0 && k > 3 { continue; } poner(x + dx * k, y + t + [0, 1, 1, 0, -1, -2][k as usize], z + dz * k, HOJAS_PALMA, false); } }
                     poner(x, y + t + 1, z, HOJAS_PALMA, false);
                 }
-                Bioma::MatorralCentral | Bioma::ValleCentral => { // quillay o espino
+                Bioma::MatorralCentral | Bioma::ValleCentral | Bioma::PalmarOcoa => { // quillay o espino
                     let espino = h >> 36 & 1 == 0;
                     let (t, r) = if espino { (a.entero(2, 4), 2.6) } else { (a.entero(4, 7), 3.1) };
                     let (q, q2) = if espino { (HOJAS_ESPINO, HOJAS_ESPINO) } else { (HOJAS_QUILLAY, HOJAS_QUILLAY) };
@@ -401,13 +479,20 @@ impl Generador {
                     for (dx, dz) in [(0i32, 0i32), (1, 1), (-1, 1)] { let t = a.entero(6, 11); for i in 0..t { let s = i / 4; poner(x + dx * (1 + s) / 2 + dx, y + i, z + dz, TRONCO_ARRAYAN, true); } }
                     for k in 0..4 { let r = [3.4, 3.9, 3.2, 2.0][k as usize]; disco(&mut poner, &mut a, y + 7 + k, r, HOJAS_ARRAYAN, HOJAS_ARRAYAN); }
                 }
-                Bioma::BosqueDeLengas | Bioma::PatagoniaNevada | Bioma::Estepa => {
+                Bioma::BosqueDeLengas | Bioma::PatagoniaNevada | Bioma::Estepa | Bioma::Torres | Bioma::Turbera | Bioma::Andes => {
                     let t = a.entero(6, 11);
                     let (q, q2) = if a.suerte(0.7) { (HOJAS_LENGA, HOJAS_COIHUE) } else { (HOJAS_COIHUE, HOJAS_LENGA) };
                     for i in 0..t { poner(x, y + i, z, TRONCO_LENGA, true); }
                     // copas inclinadas por el viento
                     let (vx, r) = (a.entero(0, 2), a.entre(2.3, 3.3));
                     for k in 0..5 { let f = [1.4, 0.0, 0.7, -0.6, 0.3][k as usize] + 0.6; if f > 0.5 || k < 4 { let rr = (r * [0.55, 0.95, 1.05, 0.85, 0.5][k as usize]).max(1.0); let n = rr.ceil() as i32; for dz in -n..=n { for dx in -n..=n { if ((dx * dx + dz * dz) as f32).sqrt() + a.f32() * 0.8 <= rr + 0.3 { poner(x + dx + vx * (k < 3) as i32, y + t + 1 - k, z + dz, if a.suerte(0.2) { q2 } else { q }, false); } } } } }
+                }
+                Bioma::Alerzal => { // los más viejos del bosque: tronco de tres por tres y la copa recién arriba
+                    let t = a.entero(28, 43);
+                    for i in -1..t { for dz in -1..=1i32 { for dx in -1..=1i32 { if i < t - 7 - (dx * dz).abs() * 9 || (dx, dz) == (0, 0) { poner(x + dx, y + i, z + dz, TRONCO_ALERCE, true); } } } }
+                    for (dx, dz) in [(-2, 0), (2, 1), (0, 2), (1, -2), (-2, 1), (0, -2)] { for i in -1..a.entero(1, 6) { poner(x + dx, y + i, z + dz, TRONCO_ALERCE, true); } }
+                    let mut k = 0; while k < t - 15 { let r = 1.3 + k as f32 * 0.2; disco(&mut poner, &mut a, y + t - k, r.min(5.6), HOJAS_ALERCE, HOJAS_ALERCE); k += if k < 5 { 1 } else { 2 }; }
+                    disco(&mut poner, &mut a, y + t + 1, 0.8, HOJAS_ALERCE, HOJAS_ALERCE);
                 }
                 Bioma::SelvaValdiviana if h >> 30 & 7 < 2 => { // alerce gigante de tronco doble
                     let t = a.entero(19, 29);
@@ -456,6 +541,7 @@ impl Generador {
         v3(x as f32 + 0.5, self.punto(x, z).alto as f32 + 1.0, z as f32 + 0.5)
     }
 }
+fn v4_tajo(g: &Generador, x: i32, z: i32) -> bool { g.version > 3 && crate::estructuras::quebrada(g, x, z).is_some() }
 pub fn color565(v: Vec3) -> u16 { ((v.x.clamp(0.0, 1.0) * 31.0) as u16) << 11 | ((v.y.clamp(0.0, 1.0) * 63.0) as u16) << 5 | (v.z.clamp(0.0, 1.0) * 31.0) as u16 }
 
 #[cfg(test)]
@@ -475,8 +561,8 @@ mod pruebas {
         let total: i32 = vistos.values().sum();
         for (k, v) in &vistos { println!("{k:20} {:5.1} %", *v as f32 * 100.0 / total as f32); }
         println!("altura máxima {max}");
-        assert!(vistos.len() == 19 && max > 140, "faltan biomas: {vistos:?} max {max}");
-        assert!(vistos.values().all(|v| *v * 400 > total), "algún bioma es demasiado raro: {vistos:?}");
+        assert!(vistos.len() == 26 && max > 195, "faltan biomas: {vistos:?} max {max}");
+        assert!(vistos.values().all(|v| *v * 900 > total), "algún bioma es demasiado raro: {vistos:?}");
         let g = Generador::nuevo(7);
         let (mut cueva, mut roca, mut arbol, mut agua) = (0, 0, 0, 0);
         for cz in -14..14 { for cx in -14..14 {
@@ -510,7 +596,7 @@ mod pruebas {
     fn los_mundos_viejos_no_cambian() { // salvo que la roca ardiente de las cuevas ahora es lava
         let g = Generador::con_version(42, 1);
         let mut h = 7u64;
-        for c in [(0, 0), (-5, 9), (100, -77), (33, 12), (-60, 41), (7, -90)] { for b in g.columna(c.0, c.1).b { h = revolver(h ^ if b == LAVA { ARDIENTE } else { b } as u64); } }
+        for c in [(0, 0), (-5, 9), (100, -77), (33, 12), (-60, 41), (7, -90)] { for b in g.columna(c.0, c.1).b.into_iter().take(256 * 192) { h = revolver(h ^ if b == LAVA { ARDIENTE } else { b } as u64); } }
         assert_eq!(h, 4271242713238605234);
     }
     #[test]

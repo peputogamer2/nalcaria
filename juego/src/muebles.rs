@@ -33,6 +33,7 @@ const TELAS_O: &[Mat] = &[("rojo", T::TelarRojo, T::TablasAlerce, TELAR_ROJO), (
 const OBRA: &[Mat] = &[MADERAS[0], MADERAS[1], MADERAS[2], MADERAS[3], ("de roca", T::Roca, T::Roca, ROCA), ("de bolones", T::Bolones, T::Bolones, BOLONES), ("de ladrillo", T::Ladrillo, T::Ladrillo, LADRILLO), ("de adobe", T::Adobe, T::Adobe, ADOBE), ("encalada", T::Encalado, T::Encalado, ENCALADO), ("de piedra labrada", T::Sillar, T::Sillar, SILLAR), ("de baldosa", T::Baldosa, T::Baldosa, BALDOSA), ("de teja", T::Teja, T::Teja, TEJA), ("de tejuela", T::Tejuela, T::Tejuela, TEJUELA), ("de cobre", T::Cobre, T::Cobre, COBRE), ("de cobre envejecido", T::CobreVerde, T::CobreVerde, COBRE_VERDE), ("de basalto", T::BasaltoArriba, T::BasaltoArriba, BASALTO)];
 const TECHOS: &[Mat] = &[("de teja", T::Teja, T::Teja, TEJA), ("de tejuela", T::Tejuela, T::Tejuela, TEJUELA), ("de paja", T::Paja, T::Paja, PAJA), ("de calamina", T::Calamina, T::Calamina, CALAMINA), ("de tejuela roja", T::TejuelaRoja, T::TejuelaRoja, TEJUELA_ROJA), ("de tejuela azul", T::TejuelaAzul, T::TejuelaAzul, TEJUELA_AZUL), ("de zinc rojo", T::ZincRojo, T::ZincRojo, ZINC_ROJO), ("de zinc verde", T::ZincVerde, T::ZincVerde, ZINC_VERDE), ("de cobre", T::CobreVerde, T::CobreVerde, COBRE_VERDE)];
 /// Material de techo que corresponde a un bloque entero.
+pub fn nombre(f: F) -> &'static str { FAMILIAS[f as usize].nombre }
 pub fn techo_de(b: Bloque) -> Option<u16> { TECHOS.iter().position(|t| t.3 == b).map(|i| i as u16) }
 /// Formas de construcción: se ven desde lejos y no dejan pasar la luz del cielo.
 pub fn de_obra(b: Bloque) -> bool { matches!(familia(b), Some((F::Losa | F::Peldano | F::Tejado | F::Cumbrera, _))) }
@@ -139,9 +140,9 @@ familias! {
     Cumbrera "Cumbrera" TECHOS Fijo Uso::Nada, 0 0.8 Piedra 1 2;
     Nevada "Capa de nieve" NIEVES Fijo Uso::Nada, 0 0.1 Nieve 1 8;
 }
-pub fn existe(b: Bloque) -> bool { let t = tipo(b); if t < PRIMERO { (t as usize) < SIMPLES.len() } else { let (f, m) = ((t - PRIMERO) as usize / 16, (t % 16) as usize); f < FAMILIAS.len() && m < FAMILIAS[f].mats.len() && !(TODAS[f] == F::Cerco && m == 1) } }
+pub fn existe(b: Bloque) -> bool { let t = tipo(b); if t < PRIMERO { (t as usize) < SIMPLES.len() } else if t >= crate::bloques::HUEVOS { crate::bloques::huevo_de(b).is_some() } else { let (f, m) = ((t - PRIMERO) as usize / 16, (t % 16) as usize); f < FAMILIAS.len() && m < FAMILIAS[f].mats.len() && !(TODAS[f] == F::Cerco && m == 1) } }
 /// Familia y material. El cerco de lenga nació como bloque suelto y conserva su número.
-pub fn familia(b: Bloque) -> Option<(F, u16)> { let t = tipo(b); if t == CERCO { return Some((F::Cerco, 1)); } if t < PRIMERO { return None; } let f = (t - PRIMERO) as usize / 16; Some((*TODAS.get(f)?, t % 16)) }
+pub fn familia(b: Bloque) -> Option<(F, u16)> { let t = tipo(b); if t == CERCO { return Some((F::Cerco, 1)); } if t < PRIMERO || t >= crate::bloques::HUEVOS { return None; } let f = (t - PRIMERO) as usize / 16; Some((*TODAS.get(f)?, t % 16)) }
 pub fn es(b: Bloque, f: F) -> bool { familia(b).is_some_and(|q| q.0 == f) }
 pub fn mueble(f: F, m: u16) -> Bloque { if f == F::Cerco && m == 1 { CERCO } else { PRIMERO + f as u16 * 16 + m } }
 #[cfg(test)]
@@ -155,8 +156,9 @@ pub fn nuevo(b: Bloque, g: u16) -> Bloque { let e = if modo(b) == Modo::Fijo || 
 
 /// Una caja de la figura. `t` es la textura; las que brillan no dependen de la luz del lugar.
 #[derive(Clone, Copy, Debug)]
-pub struct Pieza { pub a: [i8; 3], pub b: [i8; 3], pub t: T, pub brilla: bool, pub choca: bool }
-fn c(x0: i8, y0: i8, z0: i8, x1: i8, y1: i8, z1: i8, t: T) -> Pieza { Pieza { a: [x0, y0, z0], b: [x1, y1, z1], t, brilla: false, choca: true } }
+pub struct Pieza { pub a: [i8; 3], pub b: [i8; 3], pub t: T, pub brilla: bool, pub choca: bool, /// Cuánto se saca cada cara para que no pelee con otra del mismo plano.
+    pub sep: [u8; 6] }
+fn c(x0: i8, y0: i8, z0: i8, x1: i8, y1: i8, z1: i8, t: T) -> Pieza { Pieza { a: [x0, y0, z0], b: [x1, y1, z1], t, brilla: false, choca: true, sep: [0; 6] } }
 impl Pieza { fn luz(mut self) -> Pieza { self.brilla = true; self } fn aire(mut self) -> Pieza { self.choca = false; self } }
 fn girar(p: [i8; 3], g: u16) -> [i8; 3] { (0..g & 3).fold(p, |p, _| [16 - p[2], p[1], p[0]]) }
 /// Extremos de una pieza ya girada, en bloques.
@@ -282,7 +284,7 @@ static FIGURAS: LazyLock<Vec<Box<[Pieza]>>> = LazyLock::new(|| {
     let mut v = Vec::with_capacity(FAMILIAS.len() * 16 * 32);
     for f in TODAS { for m in 0..16u16 { for e in 0..32u16 {
         let q = &FAMILIAS[*f as usize];
-        v.push(if (m as usize) < q.mats.len() && (q.modo == Modo::Conecta || e & GIRO == 0) { figura(*f, m, e).into_boxed_slice() } else { Box::default() });
+        v.push(if (m as usize) < q.mats.len() && (q.modo == Modo::Conecta || e & GIRO == 0) { let mut p = figura(*f, m, e); let c: Vec<_> = p.iter().map(|p| (p.a.map(f32::from), p.b.map(f32::from))).collect(); for (p, s) in p.iter_mut().zip(puelche::grafico::cajas::separar(&c)) { p.sep = s; } p.into_boxed_slice() } else { Box::default() });
     } } }
     v
 });
@@ -343,6 +345,8 @@ pub fn caras(p: &Pieza) -> [([i8; 3], [[i8; 3]; 4], [[i8; 2]; 4]); 6] {
      f([0, 0, 1], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], |p| [p[0], 16 - p[1]]), f([0, 0, -1], [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], |p| [16 - p[0], 16 - p[1]])]
 }
 /// Punto girado, en dieciseisavos. Las normales se giran sin el corrimiento del centro.
+/// Cuánto se saca una cara, en bloques.
+pub const SEPARA: f32 = 0.0022;
 pub fn girar_punto(p: [i8; 3], g: u16) -> [i8; 3] { girar(p, g) }
 pub fn girar_normal(n: [i8; 3], g: u16) -> [i8; 3] { (0..g & 3).fold(n, |n, _| [-n[2], n[1], n[0]]) }
 

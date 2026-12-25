@@ -1,7 +1,7 @@
 //! Todas las texturas se pintan con código al iniciar: el juego no trae ninguna imagen.
 use puelche::prelude::*;
 
-macro_rules! lista { ($($n:ident)+) => { #[derive(Clone, Copy, PartialEq, Eq, Debug)] #[repr(u8)] pub enum T { $($n),+ } const TODAS: &[T] = &[$(T::$n),+]; } }
+macro_rules! lista { ($($n:ident)+) => { #[derive(Clone, Copy, PartialEq, Eq, Debug)] #[repr(u16)] pub enum T { $($n),+ } pub const TODAS: &[T] = &[$(T::$n),+]; } }
 lista! { PastoArriba PastoLado Tierra Roca Bolones Arena Ripio Nieve Hielo Agua Sal BasaltoArriba BasaltoLado Ceniza Greda GredaClara Ardiente Cimiento Musgo
     VetaCarbon VetaCobre VetaLapis Cristal CorteAraucaria TroncoAraucaria CorteLenga TroncoLenga CorteUlmo TroncoUlmo CorteAlerce TroncoAlerce
     HojasAraucaria HojasLenga HojasDoradas HojasUlmo HojasFlor HojasAlerce TablasAraucaria TablasLenga TablasUlmo TablasAlerce Tejuela TejuelaAzul Adobe Ladrillo Sillar Baldosa Vidrio
@@ -15,7 +15,10 @@ lista! { PastoArriba PastoLado Tierra Roca Bolones Arena Ripio Nieve Hielo Agua 
     EstucoBlanco EstucoCrema EstucoAmarillo EstucoRosado EstucoCeleste EstucoVerde TingladoBlanco TingladoRojo TingladoAmarillo TingladoCeleste TingladoVerde TingladoNatural Laja Pilar
     Maiz Papa Tomate Zapallo Poroto Aji Frutilla Quinoa MataMaiz MataPapa MataTomate MataZapallo MataPoroto MataAji MataFrutilla MataQuinoa MataTrigo
     Humita PastelChoclo PapasFritas Milcao Curanto PorotosRiendas GuisoQuinoa Pebre Kuchen Completo Merken Rojo
-    VetaHierro VetaPlata VetaOro Caliche UmbralMinche UmbralCesares OroPulido Telarana PicotaLenga HachaLenga PalaLenga EchonaLenga CorvoLenga PicotaPiedra HachaPiedra PalaPiedra EchonaPiedra CorvoPiedra PicotaCobreH HachaCobreH PalaCobreH EchonaCobreH CorvoCobreH PicotaHierro HachaHierro PalaHierro EchonaHierro CorvoHierro PicotaLitio HachaLitio PalaLitio EchonaLitio CorvoLitio Carbon Palo LingoteCobre LingoteHierro LingotePlata LingoteOro LitioItem Salitre Boleadoras MantaCuero CorazaCobre CorazaHierro CorazaLitio CorazonFuego Pinon Cochayuyo Rumpa Balde BaldeAgua BaldeLava Tronadura TronaduraChuqui FuriaCherufe Chispero Choripan Longaniza LonganizaAsada Semillas Surco }
+    VetaHierro VetaPlata VetaOro Caliche UmbralMinche UmbralCesares OroPulido Telarana Surco Tronadura TronaduraChuqui FuriaCherufe Granito GredaRoja Turba Fumarola PiedraConfin CristalLuna UmbralConfin Oxido Hueso PiedraMusgosa MaderaVieja HuevoPiuchen
+    PicotaLenga HachaLenga PalaLenga EchonaLenga CorvoLenga PicotaPiedra HachaPiedra PalaPiedra EchonaPiedra CorvoPiedra PicotaCobreH HachaCobreH PalaCobreH EchonaCobreH CorvoCobreH PicotaHierro HachaHierro PalaHierro EchonaHierro CorvoHierro PicotaLitio HachaLitio PalaLitio EchonaLitio CorvoLitio Carbon Palo LingoteCobre LingoteHierro LingotePlata LingoteOro LitioItem Salitre Boleadoras MantaCuero CorazaCobre CorazaHierro CorazaLitio CorazonFuego Pinon Cochayuyo Rumpa Balde BaldeAgua BaldeLava Chispero Choripan Longaniza LonganizaAsada Semillas 
+    SombreroCuero PantalonCuero ZapatillasCuero SombreroCobre PantalonCobre ZapatillasCobre SombreroHierro PantalonHierro ZapatillasHierro SombreroLitio PantalonLitio ZapatillasLitio EscamaMar EscamaPiuchen HuevoSer HuevoSerManchas
+    UiPanel UiBoton UiBotonEncima UiPrincipal UiPrincipalEncima UiPeligro UiHundido UiCasilla UiElegida UiBarra UiLleno UiPerilla PelotaFut }
 
 pub const LADO: usize = 32;
 const N: i32 = LADO as i32;
@@ -275,7 +278,9 @@ fn contorno(t: &mut Tela) {
     for y in 0..N { for x in 0..N { let i = (y * N + x) as usize; if o.a[i] > 0.5 { continue; } let mut v = None; for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] { let (a, b) = (x + dx, y + dy); if (0..N).contains(&a) && (0..N).contains(&b) && o.a[(b * N + a) as usize] > 0.5 { v = Some(o.p[(b * N + a) as usize]); } } if let Some(p) = v { t.p[i] = (p * 0.36).mezcla(v3(0.10, 0.07, 0.14), 0.3); t.a[i] = 1.0; } } }
 }
 /// Los que se llevan en la mano como lámina, no como bloque.
-pub fn es_icono(t: T) -> bool { let i = t as u8; let en = |a: T, b: T| i >= a as u8 && i <= b as u8; en(T::Pan, T::Empanada) || en(T::CarneCruda, T::Cuerito) || en(T::Maiz, T::Quinoa) || en(T::Humita, T::Merken) || en(T::PicotaLenga, T::BaldeLava) || en(T::Chispero, T::Semillas) }
+pub fn es_icono(t: T) -> bool { let i = t as u16; let en = |a: T, b: T| i >= a as u16 && i <= b as u16; en(T::Pan, T::Empanada) || en(T::CarneCruda, T::Cuerito) || en(T::Maiz, T::Quinoa) || en(T::Humita, T::Merken) || en(T::PicotaLenga, T::BaldeLava) || en(T::Chispero, T::HuevoSerManchas) || t == T::PelotaFut }
+/// Rampa de cada prenda según de qué está hecha.
+fn metal(q: T) -> [Vec3; 5] { rampa([0x9a5f38, 0xcf7a48, 0xb4bbc1, 0x5fd0cf][((q as u16 - T::SombreroCuero as u16) / 3) as usize]) }
 fn caja_t(t: &mut Tela, x0: i32, y0: i32, x1: i32, y1: i32, a: u32) { for y in y0..y1 { for x in x0..x1 { t.punto(x, y, c(a)); } } }
 /// Paisaje para los cuadros: cielo, suelo y un motivo encima.
 fn cuadro(s: u64, alto: u32, bajo: u32, suelo: u32, linea: i32, motivo: impl Fn(&mut Tela)) -> Tela {
@@ -535,22 +540,65 @@ fn pintar(q: T) -> Tela {
             let mut t = Tela::vacia(157); let v = rampa(0xa9c8d2); let l = rampa(0xe9e4d8);
             for y in 3..30 { let w = if y < 6 { 4 } else if y < 11 { 3 } else if y < 14 { 3 + (y - 10) } else { 7 }; for x in 16 - w..16 + w { let b = x == 16 - w || x == 15 + w || y == 29; t.punto(x, y, if y < 6 { c(if y == 3 { 0xe0584a } else { 0xb83a34 }) } else if b { v[1] } else if y < 9 { v[3] } else { l[if x < 13 + (w < 6) as i32 { 4 } else if x > 19 { 2 } else { 3 }] }); } }
             for y in 15..25 { t.punto(11, y, c(0xffffff)); } caja_t(&mut t, 13, 18, 20, 23, 0x3f78a8); caja_t(&mut t, 15, 20, 18, 21, 0xf4f1e6); t }
+        // bloques de la 0.8
+        T::Granito => { // moteado de feldespato, cuarzo y mica, en granos con forma
+            let r = rampa(0xa59c98); let mut t = Tela::nueva(301, |t, x, y| tono(&r, 0.5 + (t.r(x, y, 8, 1) - 0.5) * 0.35, x, y));
+            let mut z = Azar::nuevo(301); for k in 0..58 { let (x, y) = (z.entero(0, N), z.entero(0, N)); let q = [c(0x4d4a4c), c(0xc9a79a), c(0xe9e4de), c(0x7e7674)][k % 4]; for (i, j) in [(0, 0), (1, 0), (0, 1)].into_iter().take(if k % 3 == 0 { 3 } else { 2 }) { t.punto((x + i).rem_euclid(N), (y + j).rem_euclid(N), q); } } t }
+        T::GredaRoja => { let r = rampa(0xb0583a); let q = rampa(0xe0a878); Tela::nueva(302, |t, x, y| { let e = [0, 0, 1, 1, 1, 2, 3, 3, 0, 0, 1, 2, 2, 1, 3, 1][(((y + (t.r(x, y / 8 * 8, 8, 1) * 3.0) as i32) / 2).rem_euclid(16)) as usize]; if e == 3 { q[2] } else { r[1 + e as usize] } }) }
+        T::Turba => { // fibras acostadas y cojines de musgo rojizo, chicos y con luz arriba
+            let r = rampa(0x5f4230); let m = rampa(0x8f4c2c); let mut t = Tela::nueva(303, |t, x, y| tono(&r, 0.42 + (t.r(x, y, 8, 1) - 0.5) * 0.4, x, y));
+            let mut z = Azar::nuevo(303); for _ in 0..17 { let (x, y, w) = (z.entero(0, N), z.entero(0, N), z.entero(3, 6)); for i in 0..w { for (j, k) in [(0, 3), (1, 2), (2, 1)] { if j == 0 && (i == 0 || i == w - 1) { continue; } t.punto((x + i).rem_euclid(N), (y + j).rem_euclid(N), m[k]); } } } t }
+        T::Fumarola => { let r = rampa(0xcbb89a); let a = rampa(0xe0b04a); let mut t = Tela::nueva(304, |t, x, y| tono(&r, 0.3 + t.r(x, y, 8, 1) * 0.5, x, y)); for y in 0..N { for x in 0..N { let d = ((x as f32 - 15.5).powi(2) + (y as f32 - 15.5).powi(2)).sqrt() + t.r(x, y, 4, 3) * 3.0; if d < 6.5 { t.punto(x, y, c(0x241c18)); } else if d < 8.5 { t.punto(x, y, c(0x6fc4c0)); } else if d < 12.0 { t.punto(x, y, a[if d < 10.0 { 3 } else { 1 }]); } } } t }
+        T::PiedraConfin => piedras(305, 4, 0x564c70, 0x7c7196, 0x8f85a8),
+        T::CristalLuna => { let r = rampa(0x9fd8f0); let mut t = Tela::nueva(306, |_, x, y| { let k = (x + y).rem_euclid(16); let j = (x - y).rem_euclid(16); r[if k < 2 { 4 } else if j < 2 { 1 } else if (k < 9) == (j < 9) { 3 } else { 2 }] }); for i in 0..N { for (x, y) in [(i, 0), (i, 31), (0, i), (31, i)] { t.punto(x, y, c(0xf4fdff)); } } t }
+        T::UmbralConfin => { let r = rampa(0x4a3a72); let mut t = Tela::nueva(307, |t, x, y| tono(&r, 0.3 + t.r(x, y, 8, 1) * 0.4, x, y)); for y in 0..N { for x in 0..N { let (dx, dy) = (x as f32 - 15.5, y as f32 - 15.5); let d = (dx * dx + dy * dy).sqrt(); let g = dy.atan2(dx) + d * 0.32; if d < 12.5 { t.punto(x, y, if d > 11.0 { c(0xcdbdf4) } else if (g * 1.5).sin() > 0.35 { c(0x8a6fe0) } else { c(0x1a1230) }); } } } for (x, y) in [(15, 15), (16, 15), (15, 16), (16, 16)] { t.punto(x, y, c(0xffffff)); } t }
+        T::Oxido => { let f = rampa(0x8d9296); let o = rampa(0xb05a2c); Tela::nueva(308, |t, x, y| { let k = t.r(x, y, 8, 1) * 0.6 + t.r(x, y / 2, 4, 2) * 0.4; let onda = [1, 2, 3, 3, 2, 1, 0, 0][(x % 8) as usize]; if k > 0.5 { o[onda.max(1)] } else { f[onda] } }) }
+        T::Hueso => { // cara pareja con canales finos y poros; la luz viene de arriba, sin marcar el borde
+            let r = rampa(0xddd0b0); let mut t = Tela::nueva(309, |t, x, y| tono(&r, 0.60 + (t.r(x, y, 8, 2) - 0.5) * 0.16, x, y)); let mut z = Azar::nuevo(309);
+            for _ in 0..9 { let (x, y, l) = (z.entero(0, N), z.entero(0, N), z.entero(5, 11)); for i in 0..l { t.punto((x + i).rem_euclid(N), y, r[1]); t.punto((x + i).rem_euclid(N), (y + 1).rem_euclid(N), r[4]); } }
+            for _ in 0..12 { let (x, y) = (z.entero(0, N), z.entero(0, N)); t.punto(x, y, c(0x9a8a68)); t.punto(x, (y + 1).rem_euclid(N), r[4]); } t }
+        T::PiedraMusgosa => { let mut t = pintar(T::Bolones); let m = rampa(0x5f7f38); for y in 0..N { for x in 0..N { let k = t.r(x, y, 8, 40) * 0.65 + t.r(x, y, 4, 41) * 0.35; if k > 0.55 { t.punto(x, y, tono(&m, (k - 0.5) * 2.2, x, y)); } } } t }
+        T::MaderaVieja => { let mut t = pintar(T::TablasUlmo); for q in &mut t.p { let l = (q.x + q.y + q.z) / 3.0; *q = q.mezcla(v3(l, l * 1.02, l * 0.98), 0.6) * 0.92; } let mut z = Azar::nuevo(311); for _ in 0..5 { let (x, y, l) = (z.entero(2, 26), z.entero(0, 4) * 8 + 4, z.entero(3, 7)); for i in 0..l { t.punto(x + i, y, c(0x1c1612)); if i > 0 && i < l - 1 { t.punto(x + i, y + 1, c(0x2a221c)); } } } t }
+        T::HuevoPiuchen => { // escamas traslapadas de 8x8, con el filo claro y algunas encendidas
+            let r = rampa(0x4a3470); let e = rampa(0x8a56c8); Tela::nueva(312, |_, x, y| { let f = y.div_euclid(8); let xx = (x + (f & 1) * 4).rem_euclid(32); let (u, v) = (xx % 8, y.rem_euclid(8)); let viva = hash2(312, xx / 8, f) % 5 == 0; let q = if viva { &e } else { &r };
+                let d = ((u as f32 - 3.5).abs() * 1.15).powi(2) + (v as f32).powi(2) * 0.42; if d > 21.0 { r[0] } else if d > 14.0 { q[3] } else { q[if v < 2 { 1 } else { 2 }] } }) }
+        T::SombreroCuero | T::SombreroCobre | T::SombreroHierro | T::SombreroLitio => { // chupalla: copa, cinta y ala ancha
+            let r = metal(q); let mut t = Tela::vacia(320); let cinta = c(match q { T::SombreroCuero => 0x2c1a10, T::SombreroCobre => 0x2f6b5a, T::SombreroHierro => 0x8a2f28, _ => 0xf0c04a });
+            for y in 6..25 { for x in 0..N { let d = (x as f32 - 15.5) / 1.0; let a = d.abs(); let yy = y as f32;
+                let copa = yy < 18.0 && a < 7.6 - (8.0 - yy).max(0.0) * 1.2; let ala = ((a / 14.6).powi(2) + ((yy - 19.0) / 4.4).powi(2)) < 1.0;
+                if ala && !(copa && yy < 18.0) { t.punto(x, y, r[if yy < 17.5 { 1 } else if yy < 20.0 { 3 } else { 2 }]); }
+                if copa { t.punto(x, y, if yy > 13.5 { cinta } else { r[(2.8 - d * 0.22 + if yy < 8.0 { 0.8 } else { 0.0 }).round().clamp(0.0, 4.0) as usize] }); } } } t }
+        T::PantalonCuero | T::PantalonCobre | T::PantalonHierro | T::PantalonLitio => { let r = metal(q); let mut t = Tela::vacia(321);
+            for y in 4..29 { for x in 0..N { let d = x as f32 - 15.5; let a = d.abs(); let yy = y as f32; if a > 8.0 + yy * 0.10 || (yy > 13.0 && a < 1.2 + (yy - 13.0) * 0.09) { continue; }
+                t.punto(x, y, if y < 7 { r[0] } else if y == 7 { r[4] } else { let p = if yy > 13.0 { a - 5.5 } else { d * 0.7 }; let rod = (yy - 18.5).abs() < 2.0 && q != T::PantalonCuero; r[(2.4 - p * if d < 0.0 { -0.34 } else { 0.34 } + rod as i32 as f32 * 0.8 - (yy > 26.0) as i32 as f32).round().clamp(0.0, 4.0) as usize] }); } }
+            caja_t(&mut t, 14, 4, 18, 7, 0xe8c25a); t }
+        T::ZapatillasCuero | T::ZapatillasCobre | T::ZapatillasHierro | T::ZapatillasLitio => { // un par, de perfil
+            let r = metal(q); let mut t = Tela::vacia(322);
+            for (ox, oy) in [(5, 4), (0, 13)] { for y in 0..14 { for x in 0..25 { let cana = (4..12).contains(&x) && y < 7; let pie = y >= 6 && y < 11 && x >= 3 && (x as f32) < 14.0 + (y as f32 - 5.0) * 2.0; let suela = (11..14).contains(&y) && (3..24).contains(&x);
+                if suela { t.punto(x + ox, y + oy, if y == 11 { c(0xf4f1e8) } else { c(0xb9b4a6) }); } else if cana || pie { let k = if y == 0 || x == 4 { 4 } else if x > 18 { 3 } else if y > 8 { 1 } else { 2 }; t.punto(x + ox, y + oy, r[k]); if (11..17).contains(&x) && (x + y) % 3 == 0 && y < 9 { t.punto(x + ox, y + oy, c(0xf4f1e8)); } } } } } t }
+        T::EscamaMar | T::EscamaPiuchen => { let r = rampa(if q == T::EscamaMar { 0x2f9aa6 } else { 0x8a4fc4 }); let mut t = Tela::vacia(323); for y in 3..30 { for x in 0..N { let (dx, dy) = (x as f32 - 15.5, y as f32 - 12.0); let w = if dy < 0.0 { (1.0 - (dy / 9.0).powi(2)).max(0.0).sqrt() * 11.0 } else { 11.0 * (1.0 - (dy / 17.0).powf(1.5)) }; if dx.abs() > w { continue; } let filo = dx.abs() > w - 2.0; t.punto(x, y, if filo { r[0] } else if dx.abs() < 1.0 { r[1] } else { r[(3.0 - dx * 0.16 - dy * 0.05).round().clamp(1.0, 4.0) as usize] }); } } for (x, y) in [(10, 7), (11, 6), (12, 6), (10, 8)] { t.punto(x, y, c(0xffffff)); } t }
+        T::HuevoSer => { let r = rampa(0xe8e4dc); let mut t = Tela::vacia(324); for y in 3..30 { for x in 0..N { let (dx, dy) = ((x as f32 - 15.5) / 10.5, (y as f32 - 17.5) / if y < 17 { 14.0 } else { 11.5 }); let d = dx * dx + dy * dy; if d < 1.0 { t.punto(x, y, r[(3.6 - (dx + 0.45).powi(2) * 1.4 - (dy + 0.4).powi(2) * 1.4).round().clamp(0.0, 4.0) as usize]); } } } t }
+        T::PelotaFut => { let r = rampa(0xf0f0ec); let mut t = Tela::vacia(326); for y in 2..30 { for x in 2..30 { let (dx, dy) = ((x as f32 - 15.5) / 13.6, (y as f32 - 15.5) / 13.6); let d = dx * dx + dy * dy; if d > 1.0 { continue; }
+            let a = dy.atan2(dx); let l = d.sqrt(); let centro = l < 0.34 - 0.05 * (a * 5.0 - 1.57).cos(); let k = ((a + 1.57) / 1.2566).rem_euclid(1.0); let orilla = l > 0.80 && (k < 0.2 || k > 0.8); let costura = (0.34..0.80).contains(&l) && (k < 0.045 || k > 0.955);
+            t.punto(x, y, if centro || orilla { c(0x1d2028) } else if costura { c(0x9a9a96) } else { r[(3.5 - dx - dy).round().clamp(1.0, 4.0) as usize] }); } } t }
+        T::HuevoSerManchas => { let r = rampa(0xe8e4dc); let mut t = Tela::vacia(325); for (x, y, w, h) in [(10, 9, 4, 3), (18, 7, 3, 3), (14, 14, 5, 4), (21, 15, 3, 4), (8, 18, 4, 4), (16, 22, 5, 3), (12, 26, 3, 2)] { for j in 0..h { for i in 0..w { if (i == 0 || i == w - 1) && (j == 0 || j == h - 1) && w > 3 { continue; } t.punto(x + i, y + j, r[if i + j < 2 { 3 } else { 2 }]); } } } t }
+        T::UiPanel | T::UiBoton | T::UiBotonEncima | T::UiPrincipal | T::UiPrincipalEncima | T::UiPeligro | T::UiHundido | T::UiCasilla | T::UiElegida | T::UiBarra | T::UiLleno | T::UiPerilla => { let v = crate::piel::dibujar(q as usize - T::UiPanel as usize); let mut t = Tela::vacia(0); for (i, p) in v.into_iter().enumerate() { t.p[i] = p.vec3(); t.a[i] = p.canales()[3] as f32 / 255.0; } t }
         T::Jugo => { let (a, b) = if q == T::Jugo { (0xe8492f, 0xb5202a) } else { (0xffffff, 0xe6ebec) }; let mut t = Tela::vacia(158); caja_t(&mut t, 9, 6, 23, 28, 0xcfe4e8); for y in 11..27 { for x in 10..22 { let k = t.r(x, y, 4, 1); t.punto(x, y, c(a).mezcla(c(b), k)); } } if q == T::Jugo { for k in 0..12 { t.punto(17 + k / 3, 12 - k, c(0xffd24a)); t.punto(18 + k / 3, 12 - k, c(0xffd24a)); } } t }
         T::Lana => { let mut t = Tela::vacia(159); for (x, y) in [(11.0, 18.0), (20.0, 19.0), (15.0, 12.0), (22.0, 13.0), (9.0, 12.0)] { ovalo(&mut t, x, y, 7.0, 6.0, 0xfbf6ea, 0xd2c8b4); } t }
         T::Cuerito => { let r = rampa(0x9a5c34); let mut t = Tela::vacia(160); for y in 0..N { for x in 0..N { let (dx, dy) = (x as f32 - 15.5, y as f32 - 16.0); let (a, b) = (dx.abs(), dy.abs()); let cuerpo = a < 8.6 - (b - 8.0).max(0.0) * 0.5 + (t.r(x, y, 4, 1) - 0.5) * 1.4 && b < 11.5; let pata = (b - 9.5 - a * 0.12).abs() < 2.5 && a < 13.0; let cogote = a < 3.6 && dy < 0.0 && b < 14.0; if cuerpo || pata || cogote { let o = a > 7.0 || b > 10.5; t.punto(x, y, if a < 1.0 && b < 9.0 { r[1] } else { tono(&r, 0.62 - (dx + dy) * 0.016 - if o { 0.2 } else { 0.0 } + (t.r(x, y, 2, 2) - 0.5) * 0.3, x, y) }); } } } t }
         T::Huiro => { let r = rampa(0x8d8a3a); let mut t = Tela::vacia(66); for (k, x0) in [6, 13, 20, 27].into_iter().enumerate() { for y in 0..N { let x = x0 + ((y as f32 * std::f32::consts::TAU / 32.0 + k as f32 * 1.7).sin() * 2.2).round() as i32; t.punto(x, y, r[1]); t.punto(x + 1, y, r[2]); let w = y % 8; if w < 5 { let l = [2, 4, 5, 4, 2][w as usize]; let s = if (y / 8 + k as i32) % 2 == 0 { 1 } else { -1 }; for i in 1..=l { t.punto(x + s * i + (s > 0) as i32, y, r[if i == l { 1 } else if w < 2 { 4 } else { 3 }]); } } if w == 6 { t.punto(x + 2, y, c(0xc7c060)); t.punto(x - 1, y, c(0xc7c060)); } } } t }
         _ => {
-            let i = t as u8 - T::PicotaLenga as u8;
+            let i = t as u16 - T::PicotaLenga as u16;
             let (a, b) = [(0xb98252, 0x7d5230), (0x9aa0a8, 0x62666e), (0xe08a4c, 0x9a4f28), (0xe6eaee, 0x9aa2aa), (0x8ff0ec, 0x3aa8b0)][(i / 5) as usize];
-            util(i % 5, a, b)
+            util((i % 5) as u8, a, b)
         }
     }
 }
 /// Color promedio de cada textura, para las partículas.
 fn terminada(t: T) -> Tela {
     let mut p = pintar(t); if es_icono(t) { contorno(&mut p); }
-    let i = t as u8; let en = |a: T, b: T| i >= a as u8 && i <= b as u8;
-    if en(T::PastoArriba, T::Bolones) || en(T::Ceniza, T::Musgo) || en(T::TroncoAraucaria, T::TroncoAlerce) || en(T::HojasLenga, T::HojasUlmo) || t == T::HojasAlerce || matches!(t, T::Caliche | T::Asfalto | T::TroncoQuillay | T::HojasQuillay | T::TroncoArrayan | T::Obsidiana | T::Surco | T::OroPulido) { limpiar(&mut p); }
+    let i = t as u16; let en = |a: T, b: T| i >= a as u16 && i <= b as u16;
+    if en(T::PastoArriba, T::Bolones) || en(T::Ceniza, T::Musgo) || en(T::TroncoAraucaria, T::TroncoAlerce) || en(T::HojasLenga, T::HojasUlmo) || t == T::HojasAlerce || matches!(t, T::Caliche | T::Asfalto | T::TroncoQuillay | T::HojasQuillay | T::TroncoArrayan | T::Obsidiana | T::Surco | T::OroPulido | T::Turba | T::GredaRoja | T::Oxido | T::Granito | T::Hueso) { limpiar(&mut p); }
     // lo que venía en degradado liso pasa a pocos tonos, con bordes de píxel
     if en(T::CuadroVolcan, T::CuadroNoche) || matches!(t, T::CorteAraucaria | T::CorteLenga | T::CorteUlmo | T::CorteAlerce | T::CortePalma | T::CorteArrayan | T::Fierro | T::Espejo | T::Fruta | T::Ambar | T::Llama | T::Farol | T::PantallaTele | T::Pilar | T::Cobre | T::Lapis) {
         let k = if matches!(t, T::Fierro | T::Ambar | T::Cobre | T::Lapis | T::Pilar) { 22.0 } else { 13.0 };
@@ -559,8 +607,19 @@ fn terminada(t: T) -> Tela {
     }
     p
 }
-pub fn crear() -> (Textura, Vec<Color>, Vec<[u32; LADO]>) {
-    let capas: Vec<Vec<Color>> = TODAS.iter().map(|t| terminada(*t).salida()).collect();
+/// Una textura tal como la dibuja el juego.
+pub fn dibujo(t: T) -> Vec<Color> { terminada(t).salida() }
+/// Todas las capas, con lo que cambie el paquete, y de cuántos píxeles quedaron.
+pub fn capas(p: Option<&puelche::archivos::Paquete>) -> (Vec<Vec<Color>>, usize) {
+    // dibujar todo toma un rato: se hace una vez, y las capas de fábrica quedan listas para cambiar de paquete al momento
+    static BASE: std::sync::LazyLock<Vec<Vec<Color>>> = std::sync::LazyLock::new(|| { let n = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8); let k = TODAS.len().div_ceil(n); std::thread::scope(|s| { let h: Vec<_> = TODAS.chunks(k).map(|c| s.spawn(move || c.iter().map(|t| dibujo(*t)).collect::<Vec<_>>())).collect(); h.into_iter().flat_map(|h| h.join().unwrap()).collect() }) });
+    let mut v: Vec<(usize, Vec<Color>)> = TODAS.iter().zip(BASE.iter()).map(|(t, b)| p.and_then(|p| crate::paquetes::imagen(p, &crate::paquetes::archivo(*t))).unwrap_or_else(|| (LADO, b.clone()))).collect();
+    crate::paquetes::pintar(p, &mut v);
+    let l = v.iter().map(|q| q.0).max().unwrap_or(LADO).max(LADO);
+    (v.into_iter().map(|(n, c)| crate::paquetes::escalar(n, &c, l)).collect(), l)
+}
+pub fn crear(p: Option<&puelche::archivos::Paquete>) -> (Textura, Vec<Color>, Vec<[u32; LADO]>) {
+    let (capas, lado) = capas(p);
     let medios = capas.iter().map(|c| {
         let v: Vec<_> = c.iter().filter(|p| p.canales()[3] > 60).collect();
         Color::de_vec3(v.iter().fold(Vec3::CERO, |a, p| a + p.vec3()) / v.len().max(1) as f32)
@@ -568,8 +627,8 @@ pub fn crear() -> (Textura, Vec<Color>, Vec<[u32; LADO]>) {
     // los píxeles huecos toman el color medio para que los bordes no se vean negros de lejos
     let capas: Vec<Vec<Color>> = capas.into_iter().zip(&medios).map(|(c, m): (Vec<Color>, &Color)| c.into_iter().map(|p| if p.canales()[3] < 60 { m.alfa(0.0) } else { p }).collect()).collect();
     // qué píxeles existen, para darles grosor a los objetos
-    let llenos = capas.iter().map(|c| std::array::from_fn(|y| (0..LADO).fold(0u32, |a, x| a | ((c[y * LADO + x].canales()[3] > 107) as u32) << x))).collect();
-    (Textura::arreglo(LADO as i32, &capas), medios, llenos)
+    let k = lado / LADO; let llenos = capas.iter().map(|c| std::array::from_fn(|y| (0..LADO).fold(0u32, |a, x| a | ((c[y * k * lado + x * k].canales()[3] > 107) as u32) << x))).collect();
+    (Textura::arreglo(lado as i32, &capas), medios, llenos)
 }
 #[cfg(test)]
 mod hoja { use super::*; #[test] #[ignore] fn lamina() { let mut o = String::new(); for t in TODAS { let v = terminada(*t).salida(); o += &format!("{t:?}"); for c in v { let q = c.canales(); o += &format!(" {:02x}{:02x}{:02x}{:02x}", q[0], q[1], q[2], q[3]); } o += "\n"; } std::fs::write("/tmp/tex.txt", o).unwrap(); } }

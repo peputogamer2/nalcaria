@@ -3,13 +3,13 @@ use crate::{bloques::*, utiles::{se_gasta, vale, Receta}};
 pub const MAX: u16 = 99;
 pub type Pila = Option<(Bloque, u16)>;
 #[derive(Clone)]
-pub struct Bolsa { pub p: [Pila; 36], pub mano: usize, pub cursor: Pila, /// Manta o coraza que se lleva puesta.
-    pub puesta: Pila }
+pub struct Bolsa { pub p: [Pila; 36], pub mano: usize, pub cursor: Pila, /// Lo que se lleva puesto: sombrero, pecho, pantalón y zapatillas.
+    pub puesta: [Pila; 4] }
 pub const COFRE: usize = 27;
 pub fn pilas_a_texto(p: &[Pila]) -> String { p.iter().map(|p| p.map_or("-".into(), |q| format!("{}:{}", q.0, q.1))).collect::<Vec<_>>().join(",") }
 pub fn pilas_de_texto(s: &str, p: &mut [Pila]) { for (t, p) in s.split(',').zip(p) { *p = t.split_once(':').and_then(|(a, n)| Some((a.parse::<Bloque>().ok()?, n.parse::<u16>().ok()?))).filter(|q| q.0 > 0 && crate::muebles::existe(q.0) && (1..=MAX).contains(&q.1)); } }
 impl Bolsa {
-    pub fn vacia() -> Bolsa { Bolsa { p: [None; 36], mano: 0, cursor: None, puesta: None } }
+    pub fn vacia() -> Bolsa { Bolsa { p: [None; 36], mano: 0, cursor: None, puesta: [None; 4] } }
     pub fn libre() -> Bolsa { let mut b = Self::vacia(); for (i, q) in [PASTO, ROCA, TABLAS_ALERCE, TEJUELA, ZINC_AMARILLO, VIDRIO, FAROL, TRONCO_ARAUCARIA, SUSPIRO].into_iter().enumerate() { b.p[i] = Some((q, MAX)); } b }
     pub fn actual(&self) -> Option<Bloque> { self.p[self.mano].map(|p| p.0) }
     /// Suma a pilas existentes y luego a espacios vacíos. Devuelve lo que no cupo.
@@ -58,6 +58,12 @@ impl Bolsa {
         if self.p[self.mano].is_some() { if let Some(i) = self.p[..9].iter().position(|p| p.is_none()) { self.mano = i; } }
         self.p[self.mano] = Some((b, n));
     }
+    /// Defensa total y lo que resiste a los golpes grandes, como en Minecraft.
+    pub fn defensa(&self) -> (f32, f32) { self.puesta.iter().flatten().fold((0.0, 0.0), |a, q| (a.0 + crate::utiles::coraza(q.0), a.1 + crate::utiles::dureza(q.0))) }
+    /// Lo que se ve puesto, en un número: tres bits por prenda.
+    pub fn ropa(&self) -> u16 { self.puesta.iter().enumerate().fold(0, |a, (i, q)| a | q.and_then(|q| crate::utiles::prenda(q.0)).map_or(0, |p| p.1 as u16 + 1) << (i * 3)) }
+    /// Se pone la prenda de esa casilla; lo que hubiera en su lugar vuelve a la casilla.
+    pub fn vestir(&mut self, i: usize) -> bool { let Some((k, _)) = self.p[i].and_then(|q| crate::utiles::prenda(q.0)) else { return false }; std::mem::swap(&mut self.p[i], &mut self.puesta[k]); true }
     pub fn a_texto(&self) -> String { pilas_a_texto(&self.p) }
     pub fn de_texto(s: &str) -> Bolsa { let mut b = Self::vacia(); pilas_de_texto(s, &mut b.p); b }
 }

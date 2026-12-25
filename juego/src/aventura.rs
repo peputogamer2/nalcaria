@@ -7,10 +7,13 @@ pub const CAMINO: &[&str] = &[
     "Rompe un árbol y junta tres troncos", "Haz tablas, palos y una picota en el taller (E)", "Saca roca y haz una picota de piedra", "Fabrica un horno de barro con ocho rocas",
     "Busca carbón y veta de hierro bajo tierra", "Funde el hierro: abre el taller junto al horno", "Haz una picota de hierro", "Ármate: un corvo y una manta o coraza",
     "Baja a lo más hondo por plata y litio", "Haz una picota de litio", "Con ella saca obsidiana, cerca de la lava", "Arma el Umbral de la Minche Mapu y úsalo",
-    "Sigue la calzada y derrota al Cherufe", "Con su corazón, arma el Umbral de los Césares", "En la plaza de la ciudad te espera Cai Cai Vilú", "Terminaste el camino. El mundo sigue siendo tuyo",
+    "Sigue la calzada y derrota al Cherufe", "Con su corazón, arma el Umbral de los Césares", "En la plaza de la ciudad te espera Cai Cai Vilú", "Con su escama y obsidiana, arma el Umbral del Confín",
+    "Rompe los seis cristales y derrota al Piuchén", "Terminaste el camino. El mundo sigue siendo tuyo",
 ];
-pub const JEFES: [(u8, Especie); 2] = [(1, Especie::Cherufe), (2, Especie::CaiCai)];
+pub const JEFES: [(u8, Especie); 3] = [(1, Especie::Cherufe), (2, Especie::CaiCai), (4, Especie::Piuchen)];
 
+/// Bit del jefe que vive en cada dimensión.
+pub fn jefe_de(dim: u32) -> u8 { match dim { MINCHE => 1, CESARES => 2, _ => 4 } }
 impl Partida {
     pub fn dim(&self) -> u32 { if self.mundo.gen.version >= MINCHE { self.mundo.gen.version } else { 0 } }
     fn carpeta(&self, dim: u32) -> Option<std::path::PathBuf> { self.dir.as_ref().map(|d| if dim == 0 { d.clone() } else { d.join(format!("dim{dim}")) }) }
@@ -20,7 +23,7 @@ impl Partida {
         let d = self.carpeta(dim);
         self.mundo = Mundo::nuevo(self.semilla, if dim == 0 { self.version } else { dim }, d.clone(), radio);
         self.fauna = Fauna::nueva(self.semilla ^ dim as u64); self.objetos = Default::default();
-        self.fauna.jefe_vivo = self.jefes & if dim == MINCHE { 1 } else { 2 } == 0;
+        self.fauna.jefe_vivo = self.jefes & jefe_de(dim) == 0;
         if let Some(d) = d { let l = |a: &str| std::fs::read_to_string(d.join(a)).unwrap_or_default(); self.cofres_de_texto(&l("cofres.txt")); self.fauna.de_texto(&l("animales.txt")); self.objetos.de_texto(&l("suelto.txt")); self.mundo.saqueados_de(&l("saqueados.txt")); }
         self.clima = Default::default(); self.chispas.v.clear(); self.apagar.clear(); self.asiento = None; self.dormir = 0.0; self.cofre = None; self.mira = None; self.quema = 0.0; self.jug.v = Vec3::CERO; self.lista = false;
         self.a_remoto();
@@ -37,8 +40,8 @@ impl Partida {
         self.espera = 1.0; self.guardar();
     }
     pub fn llego(&mut self, dim: u32) {
-        self.hitos |= if dim == MINCHE { 1 << 11 } else { 1 << 13 };
-        self.avisos.push(if dim == MINCHE { "La Minche Mapu, el mundo de abajo" } else { "La Ciudad de los Césares" }.into());
+        self.hitos |= match dim { MINCHE => 1 << 11, CESARES => 1 << 13, _ => 1 << 15 };
+        self.avisos.push(match dim { MINCHE => "La Minche Mapu, el mundo de abajo", CESARES => "La Ciudad de los Césares", _ => "El Confín: no mires para abajo" }.into());
     }
     /// Vuelve al mundo de arriba, a `p`, sin pasar por el umbral.
     pub fn subir(&mut self, p: Vec3) {
@@ -49,12 +52,12 @@ impl Partida {
     pub fn vencido(&mut self, e: Especie) {
         let Some(j) = JEFES.iter().find(|j| j.1 == e) else { return };
         self.jefes |= j.0; self.fauna.jefe_vivo = false; self.fauna.tiros.clear();
-        self.hitos |= if e == Especie::Cherufe { 1 << 12 } else { 1 << 14 };
-        if e == Especie::CaiCai { self.creditos = true; } else { self.avisos.push("¡Venciste al Cherufe! Su corazón abre otro umbral".into()); }
+        self.hitos |= match e { Especie::Cherufe => 1 << 12, Especie::CaiCai => 1 << 14, _ => 1 << 16 };
+        match e { Especie::Piuchen => self.creditos = true, Especie::CaiCai => self.avisos.push("¡Cai Cai Vilú se hundió! Su escama abre el último umbral".into()), _ => self.avisos.push("¡Venciste al Cherufe! Su corazón abre otro umbral".into()) }
     }
     /// Usar un umbral: va y vuelve.
     pub fn cruzar(&mut self, b: Bloque) -> bool {
-        let d = match b { UMBRAL_MINCHE => MINCHE, UMBRAL_CESARES => CESARES, _ => return false };
+        let d = match b { UMBRAL_MINCHE => MINCHE, UMBRAL_CESARES => CESARES, UMBRAL_CONFIN => CONFIN, _ => return false };
         self.viajar(if self.dim() == 0 { d } else { 0 });
         true
     }
@@ -94,10 +97,9 @@ impl Partida {
     pub fn recibir(&mut self, r: Recibido) {
         if self.modo != Modo::Supervivencia || self.dif == crate::vida::Dificultad::Pacifico || self.inmune > 0.0 || !self.vida.viva() || self.dormir > 1.5 { return; }
         self.inmune = 0.5; self.vida.cansar(0.1); self.comiendo = 0.0;
-        let def_ = self.bolsa.puesta.map_or(0.0, |p| utiles::coraza(p.0));
         let dano = if r.causa.starts_with("Te ganó") { r.dano } else { self.dif.dano(r.dano) };
-        self.vida.herir(dano * (1.0 - 0.04 * def_), r.causa);
-        if let Some((b, n)) = self.bolsa.puesta { let q = 99.0 / utiles::aguante(b) * (r.dano / 4.0).max(1.0); let q = q as u16 + self.azar.suerte(q.fract()) as u16; self.bolsa.puesta = if q >= n { self.avisos.push(format!("Se te rompió: {}", def(b).nombre)); None } else { Some((b, n - q)) }; }
+        self.vida.herir(utiles::amortiguar(dano, self.bolsa.defensa()), r.causa);
+        for k in 0..4 { if let Some((b, n)) = self.bolsa.puesta[k] { let q = 99.0 / utiles::aguante(b) * (r.dano / 4.0).max(1.0); let q = q as u16 + self.azar.suerte(q.fract()) as u16; self.bolsa.puesta[k] = if q >= n { self.avisos.push(format!("Se te rompió: {}", def(b).nombre)); None } else { Some((b, n - q)) }; } }
         self.dormir = 0.0; self.asiento = None;
         self.jug.empujar(r.de, 1.0);
         // el lanza se lleva algo de la bolsa y arranca
@@ -118,9 +120,9 @@ impl Partida {
     /// Ponerse la manta o coraza que se tiene en la mano; la que estaba puesta vuelve a la mano.
     pub fn vestir(&mut self) -> bool {
         let i = self.bolsa.mano;
-        if self.bolsa.p[i].is_none_or(|p| utiles::coraza(p.0) == 0.0) { return false; }
-        std::mem::swap(&mut self.bolsa.p[i], &mut self.bolsa.puesta);
-        self.avisos.push(format!("Te pusiste: {}", def(self.bolsa.puesta.unwrap().0).nombre)); self.espera = 0.4;
+        let Some((b, _)) = self.bolsa.p[i] else { return false };
+        if !self.bolsa.vestir(i) { return false; }
+        self.avisos.push(format!("Te pusiste: {}", def(b).nombre)); self.espera = 0.4;
         true
     }
     /// El salitre hace crecer lo sembrado, y saca pasto del pasto.
@@ -228,8 +230,8 @@ impl Partida {
         let mut si = |i: u32, q: bool| if q { h |= 1 << i; };
         si(0, [TRONCO_ARAUCARIA, TRONCO_LENGA, TRONCO_ULMO, TRONCO_ALERCE, TRONCO_PALMA, TRONCO_QUILLAY, TRONCO_ARRAYAN].iter().map(|b| self.bolsa.cuantos(*b)).sum::<u32>() >= 3);
         si(1, hay(PICOTA_LENGA)); si(2, hay(PICOTA_PIEDRA)); si(3, hay(horno)); si(4, hay(VETA_HIERRO) && hay(CARBON)); si(5, hay(LINGOTE_HIERRO)); si(6, hay(PICOTA_HIERRO));
-        si(7, alguno(&[CORVO_LENGA, CORVO_PIEDRA, CORVO_COBRE, CORVO_HIERRO, CORVO_LITIO]) && self.bolsa.puesta.is_some());
-        si(8, hay(LITIO) && alguno(&[VETA_PLATA, LINGOTE_PLATA])); si(9, hay(PICOTA_LITIO)); si(10, hay(OBSIDIANA)); si(13, hay(UMBRAL_CESARES));
+        si(7, alguno(&[CORVO_LENGA, CORVO_PIEDRA, CORVO_COBRE, CORVO_HIERRO, CORVO_LITIO]) && self.bolsa.puesta.iter().any(|q| q.is_some()));
+        si(8, hay(LITIO) && alguno(&[VETA_PLATA, LINGOTE_PLATA])); si(9, hay(PICOTA_LITIO)); si(10, hay(OBSIDIANA)); si(13, hay(UMBRAL_CESARES)); si(15, hay(UMBRAL_CONFIN));
         // lo de más adelante da por hecho lo anterior, salvo armarse
         let tope = 32 - (h & !(1 << 7)).leading_zeros();
         if tope > 0 { h |= ((1u32 << (tope - 1)) - 1) & !(1 << 7); }

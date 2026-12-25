@@ -9,6 +9,8 @@ pub fn es_lava(b: Bloque) -> bool { tipo(b) == LAVA }
 pub fn nivel(b: Bloque) -> u16 { estado(b) & 15 }
 /// Altura del líquido en su celda, de 0 a 1.
 pub fn altura(b: Bloque) -> f32 { let n = nivel(b); if n == 0 || n >= 8 { 8.0 / 9.0 } else { (8 - n) as f32 / 9.0 } }
+/// Le pone piso firme a la arena y el ripio que hayan quedado sobre un hueco: si no, el primer bloque puesto al lado bota la calle entera.
+pub fn afirmar(b: &mut [Bloque]) { for i in 512..b.len() { if cae(b[i]) && reemplazable(b[i - 256]) { b[i - 256] = if b[i] == ARENA { GREDA_CLARA } else { TIERRA }; } } }
 fn cae(b: Bloque) -> bool { matches!(b, ARENA | RIPIO) }
 fn cede(b: Bloque) -> bool { reemplazable(b) && !liquido(b) && b != HUIRO }
 pub fn tronco(b: Bloque) -> bool { matches!(b, TRONCO_ARAUCARIA | TRONCO_LENGA | TRONCO_ULMO | TRONCO_ALERCE | TRONCO_PALMA | TRONCO_QUILLAY | TRONCO_ARRAYAN) }

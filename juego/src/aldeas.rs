@@ -22,7 +22,7 @@ pub const CELDA: i32 = 380;
 
 pub fn zona_de(b: Bioma) -> Option<Zona> {
     use Bioma::*;
-    Some(match b { DesiertoFlorido | Salar | DesiertoAtacama | Altiplano => Zona::Norte, Pradera | MatorralCentral | ValleCentral => Zona::Centro, SelvaValdiviana | Araucania | BosqueDeLengas | Chiloe | Arrayanes => Zona::Sur, Estepa | PatagoniaNevada | CampoDeHielo => Zona::Patagonia, _ => return None })
+    Some(match b { DesiertoFlorido | Salar | DesiertoAtacama | Altiplano => Zona::Norte, Pradera | MatorralCentral | ValleCentral | PalmarOcoa => Zona::Centro, SelvaValdiviana | Araucania | BosqueDeLengas | Chiloe | Arrayanes => Zona::Sur, Estepa | PatagoniaNevada | CampoDeHielo => Zona::Patagonia, _ => return None })
 }
 impl Tipo {
     pub fn de(n: u8) -> Option<Tipo> { use Tipo::*; [Plaza, Iglesia, Municipalidad, Carabineros, Bomberos, Liceo, Posta, Almacen, Casa, Fabrica, Estacion, Huerta, Corral, Palafito, Antena, Muelle, Cancha, Mansion, Garita].get(n as usize).copied() }
@@ -450,7 +450,7 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
             p.cuerpo(&c, 3, if zona == Zona::Norte { ADOBE } else { TABLAS_LENGA }, PAJA, 2, false); if zona == Zona::Norte { p.caja([c.x, 4, c.z], [c.x + 8, 4, c.z + 5], techo); } else { p.dos_aguas(&c, 4, TABLAS_LENGA, techo, true); }
         }
         Tipo::Cancha => {
-            p.caja([x0, 0, z0], [x1, 0, z1], if zona == Zona::Norte { TIERRA } else { PASTO }); p.caja([x0, 0, mz], [x1, 0, mz], SAL);
+            p.caja([x0, 0, z0], [x1, 0, z1], if zona == Zona::Norte { TIERRA } else { PASTO }); p.caja([x0 + 1, 0, mz], [x1 - 1, 0, mz], SAL); for x in [x0 + 1, x1 - 1] { p.caja([x, 0, z0 + 1], [x, 0, z1 - 1], SAL); } for z in [z0 + 1, z1 - 1] { p.caja([x0 + 1, 0, z], [x1 - 1, 0, z], SAL); } for (z, d) in [(z0 + 5, -1), (z1 - 5, 1)] { p.caja([mx - 4, 0, z], [mx + 5, 0, z], SAL); for k in 1..4 { p.p(mx - 4, 0, z + d * k, SAL); p.p(mx + 5, 0, z + d * k, SAL); } }
             for z in [z0 + 1, z1 - 1] { p.caja([mx - 2, 1, z], [mx - 2, 3, z], ZINC_BLANCO); p.caja([mx + 3, 1, z], [mx + 3, 3, z], ZINC_BLANCO); p.caja([mx - 2, 3, z], [mx + 3, 3, z], ZINC_BLANCO); }
         }
         Tipo::Muelle => {

@@ -14,6 +14,21 @@ const TALLER: Tabla = &[(LINGOTE_HIERRO, 1, 5, 9), (LINGOTE_COBRE, 1, 6, 9), (CA
 const RETEN: Tabla = &[(LINGOTE_HIERRO, 1, 4, 6), (CORVO_HIERRO, 40, 99, 3), (CORAZA_COBRE, 40, 99, 3), (CORAZA_HIERRO, 40, 99, 1), (PAN, 1, 4, 6), (BOLEADORAS, 2, 6, 5)];
 const PIRQUEN: Tabla = &[(CARBON, 2, 8, 10), (LINGOTE_HIERRO, 1, 5, 9), (LINGOTE_COBRE, 2, 6, 7), (LINGOTE_PLATA, 1, 4, 5), (LINGOTE_ORO, 1, 3, 4), (LITIO, 1, 2, 2), (LAPIS, 2, 7, 5), (PAN, 1, 3, 8), (CHORIPAN, 1, 2, 3), (RIEL, 3, 8, 7), (FAROL, 1, 3, 5), (PICOTA_HIERRO, 30, 90, 3), (TRONADURA, 1, 2, 2), (SEMILLAS, 2, 4, 6)];
 
+// Lugares sueltos: mientras más cuesta llegar, mejor lo que hay
+const HUASO: Tabla = &[(CHORIPAN, 1, 3, 8), (PAN, 2, 5, 8), (CUERO, 2, 6, 8), (LANA, 2, 5, 6), (TRIGO, 3, 8, 6), (SEMILLAS, 3, 8, 6), (SOMBRERO_CUERO, 70, 99, 5), (MANTA_CUERO, 70, 99, 5), (PANTALON_CUERO, 70, 99, 4), (ZAPATILLAS_CUERO, 70, 99, 4), (CORVO_HIERRO, 60, 99, 4), (BOLEADORAS, 4, 10, 5), (LINGOTE_HIERRO, 2, 6, 5), (LINGOTE_PLATA, 1, 4, 3)];
+const CAMINANTE: Tabla = &[(PAN, 1, 4, 9), (MATE, 1, 2, 6), (CARNE_ASADA, 1, 3, 7), (LANA, 1, 4, 7), (CUERO, 1, 4, 7), (PALO, 2, 6, 5), (CARBON, 2, 6, 6), (BOLEADORAS, 2, 6, 5), (LINGOTE_COBRE, 1, 5, 5), (PICOTA_COBRE, 40, 99, 2)];
+const PUKARA: Tabla = &[(LINGOTE_COBRE, 3, 8, 9), (QUINOA, 3, 8, 8), (LINGOTE_PLATA, 1, 4, 5), (LINGOTE_ORO, 1, 3, 3), (LAPIS, 2, 7, 6), (SOMBRERO_COBRE, 60, 99, 4), (CORAZA_COBRE, 60, 99, 4), (HACHA_COBRE, 60, 99, 4), (OBSIDIANA, 1, 2, 2)];
+const SALITRERA: Tabla = &[(SALITRE, 4, 12, 10), (CARBON, 4, 10, 8), (LINGOTE_HIERRO, 2, 6, 8), (TRONADURA, 1, 4, 6), (RIEL, 4, 12, 5), (PICOTA_HIERRO, 50, 99, 4), (ZAPATILLAS_HIERRO, 50, 99, 3), (LINGOTE_PLATA, 1, 4, 4), (CHISPERO, 60, 99, 3)];
+const BRUJOS: Tabla = &[(LAPIS, 3, 9, 9), (CUERO, 1, 4, 6), (HONGO, 2, 6, 6), (LINGOTE_ORO, 1, 4, 5), (LITIO, 1, 3, 4), (OBSIDIANA, 1, 4, 4), (HACHA_HIERRO, 60, 99, 3), (PANTALON_HIERRO, 60, 99, 3), (LINGOTE_PLATA, 1, 5, 6)];
+const CALEUCHE: Tabla = &[(LINGOTE_ORO, 2, 7, 9), (LINGOTE_PLATA, 3, 9, 9), (ORO_PULIDO, 1, 2, 4), (LITIO, 1, 5, 6), (LAPIS, 3, 9, 6), (CORVO_LITIO, 50, 99, 2), (SOMBRERO_LITIO, 60, 99, 2), (COCHAYUYO, 2, 6, 5), (LANA, 1, 4, 3)];
+const FORJA: Tabla = &[(OBSIDIANA, 2, 6, 9), (LINGOTE_HIERRO, 4, 10, 8), (LINGOTE_ORO, 2, 6, 6), (CARBON, 5, 12, 6), (LITIO, 2, 5, 5), (CORAZA_HIERRO, 70, 99, 4), (PICOTA_LITIO, 40, 90, 2), (ZAPATILLAS_LITIO, 60, 99, 2)];
+const CUMBRE: Tabla = &[(PAN, 2, 5, 8), (MATE, 1, 2, 6), (LANA, 3, 8, 8), (CARBON, 3, 9, 7), (LINGOTE_HIERRO, 1, 5, 6), (LITIO, 1, 3, 3), (SOMBRERO_HIERRO, 60, 99, 3), (ZAPATILLAS_HIERRO, 60, 99, 3), (CAZUELA, 1, 2, 4)];
+const NIDO: Tabla = &[(LINGOTE_ORO, 3, 8, 10), (LINGOTE_PLATA, 3, 8, 8), (LITIO, 1, 4, 5), (LAPIS, 2, 6, 4)];
+fn de_lugar(q: crate::estructuras::Lugar) -> (Tabla, i32, i32) {
+    use crate::estructuras::Lugar::*;
+    match q { Huaso => (HUASO, 4, 8), Arriero => (CAMINANTE, 3, 6), Pukara => (PUKARA, 4, 8), Salitrera => (SALITRERA, 4, 8), Brujos => (BRUJOS, 5, 9), Caleuche => (CALEUCHE, 6, 10), Trauco => (CAMINANTE, 4, 7), TrengTreng => (BRUJOS, 6, 10), Fragua => (FORJA, 5, 9), Faro => (TALLER, 4, 8), Refugio => (CUMBRE, 4, 8), Estancia => (AUSTRAL, 5, 9), Alicanto => (NIDO, 4, 7), Ballena => (CAMINANTE, 3, 6), Geoglifo | Geiser => (NORTE, 3, 5) }
+}
+
 /// ¿Este mueble puede venir con cosas?
 fn guarda(b: Bloque) -> bool { matches!(muebles::familia(b), Some((F::Baul | F::Comoda | F::Ropero | F::Velador | F::Refrigerador | F::Barril | F::Meson | F::Escritorio, _))) }
 impl Mundo {
@@ -30,7 +45,9 @@ impl Mundo {
         let lugar = a.as_ref().and_then(|a| a.lugar(c[0], c[2]));
         let f = muebles::familia(b).unwrap().0;
         let zona: Tabla = match a.as_ref().map(|a| a.zona) { Some(Zona::Norte) => NORTE, Some(Zona::Centro) => CENTRO, Some(Zona::Sur) => SUR, Some(Zona::Patagonia) => AUSTRAL, None => PIRQUEN };
+        let sitio = self.gen.sitio_en(c[0], c[2]).map(|q| de_lugar(q.que)); let zona = sitio.map_or(zona, |q| q.0);
         let (t, n) = match (f, lugar) {
+            _ if sitio.is_some() => { let (t, a, b) = sitio.unwrap(); if f == F::Baul { (t, z.entero(a, b)) } else { (t, z.entero(1, 4)) } }
             _ if a.is_none() => (PIRQUEN, z.entero(4, 9)),
             (_, Some(Tipo::Fabrica | Tipo::Estacion | Tipo::Bomberos)) => (TALLER, z.entero(2, 6)), (_, Some(Tipo::Carabineros | Tipo::Garita)) => (RETEN, z.entero(2, 5)),
             (F::Refrigerador | F::Meson, _) => (COCINA, z.entero(1, 5)), (F::Ropero | F::Comoda, _) => (ROPA, z.entero(1, 5)), (F::Baul, _) => (CASERO, z.entero(3, 8)), (F::Barril, _) => (zona, z.entero(2, 5)), _ => (CASERO, z.entero(0, 3)),

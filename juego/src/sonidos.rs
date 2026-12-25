@@ -116,7 +116,7 @@ impl Sonidos {
         a.volumen_de(v[4], lluvia * if bajo_agua { 0.05 } else if cielo { 0.8 } else { 0.28 });
         a.volumen_de(v[5], fuego * if bajo_agua { 0.0 } else { 0.5 }); a.volumen_de(v[6], if !cielo && !bajo_agua && fuego == 0.0 { 0.35 } else { 0.0 });
         a.volumen_de(v[2], if !cielo && !bajo_agua { 0.55 } else if bajo_agua { 0.8 } else { 0.0 });
-        let verde = matches!(b, Bioma::Chiloe | Bioma::ValleCentral | Bioma::MatorralCentral | Bioma::Arrayanes | Bioma::Pradera | Bioma::SelvaValdiviana | Bioma::BosqueDeLengas | Bioma::Araucania);
+        let verde = matches!(b, Bioma::Chiloe | Bioma::ValleCentral | Bioma::MatorralCentral | Bioma::Arrayanes | Bioma::Pradera | Bioma::SelvaValdiviana | Bioma::BosqueDeLengas | Bioma::Araucania | Bioma::Alerzal | Bioma::PalmarOcoa | Bioma::Turbera);
         a.volumen_de(v[3], if verde && !bajo_agua { fuera * (1.0 - dia) * (1.0 - lluvia) * 0.5 } else { 0.0 });
         a.espacio(if bajo_agua { 0.05 } else { 1.0 }, if !cielo && !bajo_agua { 0.38 } else { 0.0 });
         // hay que llevar unos segundos en el lugar para que cambie la música

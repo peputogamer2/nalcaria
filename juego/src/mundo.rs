@@ -47,9 +47,9 @@ impl Mundo {
         self.espiral = (-n..=n).flat_map(|z| (-n..=n).map(move |x| (x, z))).filter(|c| c.0 * c.0 + c.1 * c.1 <= n * n + 1).collect();
         self.espiral.sort_by_key(|c| c.0 * c.0 + c.1 * c.1);
     }
-    /// Fuera de lo cargado se considera sólido bajo tierra, para no caer al vacío.
+    /// Bajo la última capa de cimiento no hay nada: es el vacío. Lo que aún no carga se considera sólido, para no caerse.
     pub fn leer(&self, x: i32, y: i32, z: i32) -> Bloque {
-        if y < 0 { return CIMIENTO; }
+        if y < 0 { return AIRE; }
         if y >= ALTO as i32 { return AIRE; }
         let (c, lx, lz) = partir(x, z);
         self.cols.get(&c).map_or(CIMIENTO, |q| q.b.get(indice(lx, y as usize, lz)).copied().unwrap_or(AIRE))
@@ -71,7 +71,7 @@ impl Mundo {
         if let Some(v) = &mut self.cambios { v.extend_from_slice(cambios); }
         let (mut juntas, mut cerca) = (HashSet::new(), HashSet::new());
         for &([x, y, z], b) in cambios {
-            if !(1..ALTO as i32 - 1).contains(&y) { continue; }
+            if !(0..ALTO as i32 - 1).contains(&y) { continue; }
             let (c, lx, lz) = partir(x, z);
             let Some(q) = self.cols.get_mut(&c) else { continue };
             let i = indice(lx, y as usize, lz);
@@ -179,7 +179,7 @@ impl Mundo {
                         let mut k = g.columna(c.0, c.1);
                         let guardada = dir.and_then(|d| guardado::leer_columna(&d, c));
                         let m = guardada.is_some();
-                        if let Some(b) = guardada { k.b = b; }
+                        if let Some(b) = guardada { k.b = b; } crate::fluidos::afirmar(&mut k.b);
                         recortar(&mut k.b);
                         let _ = tx.send(Listo::Columna(c, Box::new(k), m));
                     }); }
@@ -206,7 +206,7 @@ impl Mundo {
             let c = (o.0 + d.0, o.1 + d.1);
             if self.cols.contains_key(&c) || !self.en_camino.insert(c) { continue; }
             let (g, tx, dir) = (self.gen.clone(), self.tx.clone(), self.dir.clone());
-            self.tareas.enviar(-(d.0 * d.0 + d.1 * d.1), move || { let mut k = g.columna(c.0, c.1); let guardada = dir.and_then(|d| guardado::leer_columna(&d, c)); let m = guardada.is_some(); if let Some(b) = guardada { k.b = b; } recortar(&mut k.b); let _ = tx.send(Listo::Columna(c, Box::new(k), m)); });
+            self.tareas.enviar(-(d.0 * d.0 + d.1 * d.1), move || { let mut k = g.columna(c.0, c.1); let guardada = dir.and_then(|d| guardado::leer_columna(&d, c)); let m = guardada.is_some(); if let Some(b) = guardada { k.b = b; } crate::fluidos::afirmar(&mut k.b); recortar(&mut k.b); let _ = tx.send(Listo::Columna(c, Box::new(k), m)); });
         } }
         let l = self.radio + 3;
         let lejos: Vec<Col> = self.cols.keys().copied().filter(|c| centros.iter().all(|o| (c.0 - o.0).abs() > l || (c.1 - o.1).abs() > l)).collect();

@@ -36,7 +36,7 @@ impl Mango {
 }
 impl Drop for Mango { fn drop(&mut self) { self.parar(); } }
 
-struct Cliente { id: u32, nombre: String, llave: u64, cable: Enchufe, dim: u32, p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32, ubicado: bool, ficha: String, pide: VecDeque<Col>, admin: bool, clima: Clima, cuenta: u32, golpe: Instant, chat: f32, dormido: f32, fuera: bool, sin_objetos: bool }
+struct Cliente { id: u32, nombre: String, llave: u64, cable: Enchufe, dim: u32, p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32, ropa: u16, ubicado: bool, ficha: String, pide: VecDeque<Col>, admin: bool, clima: Clima, cuenta: u32, golpe: Instant, chat: f32, dormido: f32, fuera: bool, sin_objetos: bool }
 impl Cliente { fn di(&mut self, b: &Aviso) { if !self.cable.mandar(b) { self.fuera = true; } } fn dice(&mut self, d: Dice) { self.di(&aviso(&d)); } }
 struct Sala { dim: u32, mundo: Mundo, fauna: Fauna, objetos: crate::objetos::Objetos, tocadas: HashMap<[i32; 3], (u32, f32)> }
 
@@ -77,7 +77,7 @@ impl Servidor {
         for l in std::fs::read_to_string(d.join("cofres.txt")).unwrap_or_default().lines() { if let Some((c, p)) = cofre_de(l) { mundo.cofres.insert(c, p); } }
         let mut fauna = Fauna::nueva(self.semilla ^ dim as u64);
         fauna.de_texto(&std::fs::read_to_string(d.join("animales.txt")).unwrap_or_default());
-        fauna.jefe_vivo = self.jefes & if dim == MINCHE { 1 } else { 2 } == 0; fauna.pvp = self.a.pvp;
+        fauna.jefe_vivo = self.jefes & crate::aventura::jefe_de(dim) == 0; fauna.pvp = self.a.pvp;
         mundo.saqueados_de(&std::fs::read_to_string(d.join("saqueados.txt")).unwrap_or_default());
         let mut objetos = crate::objetos::Objetos::default(); objetos.de_texto(&std::fs::read_to_string(d.join("suelto.txt")).unwrap_or_default());
         self.salas.push(Sala { dim, mundo, fauna, objetos, tocadas: HashMap::new() });
@@ -153,10 +153,10 @@ impl Servidor {
         // la partida del dueño manda: pudo seguir jugando solo después de la última vez
         if mio { ficha = std::fs::read_to_string(self.a.dir.join("mundo.txt")).unwrap_or_default(); }
         let f = Ficha::de_texto(&ficha);
-        let dim = f.num("dimension", 0u32); let dim = if dim == MINCHE || dim == CESARES { dim } else { 0 };
+        let dim = f.num("dimension", 0u32); let dim = if (MINCHE..=CONFIN).contains(&dim) { dim } else { 0 };
         let _ = self.sala(dim);
         let admin = mio || self.a.admins.contains(&nombre.to_lowercase());
-        let mut c = Cliente { id, nombre: nombre.clone(), llave, cable, dim, p: Vec3::CERO, v: Vec3::CERO, giro: 0.0, inc: 0.0, marcas: 0, mano: 0, salud: 20.0, ubicado: false, ficha: String::new(), pide: VecDeque::new(), admin, clima: Clima::default(), cuenta: 0, golpe: Instant::now(), chat: 0.0, dormido: 0.0, fuera: false, sin_objetos: false };
+        let mut c = Cliente { id, nombre: nombre.clone(), llave, cable, dim, p: Vec3::CERO, v: Vec3::CERO, giro: 0.0, inc: 0.0, marcas: 0, mano: 0, salud: 20.0, ropa: 0, ubicado: false, ficha: String::new(), pide: VecDeque::new(), admin, clima: Clima::default(), cuenta: 0, golpe: Instant::now(), chat: 0.0, dormido: 0.0, fuera: false, sin_objetos: false };
         c.dice(Dice::Bienvenido { id, semilla: self.semilla, version: self.version, modo: self.a.modo.clave().into(), radio: self.a.radio as u8, nombre: self.a.nombre.clone(), ficha, hora: self.hora, reloj: self.reloj, pvp: self.a.pvp, dif: self.a.dif as u8 });
         self.gente.push(c);
         self.avisa(format!("{nombre} entró")); self.lista();
@@ -168,7 +168,7 @@ impl Servidor {
         let cerca = |q: Vec3, d: f32| (q - p).largo() < d;
         match m {
             Pide::Hola { .. } => {}
-            Pide::Yo { p, v, giro, inc, marcas, mano, salud } => { if p.largo() > 3e7 || p.y.abs() > 2000.0 { return; } (c.p, c.v, c.giro, c.inc, c.marcas, c.mano, c.salud, c.ubicado) = (p, v, giro, inc, marcas, mano, salud, true); }
+            Pide::Yo { p, v, giro, inc, marcas, mano, salud, ropa } => { if p.largo() > 3e7 || p.y.abs() > 2000.0 { return; } (c.p, c.v, c.giro, c.inc, c.marcas, c.mano, c.salud, c.ropa, c.ubicado) = (p, v, giro, inc, marcas, mano, salud, ropa, true); }
             Pide::Columnas { v } => { let (x, z) = ((p.x / 16.0).floor() as i32, (p.z / 16.0).floor() as i32); let l = self.a.radio + 3; let u = c.ubicado; c.pide.extend(v.into_iter().take(200).filter(|q| !u || ((q.0 - x).abs() <= l && (q.1 - z).abs() <= l))); c.pide.truncate(600); }
             Pide::Pon { v } => {
                 let s = &mut self.salas[k];
@@ -202,6 +202,8 @@ impl Servidor {
                 let de = p; let _ = dir;
                 if let Some(o) = self.gente.iter_mut().find(|o| o.id == a && o.dim == dim && (o.p - p).largo() < 6.5) { o.dice(Dice::Recibe { dano: dano.clamp(0.0, 14.0), de: o.p - (o.p - de) / empuje.clamp(0.5, 2.0), causa, roba: None }); }
             }
+            Pide::Cria { e, p: q } => if self.a.modo == Modo::Libre || TODAS.get(e as usize) == Some(&Especie::Pelota) { if let (Some(e), true) = (TODAS.get(e as usize), cerca(q, 9.0)) { let s = &mut self.salas[k]; if s.fauna.seres.len() < 400 { let a = s.mundo.gen.aldea_cercana(q.x as i32, q.z as i32, 1); s.fauna.criar(*e, q, a.as_ref().map_or(crate::aldeas::Zona::Centro, |a| a.zona), a.is_some_and(|a| a.altiplano)); } } },
+            Pide::Junta { id: ser } => { let f = &mut self.salas[k].fauna; if let Some(j) = f.seres.iter().position(|s| s.id == ser && (s.p - p).largo() < 7.0) { if f.recoger(j) { c.dice(Dice::Trato { gasta: false, da: Some((PELOTA, 1)), t: "Recogiste la pelota".into() }); } } }
             Pide::Trata { id: ser, mano } => {
                 let f = &mut self.salas[k].fauna;
                 let Some(j) = f.seres.iter().position(|s| s.id == ser && (s.p - p).largo() < 8.0) else { return };
@@ -229,7 +231,7 @@ impl Servidor {
                 for o in &mut self.gente { if o.dim == dim && o.id != id { o.di(&b); } }
             }
             Pide::Viaja { dim } => {
-                let dim = if dim == MINCHE || dim == CESARES { dim } else { 0 };
+                let dim = if (MINCHE..=CONFIN).contains(&dim) { dim } else { 0 };
                 let version = if dim == 0 { self.version } else { dim };
                 c.pide.clear(); c.dim = dim; c.ubicado = false; c.dice(Dice::Entra { dim, version });
                 let _ = self.sala(dim);
@@ -305,7 +307,9 @@ impl Servidor {
             // a los muertos nadie los persigue
             let vivos: Vec<(u32, Vec3)> = self.gente.iter().filter(|c| c.dim == dim && c.ubicado).map(|c| (c.id, if c.salud > 0.0 { c.p } else { c.p - v3(0.0, 90.0, 0.0) })).collect();
             s.fauna.noche = !(0.24..0.79).contains(&self.hora) && dim == 0; s.fauna.peligro = self.a.modo == Modo::Supervivencia && self.a.dif != Dificultad::Pacifico; s.fauna.cuantos = self.a.dif.enemigos();
+            s.fauna.trigo = self.gente.iter().filter(|c| c.dim == dim && c.mano == TRIGO).map(|c| c.p).collect();
             s.fauna.actualizar(&s.mundo, None, &vivos, dt, 18);
+            for (p, m) in std::mem::take(&mut s.fauna.goles) { for c in self.gente.iter_mut().filter(|c| c.dim == dim && (c.p - p).largo() < 34.0) { c.dice(Dice::Aviso { t: format!("¡GOOOOL!  {} – {}", m[0], m[1]) }); } }
             for c in std::mem::take(&mut s.fauna.huevos) { if s.mundo.leer(c[0], c[1], c[2]) == AIRE && muebles::sostiene(s.mundo.leer(c[0], c[1] - 1, c[2])) && !(-3..=3).any(|x| (-3..=3).any(|z| s.mundo.leer(c[0] + x, c[1], c[2] + z) == HUEVO)) { s.mundo.poner(&[(c, HUEVO)]); } }
             s.fauna.nacidos.clear(); s.fauna.humos.clear();
             if dim == 0 && !aqui.is_empty() { let q = aqui[self.tic as usize / 40 % aqui.len()]; if let Some(c) = self.gente.iter_mut().find(|c| c.id == q.0) { c.clima.solo_nieve(&mut s.mundo, q.1, self.reloj, dt * aqui.len() as f32, &mut self.z); } }
@@ -315,7 +319,7 @@ impl Servidor {
             let mut v = std::mem::take(s.mundo.cambios.as_mut().unwrap());
             if self.tic % 200 == 0 { let t = self.reloj; s.tocadas.retain(|_, o| t - o.1 < 3.0); }
             let b = (!v.is_empty()).then(|| { v.truncate(4096); aviso(&Dice::Puso { v }) });
-            let otros: Vec<DOtro> = self.gente.iter().filter(|c| c.dim == dim && c.ubicado).map(|c| DOtro { id: c.id, p: c.p, v: c.v, giro: c.giro, inc: c.inc, marcas: c.marcas, mano: c.mano, salud: c.salud }).collect();
+            let otros: Vec<DOtro> = self.gente.iter().filter(|c| c.dim == dim && c.ubicado).map(|c| DOtro { id: c.id, p: c.p, v: c.v, giro: c.giro, inc: c.inc, marcas: c.marcas, mano: c.mano, salud: c.salud, ropa: c.ropa }).collect();
             for c in self.gente.iter_mut().filter(|c| c.dim == dim) {
                 if let Some(b) = &b { c.di(b); }
                 for t in &truenos { c.di(t); }
@@ -381,7 +385,7 @@ mod pruebas {
             Ok(J { s, rx, id, ficha })
         }
         fn di(&mut self, m: Pide) { self.s.write_all(&m.bytes()).unwrap(); }
-        fn yo(&mut self, p: Vec3, marcas: u8) { self.di(Pide::Yo { p, v: Vec3::CERO, giro: 0.0, inc: 0.0, marcas, mano: 0, salud: 20.0 }); }
+        fn yo(&mut self, p: Vec3, marcas: u8) { self.di(Pide::Yo { p, v: Vec3::CERO, giro: 0.0, inc: 0.0, marcas, mano: 0, salud: 20.0, ropa: 0 }); }
         fn espera<T>(&self, f: impl Fn(&Dice) -> Option<T>) -> Option<T> { let t = Instant::now(); while t.elapsed().as_secs() < 8 { if let Ok(d) = self.rx.recv_timeout(Duration::from_millis(200)) { if let Some(r) = f(&d) { return Some(r); } } } None }
     }
     fn dir(n: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("nalcaria-srv-{n}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
@@ -398,10 +402,10 @@ mod pruebas {
         let c = ((p.x as i32 - 1) >> 4, p.z as i32 >> 4);
         x.di(Pide::Columnas { v: vec![c, (9999, 9999)] });
         let datos = x.espera(|d| if let Dice::Columna { x, z, datos } = d { ((*x, *z) == c).then(|| datos.clone()) } else { None }).expect("columna");
-        let (b, _, _) = desempacar(&datos, 192).unwrap();
+        let (b, _, _) = desempacar(&datos, crate::genera::ALTO).unwrap();
         println!("columna de {} bytes por la red", datos.len());
         // la columna es idéntica a la que generaría el mundo local
-        let g = crate::genera::Generador::con_version(2026, VERSION).columna(c.0, c.1);
+        let mut g = crate::genera::Generador::con_version(2026, VERSION).columna(c.0, c.1); crate::fluidos::afirmar(&mut g.b);
         assert!(b.iter().zip(&g.b).all(|(a, b)| a == b));
         assert_eq!(x.espera(|d| if let Dice::Otros { v } = d { v.first().map(|o| o.id) } else { None }), Some(y.id));
         assert!(x.espera(|d| if let Dice::Seres { v, .. } = d { (!v.is_empty()).then_some(()) } else { None }).is_some());
@@ -436,7 +440,7 @@ mod pruebas {
         let mut x = J::nuevo(m.puerto, "Ana", 1, "pan").unwrap();
         assert!(x.ficha.contains("bolsa=3:4"));
         x.yo(p, 0); x.di(Pide::Columnas { v: vec![(q[0] >> 4, q[2] >> 4)] });
-        let b = x.espera(|d| if let Dice::Columna { datos, .. } = d { desempacar(datos, 192) } else { None }).unwrap().0;
+        let b = x.espera(|d| if let Dice::Columna { datos, .. } = d { desempacar(datos, crate::genera::ALTO) } else { None }).unwrap().0;
         assert_eq!(b[crate::genera::indice((q[0] & 15) as usize, 80, (q[2] & 15) as usize)], ROCA);
         m.parar(); let _ = std::fs::remove_dir_all(&d);
     }

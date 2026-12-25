@@ -1,6 +1,6 @@
 [package]
 name = "lanzador"
-version = "0.7.2"
+version = "0.8.0"
 edition = "2021"
 description = "Launcher de Nalcaria: descarga, actualiza y abre cualquier versión"
 
