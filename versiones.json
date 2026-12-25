@@ -1,0 +1,65 @@
+[
+ {
+  "tag_name": "v0.2.1",
+  "body": "- El juego y el launcher ya encuentran las versiones publicadas y se actualizan desde GitHub.",
+  "published_at": "2026-12-25T02:25:16Z",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "Nalcaria-Launcher.exe",
+    "size": 621568,
+    "digest": "sha256:7af5f156887cea61076207ee7e1366b98ea80e62fbbf1f00ca04ed00c9f99ad5",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.2.1/Nalcaria-Launcher.exe"
+   },
+   {
+    "name": "Nalcaria.apk",
+    "size": 1110805,
+    "digest": "sha256:a6bb1eb769931fbdc8f259a9bc722cec3a9339129b77b01fd49b4f81df29c4ce",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.2.1/Nalcaria.apk"
+   },
+   {
+    "name": "Nalcaria.exe",
+    "size": 1219072,
+    "digest": "sha256:6a9a7fd60170f8dda53d37cd7f0a937042eba1e5408270950cf3495d571e4029",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.2.1/Nalcaria.exe"
+   }
+  ]
+ },
+ {
+  "tag_name": "v0.2.0",
+  "body": "- Pueblos en las cuatro zonas de Chile, con iglesia, municipalidad, carabineros, bomberos, liceo y posta. El del centro se inspira en Chiguayante.\n- Vecinos aymara, lickanantay, mapuche y aónikenk, cada uno con su oficio.\n- 21 animales: cóndor, pudú, huemul, guanaco, puma, chucao, pingüino de Humboldt y más.\n- 7 biomas nuevos: Desierto de Atacama, Altiplano, Valle central, Matorral central, Chiloé, Arrayanes y Campo de hielo.\n- Lava de verdad: corre, ilumina y se hace piedra al tocar agua.\n- Modo Supervivencia con vida y hambre. Se come pan, sopaipillas y empanadas.\n- Movimiento más cómodo: saltos con mejor respuesta y más impulso al correr.\n- Celular: toca para poner, mantén apretado para romper y vuela hacia donde miras.\n- Bastante más rápido en PC y en celular.\n- El juego avisa y se actualiza solo desde GitHub.",
+  "published_at": "2026-12-25T02:15:00Z",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "Nalcaria.apk",
+    "size": 1110805,
+    "digest": "sha256:d349e2d0eac1e49c528d82a343acda1852effdf9b7e54e6669699b59a7737002",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.2.0/Nalcaria.apk"
+   },
+   {
+    "name": "Nalcaria.exe",
+    "size": 1218048,
+    "digest": "sha256:ce3ec0cfe175d8f780053dd7b25d72cefbec1955daf119bd363aa938354dda43",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.2.0/Nalcaria.exe"
+   }
+  ]
+ },
+ {
+  "tag_name": "v0.1.0",
+  "body": "- Primera versión: mundo infinito, 12 biomas, cuevas, inventario y vuelo.\n- Modos Libre y Exploración.",
+  "published_at": "2026-12-24T23:55:00Z",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "Nalcaria.exe",
+    "size": 916992,
+    "digest": "sha256:0c6e7d1d4a1297d9845fde7c32c9c1552132710450fe9549d11080007bb4a887",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.1.0/Nalcaria.exe"
+   }
+  ]
+ }
+]
