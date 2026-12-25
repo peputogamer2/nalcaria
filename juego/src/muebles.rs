@@ -19,7 +19,9 @@ pub const PRIMERO: u16 = 256;
 
 /// Qué pasa al usarlo.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Uso { Nada, Abrir, Sentarse(f32), Dormir, Guardar, Prender, Leer, Hora, Radio, Agua, Tocar(f32), Mirar(&'static str), Espejo, Basurero, Cosechar }
+pub enum Uso { Nada, Abrir, Sentarse(f32), Dormir, Guardar, Prender, Leer, Hora, Radio, Agua, Tocar(f32), Mirar(&'static str), Espejo, Basurero, Cosechar, /// Interruptores: se accionan a mano.
+    Accionar, /// Piezas de circuito que abren su ventana de ajustes.
+    Ajustar }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Modo { Fijo, Gira, Conecta, Alto, Largo }
 
@@ -55,6 +57,16 @@ const LUCES: &[Mat] = &[("de cobre", T::Cobre, T::TelaBlanca, COBRE), ("de fierr
 const PLANTAS: &[Mat] = &[("con copihue", T::Greda, T::Copihue, GREDA), ("con chilco", T::Greda, T::Chilco, GREDA), ("con añañuca", T::Greda, T::Ananuca, GREDA), ("con suspiro", T::Greda, T::Suspiro, GREDA), ("con helecho", T::Greda, T::Helecho, GREDA), ("con nalca", T::Greda, T::Nalca, GREDA)];
 const CUADROS: &[Mat] = &[("del volcán", T::CuadroVolcan, T::TablasUlmo, TABLAS_ULMO), ("del copihue", T::CuadroCopihue, T::TablasUlmo, TABLAS_ULMO), ("del puerto", T::CuadroMar, T::TablasUlmo, TABLAS_ULMO), ("de la araucaria", T::CuadroAraucaria, T::TablasUlmo, TABLAS_ULMO), ("de la ballena", T::CuadroBallena, T::TablasUlmo, TABLAS_ULMO), ("de la noche", T::CuadroNoche, T::TablasUlmo, TABLAS_ULMO)];
 
+// el cobre: cables, mandos, compuertas y máquinas
+const CABLES: &[Mat] = &[("pelado", T::Cobre, T::Cobre, LINGOTE_COBRE), ("rojo", T::ZincRojo, T::Cobre, LINGOTE_COBRE), ("azul", T::Lapis, T::Cobre, LINGOTE_COBRE), ("amarillo", T::ZincAmarillo, T::Cobre, LINGOTE_COBRE), ("verde", T::ZincVerde, T::Cobre, LINGOTE_COBRE), ("blanco", T::Loza, T::Cobre, LINGOTE_COBRE), ("negro", T::Negro, T::Cobre, LINGOTE_COBRE)];
+const MANDOS: &[Mat] = &[("de palanca", T::Bolones, T::TablasUlmo, ROCA), ("de botón de madera", T::TablasAlerce, T::TablasAlerce, TABLAS_LENGA), ("de botón de piedra", T::Sillar, T::Sillar, ROCA), ("de emergencia", T::Franjas, T::ZincRojo, LINGOTE_HIERRO), ("de perilla", T::Chapa, T::Cobre, LINGOTE_COBRE), ("de cuchilla", T::Pizarra, T::Cobre, LINGOTE_COBRE)];
+const PLACAS: &[Mat] = &[("de madera", T::TablasUlmo, T::TroncoUlmo, TABLAS_LENGA), ("de fierro", T::Chapa, T::Negro, LINGOTE_HIERRO)];
+const SENSORES: &[Mat] = &[("de luz", T::Celda, T::Chapa, LINGOTE_COBRE), ("de movimiento", T::Lente, T::Chapa, LINGOTE_COBRE), ("de lluvia", T::LataHoyos, T::Chapa, LINGOTE_COBRE), ("de baúl", T::Lente, T::TablasUlmo, LINGOTE_COBRE), ("de bloques", T::Lente, T::Bolones, LINGOTE_COBRE), ("láser", T::ZincRojo, T::Chapa, LINGOTE_COBRE), ("de sonido", T::Rejilla, T::Chapa, LINGOTE_COBRE), ("diana", T::Diana, T::Paja, PAJA)];
+const COMPUERTAS: &[Mat] = &[("Y", T::PlacaVerde, T::ZincVerde, LINGOTE_COBRE), ("O", T::PlacaVerde, T::ZincAmarillo, LINGOTE_COBRE), ("NO", T::PlacaVerde, T::ZincRojo, LINGOTE_COBRE), ("O EXCLUSIVO", T::PlacaVerde, T::ZincCeleste, LINGOTE_COBRE)];
+const MODULOS: &[Mat] = &[("de retardo", T::PlacaVerde, T::Reloj, LINGOTE_COBRE), ("de memoria", T::PlacaVerde, T::OroPulido, LINGOTE_COBRE), ("contador", T::PlacaVerde, T::Teclas, LINGOTE_COBRE), ("de pulsos", T::PlacaVerde, T::Ambar, LINGOTE_COBRE), ("comparador", T::PlacaVerde, T::Loza, LINGOTE_COBRE), ("calculador", T::PlacaVerde, T::LataHoyos, LINGOTE_COBRE), ("de azar", T::PlacaVerde, T::TelaBlanca, LINGOTE_COBRE), ("programable", T::PlacaVerde, T::Chip, LINGOTE_COBRE), ("de entrada", T::PlacaVerde, T::ZincVerde, LINGOTE_COBRE), ("de salida", T::PlacaVerde, T::ZincRojo, LINGOTE_COBRE)];
+const ANTENAS: &[Mat] = &[("emisora", T::Chapa, T::ZincRojo, LINGOTE_COBRE), ("receptora", T::Chapa, T::ZincCeleste, LINGOTE_COBRE)];
+const PISTONES: &[Mat] = &[("", T::TablasAlerce, T::Cobre, LINGOTE_HIERRO), ("pegajoso", T::Musgo, T::Cobre, LINGOTE_HIERRO)];
+const MAQUINAS: &[Mat] = &[("perforadora", T::Broca, T::Franjas, LINGOTE_HIERRO), ("colocadora", T::BocaColoca, T::Chapa, LINGOTE_HIERRO), ("tiradora", T::BocaTira, T::Chapa, LINGOTE_HIERRO), ("aspiradora", T::LataHoyos, T::Chapa, LINGOTE_HIERRO), ("descrafteadora", T::BocaDes, T::Oxido, LINGOTE_HIERRO), ("encogedora", T::BocaEncoge, T::Chapa, LINGOTE_HIERRO), ("fabricadora", T::BocaFabrica, T::Chapa, LINGOTE_HIERRO)];
 pub struct Familia { pub nombre: &'static str, pub mats: &'static [Mat], pub modo: Modo, pub uso: Uso, pub luz: u8, pub dureza: f32, pub mat: Material, /// Cuánto material pide y cuántos salen.
     pub costo: (u16, u16) }
 macro_rules! familias { ($($n:ident $nombre:literal $m:ident $modo:ident $uso:expr, $luz:literal $dur:literal $mat:ident $c:literal $s:literal;)+) => {
@@ -139,6 +151,23 @@ familias! {
     Mata "Mata de" CULTIVOS Fijo Uso::Cosechar, 0 0.0 Hojas 1 1;
     Cumbrera "Cumbrera" TECHOS Fijo Uso::Nada, 0 0.8 Piedra 1 2;
     Nevada "Capa de nieve" NIEVES Fijo Uso::Nada, 0 0.1 Nieve 1 8;
+    Cable "Cable" CABLES Fijo Uso::Nada, 0 0.05 Metal 1 6;
+    Mando "Interruptor" MANDOS Gira Uso::Accionar, 0 0.3 Metal 1 1;
+    Placa "Placa de presión" PLACAS Fijo Uso::Nada, 0 0.4 Madera 2 1;
+    Sensor "Sensor" SENSORES Gira Uso::Ajustar, 0 0.5 Metal 2 1;
+    Compuerta "Compuerta" COMPUERTAS Gira Uso::Nada, 0 0.2 Metal 1 1;
+    Modulo "Módulo" MODULOS Gira Uso::Ajustar, 0 0.2 Metal 1 1;
+    Antena "Antena" ANTENAS Fijo Uso::Ajustar, 0 0.5 Metal 2 1;
+    Led "Bloque LED" UNO Fijo Uso::Ajustar, 0 0.5 Metal 1 2;
+    Pantalla "Pantalla LED" UNO Gira Uso::Ajustar, 0 0.5 Metal 1 2;
+    Piston "Pistón" PISTONES Gira Uso::Nada, 0 1.0 Metal 3 1;
+    Brazo "Brazo de pistón" PISTONES Gira Uso::Nada, 0 1.0 Metal 1 1;
+    Maquina "Máquina" MAQUINAS Gira Uso::Ajustar, 0 1.4 Metal 5 1;
+    Parlante "Parlante" UNO Gira Uso::Ajustar, 0 0.6 Madera 2 1;
+    Correa "Correa transportadora" UNO Gira Uso::Nada, 0 0.5 Metal 1 3;
+    Maqueta "Maqueta" UNO Fijo Uso::Ajustar, 0 0.3 Metal 1 1;
+    Embudo "Embudo" UNO Fijo Uso::Guardar, 0 0.8 Metal 5 1;
+    Bateria "Batería de litio" UNO Fijo Uso::Ajustar, 0 0.8 Metal 2 1;
 }
 pub fn existe(b: Bloque) -> bool { let t = tipo(b); if t < PRIMERO { (t as usize) < SIMPLES.len() } else if t >= crate::bloques::HUEVOS { t == crate::bloques::PELOTA || crate::bloques::huevo_de(b).is_some() } else { let (f, m) = ((t - PRIMERO) as usize / 16, (t % 16) as usize); f < FAMILIAS.len() && m < FAMILIAS[f].mats.len() && !(TODAS[f] == F::Cerco && m == 1) } }
 /// Familia y material. El cerco de lenga nació como bloque suelto y conserva su número.
@@ -273,10 +302,66 @@ fn figura(f: F, m: u16, e: u16) -> Vec<Pieza> {
         F::Frutera => v.extend([c(5, 0, 5, 11, 1, 11, u), c(2, 1, 2, 14, 3, 14, t), c(3, 3, 3, 7, 7, 7, T::Fruta), c(8, 3, 4, 12, 7, 8, T::Musgo), c(5, 3, 8, 9, 7, 12, T::ZincAmarillo), c(9, 3, 9, 12, 6, 12, T::Fruta)]),
         F::Elastica => { v.extend(patas(6, T::Fierro)); v.extend([c(0, 6, 0, 16, 8, 2, T::ZincCeleste), c(0, 6, 14, 16, 8, 16, T::ZincCeleste), c(0, 6, 2, 2, 8, 14, T::ZincCeleste), c(14, 6, 2, 16, 8, 14, T::ZincCeleste), c(2, 7, 2, 14, 7, 14, T::Negro)]); v.last_mut().unwrap().a[1] = 6; }
         F::Comedero => v.extend([c(1, 0, 5, 3, 4, 11, u), c(13, 0, 5, 15, 4, 11, u), c(0, 4, 3, 16, 5, 13, t), c(0, 5, 3, 16, 9, 4, t), c(0, 5, 12, 16, 9, 13, t), c(0, 5, 4, 1, 9, 12, t), c(15, 5, 4, 16, 9, 12, t), c(1, 5, 4, 15, 8, 12, T::Paja)]),
+        F::Cable => return cable(m, 0b110011),
+        F::Mando => {
+            // sin OTRA cuelga de la pared (atrás, z = 16); con OTRA se apoya en el suelo
+            let base = |v: &mut Vec<Pieza>, a: i8, b: i8| { if otra { v.push(c(a, 0, b, 16 - a, 2, 16 - b, t)); } else { v.push(c(a, b, 14, 16 - a, 16 - b, 16, t)); } };
+            match m {
+                0 => { base(&mut v, 5, 3); if otra { v.extend(if on { [c(7, 2, 5, 9, 8, 7, u), c(7, 7, 3, 9, 12, 5, u)] } else { [c(7, 2, 9, 9, 8, 11, u), c(7, 7, 11, 9, 12, 13, u)] }); } else { v.extend(if on { [c(7, 6, 9, 9, 8, 14, u), c(7, 3, 6, 9, 5, 10, u)] } else { [c(7, 8, 9, 9, 10, 14, u), c(7, 11, 6, 9, 13, 10, u)] }); } }
+                1 | 2 => { let h = if on { 1 } else { 3 }; v.push(if otra { c(5, 0, 6, 11, h, 10, t) } else { c(5, 6, 16 - h, 11, 10, 16, t) }); }
+                3 => { base(&mut v, 2, 2); let h = if on { 3 } else { 6 }; v.push(prende(if otra { c(4, 2, 4, 12, h, 12, u) } else { c(4, 4, 16 - h, 12, 12, 14, u) })); }
+                4 => { base(&mut v, 3, 3); v.extend(if otra { [c(5, 2, 5, 11, 5, 11, u), c(7, 5, 5, 9, 6, 8, T::Negro)] } else { [c(5, 5, 11, 11, 11, 14, u), c(7, 8, 10, 9, 11, 11, T::Negro)] }); }
+                _ => { base(&mut v, 3, 1); for x in [5, 9] { v.extend(if otra { [c(x, 2, 2, x + 2, 5, 4, u), c(x, 2, 12, x + 2, 5, 14, u)] } else { [c(x, 12, 11, x + 2, 14, 14, u), c(x, 2, 11, x + 2, 4, 14, u)] });
+                        v.push(match (otra, on) { (true, true) => c(x, 4, 3, x + 2, 5, 13, u), (true, false) => c(x, 4, 12, x + 2, 13, 13, u), (false, true) => c(x, 3, 11, x + 2, 13, 12, u), (false, false) => c(x, 3, 3, x + 2, 4, 12, u) }); }
+                    v.push(match (otra, on) { (true, true) => c(5, 5, 2, 11, 7, 3, T::Negro), (true, false) => c(5, 13, 12, 11, 14, 13, T::Negro), (false, true) => c(5, 13, 10, 11, 14, 12, T::Negro), (false, false) => c(5, 3, 2, 11, 4, 3, T::Negro) }); }
+            }
+            for q in &mut v { q.choca = false; }
+        }
+        F::Placa => { v.push(c(1, 0, 1, 15, if on { 1 } else { 2 }, 15, t).aire()); if m == 1 { v.push(c(3, 0, 3, 13, if on { 1 } else { 2 }, 13, u).aire()); v.last_mut().unwrap().b[1] += 0; } }
+        F::Sensor => match m {
+            0 => v.extend([c(0, 0, 0, 16, 5, 16, u), c(1, 5, 1, 15, 6, 15, t)]),
+            2 => v.extend([c(1, 0, 1, 15, 3, 15, u), c(3, 3, 3, 5, 7, 13, u), c(11, 3, 3, 13, 7, 13, u), c(5, 3, 3, 11, 7, 5, u), c(5, 3, 11, 11, 7, 13, u), c(5, 3, 5, 11, 4, 11, t)]),
+            7 => v.extend([c(0, 0, 2, 16, 16, 16, u), c(1, 1, 1, 15, 15, 2, t)]),
+            _ => v.extend([c(1, 1, 3, 15, 15, 16, u), c(4, 4, 1, 12, 12, 3, T::Negro), prende(c(5, 5, 0, 11, 11, 1, t)), c(0, 0, 6, 16, 2, 16, T::Chapa)]),
+        },
+        F::Compuerta => { v.extend([c(1, 0, 1, 15, 2, 15, t), c(7, 2, 0, 9, 3, 5, T::Cobre), c(5, 2, 5, 11, 5, 11, T::Negro), c(6, 5, 6, 10, 6, 10, u), c(1, 2, 7, 5, 3, 9, T::Cobre), c(11, 2, 7, 15, 3, 9, T::Cobre), c(7, 2, 11, 9, 3, 15, T::Cobre)]); v.push(prende(c(7, 3, 1, 9, 5, 3, if on { T::Ambar } else { T::Negro }))); }
+        F::Modulo => {
+            v.extend([c(1, 0, 1, 15, 2, 15, t), c(7, 2, 0, 9, 3, 4, T::Cobre)]);
+            if m >= 8 { v.extend([c(3, 2, 4, 13, 6, 12, T::Negro), c(5, 6, 6, 11, 7, 10, u), c(7, 2, 12, 9, 3, 16, T::Cobre)]); }
+            else { v.extend([c(3, 2, 4, 13, 5, 13, T::Negro), c(4, 5, 5, 12, 6, 12, u), c(1, 2, 7, 3, 3, 9, T::Cobre), c(13, 2, 7, 15, 3, 9, T::Cobre), c(7, 2, 13, 9, 3, 15, T::Cobre)]); }
+            v.push(prende(c(12, 2, 2, 14, 4, 4, if on { T::Ambar } else { T::Negro })));
+        }
+        F::Antena => { v.extend([c(4, 0, 4, 12, 3, 12, t), c(7, 3, 7, 9, 13, 9, T::Fierro), c(6, 13, 6, 10, 16, 10, u)]); for (a, b, y) in [(3, 13, 7), (4, 12, 10)] { v.push(c(a, y, 7, b, y + 1, 9, T::Fierro)); } }
+        F::Led => v.extend([c(0, 0, 0, 16, 16, 16, T::LedApagado)]),
+        F::Pantalla => v.extend([c(0, 0, 1, 16, 16, 4, T::LedApagado), c(1, 1, 4, 15, 15, 6, T::Chapa), c(5, 5, 6, 11, 11, 7, T::LataHoyos)]),
+        F::Piston => { let h = if on { 4 } else { 0 }; v.push(c(0, 0, 4, 16, 16, 16, T::Bolones)); if on { v.push(c(6, 6, 0, 10, 10, 4, T::Fierro)); } else { v.push(c(0, 0, h, 16, 16, 4, t)); } v.push(c(0, 0, 14, 16, 16, 16, u)); v[0].b[2] = 14; }
+        F::Brazo => v.extend([c(0, 0, 0, 16, 16, 4, t), c(6, 6, 4, 10, 10, 16, T::Fierro)]),
+        F::Maquina => { v.extend([c(0, 0, 2, 16, 16, 16, u), c(1, 1, 1, 15, 15, 2, T::Negro)]); match m { 0 => v.extend([c(4, 4, 0, 12, 12, 1, T::Fierro), prende(c(12, 12, 0, 14, 14, 1, if on { T::Ambar } else { T::Negro }))]), _ => v.extend([c(2, 2, 0, 14, 14, 1, t), prende(c(13, 14, 0, 15, 15, 1, if on { T::Ambar } else { T::Negro }))]) } if m == 0 { v.push(c(3, 3, 0, 13, 13, 1, t)); v.remove(2); } }
+        F::Parlante => v.extend([c(1, 0, 2, 15, 16, 15, T::TablasUlmo), c(2, 1, 1, 14, 15, 2, T::Negro), c(4, 9, 0, 12, 14, 1, T::Rejilla), c(3, 2, 0, 13, 8, 1, T::Rejilla)]),
+        F::Correa => v.extend([c(0, 0, 0, 2, 5, 16, T::Franjas), c(14, 0, 0, 16, 5, 16, T::Franjas), c(2, 1, 0, 14, 4, 16, T::Cinta)]),
+        F::Embudo => v.extend([c(0, 10, 0, 16, 16, 2, T::Chapa), c(0, 10, 14, 16, 16, 16, T::Chapa), c(0, 10, 2, 2, 16, 14, T::Chapa), c(14, 10, 2, 16, 16, 14, T::Chapa), c(2, 10, 2, 14, 11, 14, T::Negro), c(4, 4, 4, 12, 10, 12, T::Chapa), c(6, 0, 6, 10, 4, 10, T::Fierro)]),
+        F::Bateria => v.extend([c(1, 0, 1, 15, 14, 15, T::Negro), c(0, 3, 0, 16, 5, 16, T::Cobre), c(0, 9, 0, 16, 11, 16, T::Cobre), c(3, 14, 3, 6, 16, 6, T::OroPulido), c(10, 14, 10, 13, 16, 13, T::Cristal), c(5, 5, 0, 11, 9, 1, T::Ambar).luz()]),
+        F::Maqueta => v.push(c(0, 0, 0, 16, 1, 16, T::Chapa)),
         F::Nido => v.extend([c(1, 0, 1, 15, 4, 15, t), c(2, 4, 2, 14, 5, 14, T::Paja), c(5, 5, 6, 7, 7, 8, T::TelaBlanca), c(9, 5, 8, 11, 7, 10, T::TelaBlanca)]),
     }
     v
 }
+/// Un cable según a qué lados se une: un bit por cara, en el orden del motor (+x, -x, +y, -y, +z, -z).
+pub fn cable(m: u16, une: u8) -> Vec<Pieza> {
+    let (_, t, _, _) = CABLES[m as usize]; let g = |k: usize| une >> k & 1 > 0; let mut v = vec![c(6, 0, 6, 10, 3, 10, t)]; if m > 0 { v.push(c(7, 3, 7, 9, 4, 9, T::Cobre)); }
+    for (k, a, b) in [(0, [10, 0, 7], [16, 2, 9]), (1, [0, 0, 7], [6, 2, 9]), (4, [7, 0, 10], [9, 2, 16]), (5, [7, 0, 0], [9, 2, 6])] { if g(k) { v.push(c(a[0], a[1], a[2], b[0], b[1], b[2], t)); } }
+    if g(2) { v.push(c(7, 3, 7, 9, 16, 9, t)); }
+    for q in &mut v { q.choca = false; } v
+}
+static CABLEADO: LazyLock<Vec<Box<[Pieza]>>> = LazyLock::new(|| (0..CABLES.len() as u16 * 64).map(|i| cable(i / 64, (i % 64) as u8).into_boxed_slice()).collect());
+/// Dibujo de un cable ya con sus uniones.
+pub fn cableado(b: Bloque, une: u8) -> &'static [Pieza] { &CABLEADO[familia(b).map_or(0, |f| f.1 as usize) * 64 + (une & 63) as usize] }
+/// Si un cable se tiende hacia lo que hay en su cara `k`.
+pub fn cable_une(b: Bloque, o: Bloque, k: usize) -> bool { match (familia(b), familia(o)) { (Some((F::Cable, a)), Some((F::Cable, c))) => puelche::circuito::se_unen(a as u8, c as u8), _ => match crate::cobre::parte(o) { Some(puelche::circuito::Parte::Pieza { lee, da }) => (lee | da) >> (k ^ 1) & 1 > 0, _ => false } } }
+/// Mira hacia arriba (OTRA) o hacia abajo (ESPEJO), además de los cuatro lados.
+pub fn seis_lados(f: F) -> bool { matches!(f, F::Piston | F::Brazo | F::Maquina) }
+/// Cara del motor hacia la que mira el frente.
+pub fn cara_frente(b: Bloque) -> usize { let e = estado(b); if familia(b).is_some_and(|q| seis_lados(q.0)) { if e & OTRA > 0 { return 2; } if e & ESPEJO > 0 { return 3; } } [5, 0, 4, 1][(e & GIRO) as usize] }
 /// Lleva una pieza dibujada hacia el norte al lado `k`.
 fn lado(q: Pieza, k: u16) -> ([i8; 3], [i8; 3]) { let (a, b) = (girar(q.a, k), girar(q.b, k)); (std::array::from_fn(|i| a[i].min(b[i])), std::array::from_fn(|i| a[i].max(b[i]))) }
 
@@ -284,7 +369,7 @@ static FIGURAS: LazyLock<Vec<Box<[Pieza]>>> = LazyLock::new(|| {
     let mut v = Vec::with_capacity(FAMILIAS.len() * 16 * 32);
     for f in TODAS { for m in 0..16u16 { for e in 0..32u16 {
         let q = &FAMILIAS[*f as usize];
-        v.push(if (m as usize) < q.mats.len() && (q.modo == Modo::Conecta || e & GIRO == 0) { let mut p = figura(*f, m, e); let c: Vec<_> = p.iter().map(|p| (p.a.map(f32::from), p.b.map(f32::from))).collect(); for (p, s) in p.iter_mut().zip(puelche::grafico::cajas::separar(&c)) { p.sep = s; } p.into_boxed_slice() } else { Box::default() });
+        v.push(if (m as usize) < q.mats.len() && (q.modo == Modo::Conecta || e & GIRO == 0) { let mut p = if seis_lados(*f) && e & (OTRA | ESPEJO) > 0 { figura(*f, m, e & !(OTRA | ESPEJO)).into_iter().map(|mut q| { let (a, b) = (q.a, q.b); if e & OTRA > 0 { (q.a, q.b) = ([a[0], 16 - b[2], a[1]], [b[0], 16 - a[2], b[1]]); } else { (q.a, q.b) = ([a[0], a[2], 16 - b[1]], [b[0], b[2], 16 - a[1]]); } q }).collect() } else { figura(*f, m, e) }; let c: Vec<_> = p.iter().map(|p| (p.a.map(f32::from), p.b.map(f32::from))).collect(); for (p, s) in p.iter_mut().zip(puelche::grafico::cajas::separar(&c)) { p.sep = s; } p.into_boxed_slice() } else { Box::default() });
     } } }
     v
 });

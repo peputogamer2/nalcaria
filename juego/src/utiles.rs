@@ -12,7 +12,7 @@ pub fn util(b: Bloque) -> Option<(Clase, u8)> {
     Some(([Clase::Picota, Clase::Hacha, Clase::Pala, Clase::Echona, Clase::Corvo][(i % 5) as usize], (i / 5 + 1) as u8))
 }
 /// Se gasta con el uso y va de a uno: su «cantidad» es lo que le queda, de 1 a 99.
-pub fn se_gasta(b: Bloque) -> bool { util(b).is_some() || coraza(b) > 0.0 || b == CHISPERO }
+pub fn se_gasta(b: Bloque) -> bool { util(b).is_some() || coraza(b) > 0.0 || b == CHISPERO || tipo(b) == crate::escala::mueble_maqueta() || matches!(b, ENCOGEDOR | AGRANDADOR) }
 /// Dónde va una prenda (sombrero, pecho, pantalón, zapatillas) y de qué es (cuero, cobre, hierro, litio).
 pub fn prenda(b: Bloque) -> Option<(usize, usize)> {
     Some(match b { MANTA_CUERO => (1, 0), CORAZA_COBRE => (1, 1), CORAZA_HIERRO => (1, 2), CORAZA_LITIO => (1, 3), SOMBRERO_CUERO..=ZAPATILLAS_LITIO => { let i = (b - SOMBRERO_CUERO) as usize; ([0, 2, 3][i % 3], i / 3) } _ => return None })
@@ -94,7 +94,22 @@ pub static UTILES: LazyLock<Vec<Receta>> = LazyLock::new(|| {
         r(&[(CORAZON_FUEGO, 1), (TRONADURA_CHUQUI, 9), (ORO_PULIDO, 16), (LITIO, 32)], FURIA_CHERUFE, 1, None), r(&[(LINGOTE_ORO, 4)], ORO_PULIDO, 1, None), r(&[(ORO_PULIDO, 1)], LINGOTE_ORO, 4, None),
         r(&[(OBSIDIANA, 4), (LINGOTE_PLATA, 2), (LITIO, 1)], UMBRAL_MINCHE, 1, None), r(&[(CORAZON_FUEGO, 1), (ORO_PULIDO, 2), (LAPIS, 4)], UMBRAL_CESARES, 1, None),
     ]);
+    // la redstone chilena: cobre, silicio de la arena y litio del salar
+    { use muebles::mueble as f; const CU: Bloque = LINGOTE_COBRE; const FE: Bloque = LINGOTE_HIERRO; const CI: Bloque = CIRCUITO; const TA: Bloque = TABLAS_LENGA;
+        let mut p = |de: &[(Bloque, u16)], da, n| v.push(r(de, da, n, None));
+        p(&[(SILICIO, 1), (CU, 1)], CI, 2); p(&[(CU, 1)], f(F::Cable, 0), 6); for m in 1..7 { p(&[(CU, 1), (LANA, 1)], f(F::Cable, m), 6); }
+        for (m, de) in [&[(ROCA, 1), (PALO, 1)][..], &[(TA, 1)], &[(ROCA, 1)], &[(FE, 1), (CI, 1)], &[(CU, 1), (CI, 1)], &[(CU, 2), (PALO, 1)]].into_iter().enumerate() { p(de, f(F::Mando, m as u16), 1); }
+        p(&[(TA, 2)], f(F::Placa, 0), 1); p(&[(FE, 2)], f(F::Placa, 1), 1);
+        for (m, de) in [&[(CI, 1), (SILICIO, 3)][..], &[(CI, 2), (VIDRIO, 1)], &[(CI, 1), (CU, 2)], &[(CI, 1), (TA, 2)], &[(CI, 1), (ROCA, 3)], &[(CI, 2), (FE, 1), (VIDRIO, 1)], &[(CI, 1), (LANA, 1), (CU, 1)], &[(CI, 1), (LANA, 2), (PALO, 2)]].into_iter().enumerate() { p(de, f(F::Sensor, m as u16), 1); }
+        for m in 0..4 { p(&[(CI, 1), (CU, 1)], f(F::Compuerta, m), 2); } for m in 0..7 { p(&[(CI, 2), (CU, 1)], f(F::Modulo, m), 1); } p(&[(CI, 4), (SILICIO, 2), (LINGOTE_ORO, 1)], f(F::Modulo, 7), 1); for m in 8..10 { p(&[(CI, 1)], f(F::Modulo, m), 2); }
+        for m in 0..2 { p(&[(CI, 2), (FE, 2)], f(F::Antena, m), 1); } p(&[(CI, 1), (SILICIO, 1), (VIDRIO, 1)], f(F::Led, 0), 2); p(&[(CI, 2), (SILICIO, 2), (VIDRIO, 1)], f(F::Pantalla, 0), 2);
+        p(&[(TA, 3), (ROCA, 4), (FE, 1), (CU, 1)], f(F::Piston, 0), 1); p(&[(f(F::Piston, 0), 1), (COCHAYUYO, 1)], f(F::Piston, 1), 1);
+        for (m, de) in [&[(FE, 5), (ROCA, 4), (CI, 1)][..], &[(ROCA, 6), (FE, 2), (CI, 1)], &[(ROCA, 6), (FE, 1), (CI, 1), (PALO, 2)], &[(FE, 4), (LANA, 1), (CI, 1)], &[(FE, 5), (LITIO, 1), (CI, 2)], &[(LITIO, 4), (FE, 4), (CI, 4)], &[(TA, 4), (FE, 4), (CI, 3)]].into_iter().enumerate() { p(de, f(F::Maquina, m as u16), 1); }
+        p(&[(TA, 4), (LANA, 1), (CI, 1)], f(F::Parlante, 0), 1); p(&[(CUERO, 2), (FE, 1)], f(F::Correa, 0), 6); p(&[(FE, 5), (TA, 4)], f(F::Embudo, 0), 1); p(&[(LITIO, 1), (CU, 2), (SILICIO, 1)], f(F::Bateria, 0), 1);
+        p(&[(LITIO, 2), (LINGOTE_PLATA, 2), (CI, 2)], ENCOGEDOR, 99); p(&[(LITIO, 2), (LINGOTE_ORO, 2), (CI, 2)], AGRANDADOR, 99); p(&[(LAPIS, 1), (CUERO, 1)], PLANO, 1);
+    }
     // en el horno de barro
+    v.push(r(&[(ARENA, 2), (CARBON, 1)], SILICIO, 2, Some(F::Horno))); v.push(r(&[(ARENA, 8), (CARBON, 1)], SILICIO, 8, Some(F::Horno)));
     for (de, da) in [(VETA_COBRE, LINGOTE_COBRE), (VETA_HIERRO, LINGOTE_HIERRO), (VETA_PLATA, LINGOTE_PLATA), (VETA_ORO, LINGOTE_ORO)] { v.push(r(&[(de, 1), (CARBON, 1)], da, 1, Some(F::Horno))); v.push(r(&[(de, 8), (CARBON, 1)], da, 8, Some(F::Horno))); }
     v.push(r(&[(TRONCO_LENGA, 1), (TABLAS_LENGA, 1)], CARBON, 1, Some(F::Horno)));
     // la cocina: todo lo que hacen los aparatos también se puede hacer desde el taller
@@ -103,6 +118,17 @@ pub static UTILES: LazyLock<Vec<Receta>> = LazyLock::new(|| {
     v.extend(RECETAS.iter().map(|x| Receta { de: vec![(x.0, x.1)], da: x.2, n: x.3, junto: None }));
     v
 });
+/// Qué se recupera al desarmar `n` de algo: cuántos se gastan y los materiales. Lo gastado por el uso devuelve en proporción.
+pub fn desarmar(b: Bloque, n: u16) -> Option<(u16, Vec<(Bloque, u16)>)> {
+    if estado(b) != 0 { return None; }
+    // si hay varias recetas, la de materiales más baratos: así nadie transforma pasto en lana ni piedra en hierro
+    let precio = |q: Bloque| match q { LINGOTE_COBRE | LINGOTE_HIERRO | LANA | CUERO => 8, LINGOTE_PLATA | LINGOTE_ORO | LITIO | LAPIS => 20, ORO_PULIDO | CORAZON_FUEGO | OBSIDIANA => 90, _ => 1 };
+    let gasta = se_gasta(b); let r = UTILES.iter().filter(|r| r.da == b && r.junto.is_none() && !r.de.iter().any(|q| q.0 == b) && !(matches!(b, LINGOTE_ORO | TABLAS_ARAUCARIA | TABLAS_LENGA | TABLAS_ULMO | TABLAS_ALERCE)) && def(b).grupo != Grupo::Comida).min_by_key(|r| r.de.iter().map(|q| precio(q.0) * q.1 as u32).sum::<u32>() * 100 / if gasta { 1 } else { r.n.max(1) as u32 })?;
+    if gasta { let k = n.min(99) as f32 / 99.0; let v: Vec<_> = r.de.iter().map(|q| (q.0, (q.1 as f32 * k).floor() as u16)).filter(|q| q.1 > 0).collect(); return Some((n, v)); }
+    if n >= r.n { return Some((r.n, r.de.clone())); }
+    // de lo que sale de a varios (cables, losas), con uno solo se recupera la parte entera que toque; si no alcanza, nada
+    let v: Vec<_> = r.de.iter().map(|q| (q.0, q.1 * n / r.n)).filter(|q| q.1 > 0).collect(); (!v.is_empty()).then_some((n, v))
+}
 #[cfg(test)]
 mod pruebas {
     use super::*;

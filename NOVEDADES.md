@@ -1,3 +1,22 @@
+# 0.9.0
+- Redstone chilena: cables de cobre de siete colores que suben murallas y no se gastan con la distancia. Llevan números, no solo prendido y apagado
+- Palancas, botones, perilla, cuchilla, placas de presión y sensores de luz, movimiento, lluvia, baúl, bloques, ruido, láser y diana
+- Compuertas, retardos, memoria, contador, comparador, calculador, dado, antenas sin cable y un módulo que se programa en español, con ejemplos listos
+- Máquinas: pistón, pistón pegajoso, perforadora, colocadora, tiradora, aspiradora, embudo, correa, parlante, fabricadora automática y descrafteadora
+- Bloques LED de cualquier color y pantallas que se juntan en una sola: números, textos, letreros que pasan, reloj, barras y dibujos animados que pintas tú
+- Encogedor y agrandador: sirven con bloques, animales, vecinos, enemigos y contigo mismo, de un cuarto a cuatro veces el tamaño
+- La encogedora convierte un circuito entero en una maqueta de un bloque que sigue funcionando y se ve igual en chiquito. Puedes taparla con un bloque para esconderla
+- Planos: marca una construcción de hasta 32 por lado, guárdala y vuelve a hacerla donde quieras, en cualquier mundo, pagando los materiales
+- Todo se fabrica en Supervivencia: silicio de la arena, cobre y litio
+- Comandos: /dar, /tp, /modo, /hora, /clima, /invocar, /llenar y más, con sugerencias al escribir. En servidores son para administradores, y cada mundo los permite o no
+- Servidores dentro del launcher, sin otra app
+- Jugar con amigos de otras casas: el juego le pide permiso a tu router y te da un código corto para mandarles. También puedes poner tu propia dirección
+- Lo que llevas en la mano se rehízo: entero, iluminado y como en Minecraft, con los huevos, puertas y circuitos en dibujo con grosor y los bloques en 3D
+- Texturas nítidas de cerca: antes muchas tarjetas las mostraban borrosas. Además se rehicieron ladrillo, adobe, hielo, sal, nieve, cristal de litio, basalto, zinc, ventanas y otras
+- Arreglado: en modo Libre los enemigos de los huevos desaparecían al instante
+- Arreglado: las gallinas dejaban huevos puestos como flores. Ahora caen al suelo, y los que quedaron se limpian solos
+- Para jugar juntos todos tienen que tener esta versión
+
 # 0.8.1
 - Encendedor: prende fuego de verdad. Se contagia por madera, hojas, lana y pasto, enciende la tronadura y se apaga con agua o lluvia. Puertas, camas y baúles no se queman, y en Opciones puedes hacer que no se esparza
 - Animales, vecinos y criaturas se queman con lava, fuego y fogones, corren y se apagan en el agua. Lo que dejan queda asado

@@ -3,8 +3,7 @@
 use puelche::prelude::*;
 use puelche::red::{self, Espera, Version};
 use std::path::PathBuf;
-#[path = "../../juego/src/piel.rs"]
-mod piel;
+use juego_nalcaria::{anfitrion::Anfitrion, piel};
 
 const REPO: &str = "peputogamer2/nalcaria";
 const EXE: &str = "Nalcaria.exe";
@@ -16,7 +15,7 @@ fn raiz() -> PathBuf { puelche::plataforma::carpeta_datos("Nalcaria") }
 fn ruta(e: &str) -> PathBuf { raiz().join("versiones").join(e).join(EXE) }
 fn fecha(f: &str) -> String { match f.split('-').collect::<Vec<_>>()[..] { [a, m, d] => format!("{d}-{m}-{a}"), _ => String::new() } }
 
-struct Lanzador { v: Vec<Version>, puesta: Vec<bool>, sel: usize, eligio: bool, busca: Option<Espera<(Vec<Version>, String)>>, baja: Option<(String, u64, Espera<()>)>, jugar_al_llegar: bool, estado: String, borrar: Option<String>, propio: Option<Espera<bool>>, anfitrion: Option<Espera<PathBuf>> }
+struct Lanzador { v: Vec<Version>, puesta: Vec<bool>, sel: usize, eligio: bool, busca: Option<Espera<(Vec<Version>, String)>>, baja: Option<(String, u64, Espera<()>)>, jugar_al_llegar: bool, estado: String, borrar: Option<String>, propio: Option<Espera<bool>> }
 
 /// El launcher se cambia a sí mismo: Windows no deja borrar un programa abierto, pero sí cambiarle el nombre.
 fn renovar(v: &Version) -> Result<bool, String> {
@@ -35,7 +34,7 @@ impl Lanzador {
     fn nuevo() -> Lanzador {
         // sin internet se usa la última lista conocida
         let v = std::fs::read_to_string(raiz().join("versiones.json")).ok().and_then(|t| red::leer_versiones(&t, REPO).ok()).unwrap_or_default();
-        let mut l = Lanzador { v: vec![], puesta: vec![], sel: 0, eligio: false, busca: None, baja: None, jugar_al_llegar: false, estado: String::new(), borrar: None, propio: None, anfitrion: None };
+        let mut l = Lanzador { v: vec![], puesta: vec![], sel: 0, eligio: false, busca: None, baja: None, jugar_al_llegar: false, estado: String::new(), borrar: None, propio: None };
         if let Ok(y) = std::env::current_exe() { let _ = std::fs::remove_file(y.with_extension("viejo")); }
         l.poner(v); l.buscar(); l
     }
@@ -52,18 +51,6 @@ impl Lanzador {
         self.sel = if self.eligio { antes.and_then(|e| v.iter().position(|v| v.etiqueta == e)).unwrap_or(0) } else { 0 };
         self.v = v; self.revisar();
     }
-    /// Abre la app de servidores de la versión elegida; la primera vez hay que bajarla.
-    fn hostear(&mut self) {
-        const SRV: &str = "Nalcaria-Servidor.exe";
-        if self.anfitrion.is_some() { return; }
-        let Some(v) = self.v.get(self.sel) else { return };
-        let p = ruta(&v.etiqueta).with_file_name(SRV);
-        if p.is_file() { self.abrir(&p); return; }
-        let Some(f) = v.archivo(SRV).cloned() else { self.estado = "Los servidores existen desde la 0.6.0".into(); return };
-        self.estado = "Bajando la app de servidores…".into();
-        self.anfitrion = Some(Espera::nueva(move || red::bajar_archivo(&f, &p).map(|_| p)));
-    }
-    fn abrir(&mut self, p: &std::path::Path) { self.estado = match std::process::Command::new(p).current_dir(raiz()).spawn() { Ok(_) => String::new(), Err(e) => format!("No se pudo abrir: {e}") }; }
     fn revisar(&mut self) { self.puesta = self.v.iter().map(|v| ruta(&v.etiqueta).is_file()).collect(); }
     fn bajar(&mut self, i: usize) {
         if self.baja.is_some() { return; }
@@ -71,15 +58,14 @@ impl Lanzador {
         let (p, tam) = (ruta(&e), f.tam);
         self.baja = Some((e, tam, Espera::nueva(move || red::bajar_archivo(&f, &p))));
     }
-    fn jugar(&mut self, i: usize, m: &mut Motor) {
+    fn jugar(&mut self, i: usize, m: &mut Motor, queda: bool) {
         let e = &self.v[i].etiqueta;
         let mut c = std::process::Command::new(ruta(e));
         // Una versión vieja no entiende los mundos nuevos: juega en su propia carpeta para no dañarlos.
         if i > 0 { let d = raiz().join("antiguas").join(e); let _ = std::fs::create_dir_all(&d); c.env("APPDATA", d); }
-        match c.current_dir(raiz()).spawn() { Ok(_) => m.salir(), Err(e) => self.estado = format!("No se pudo abrir: {e}") }
+        match c.current_dir(raiz()).spawn() { Ok(_) if queda => self.estado = "Tu servidor sigue encendido aquí".into(), Ok(_) => m.salir(), Err(e) => self.estado = format!("No se pudo abrir: {e}") }
     }
-    fn pasos(&mut self, m: &mut Motor) {
-        if let Some(r) = self.anfitrion.as_ref().and_then(|a| a.lista()) { self.anfitrion = None; match r { Ok(p) => self.abrir(&p), Err(e) => self.estado = e } }
+    fn pasos(&mut self, m: &mut Motor, queda: bool) {
         if let Some(r) = self.busca.as_ref().and_then(|b| b.lista()) {
             self.busca = None;
             match r {
@@ -88,10 +74,10 @@ impl Lanzador {
             }
         }
         // ya hay un launcher nuevo en su lugar: abrirlo, si no se está bajando un juego
-        if self.baja.is_none() { if let Some(r) = self.propio.as_ref().and_then(|p| p.lista()) { self.propio = None; if let (Ok(true), Ok(y)) = (r, std::env::current_exe()) { let y = if y.extension().is_some_and(|e| e == "viejo") { y.with_extension("exe") } else { y }; if std::process::Command::new(y).spawn().is_ok() { m.salir(); } } } }
+        if self.baja.is_none() && !queda { if let Some(r) = self.propio.as_ref().and_then(|p| p.lista()) { self.propio = None; if let (Ok(true), Ok(y)) = (r, std::env::current_exe()) { let y = if y.extension().is_some_and(|e| e == "viejo") { y.with_extension("exe") } else { y }; if std::process::Command::new(y).spawn().is_ok() { m.salir(); } } } }
         if let Some((e, r)) = self.baja.as_ref().and_then(|b| Some((b.0.clone(), b.2.lista()?))) {
             self.baja = None; self.revisar();
-            match r { Ok(()) => { self.estado.clear(); if std::mem::take(&mut self.jugar_al_llegar) { if let Some(i) = self.v.iter().position(|v| v.etiqueta == e) { self.jugar(i, m); } } } Err(x) => { self.estado = x; self.jugar_al_llegar = false; } }
+            match r { Ok(()) => { self.estado.clear(); if std::mem::take(&mut self.jugar_al_llegar) { if let Some(i) = self.v.iter().position(|v| v.etiqueta == e) { self.jugar(i, m, queda); } } } Err(x) => { self.estado = x; self.jugar_al_llegar = false; } }
         }
     }
 }
@@ -120,14 +106,15 @@ fn paisaje() -> Textura {
     Textura::rgba(W, H, &p, puelche::grafico::Filtro::Pixelado)
 }
 
-struct Ventana { l: Lanzador, fondo: Textura, pieles: Textura, rod: puelche::ui::Rodillo, rod2: puelche::ui::Rodillo, alto: f32 }
+struct Ventana { srv: Option<Anfitrion>, ve_srv: bool, l: Lanzador, fondo: Textura, pieles: Textura, rod: puelche::ui::Rodillo, rod2: puelche::ui::Rodillo, alto: f32 }
 fn abrir_carpeta(n: &str) { let d = raiz().join(n); let _ = std::fs::create_dir_all(&d); let _ = std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" }).arg(d).spawn(); }
 impl Juego for Ventana {
     fn cuadro(&mut self, m: &mut Motor) {
-        let l = &mut self.l; l.pasos(m);
+        let queda = self.srv.as_ref().is_some_and(|s| s.encendido()); if let Some(s) = &mut self.srv { s.andar(m.dt); } let l = &mut self.l; l.pasos(m, queda);
         m.interfaz.mando = true; m.interfaz.tema = piel::tema(0); self.pieles.usar(2);
         let t = m.pintor.tamano(); m.limpiar(Color::hex(0x14282a));
         let k = (t.x / 320.0).max(t.y / 180.0); m.pintor.imagen(&self.fondo, rect((t.x - 320.0 * k) / 2.0, t.y - 180.0 * k, 320.0 * k, 180.0 * k), rect(0.0, 0.0, 1.0, 1.0), 0.0, Color::BLANCO);
+        if self.ve_srv { if self.srv.get_or_insert_with(Anfitrion::nuevo).cuadro(m, rect(24.0, 24.0, t.x - 48.0, t.y - 48.0)) { self.ve_srv = false; } return; }
         // ---- izquierda: jugar, y con qué versión
         let r = rect(24.0, 24.0, 372.0, t.y - 48.0); m.ui().panel(r); let (x, w) = (r.x + 28.0, r.w - 56.0);
         logo(&mut m.pintor, v2(r.x + 66.0, r.y + 64.0)); m.pintor.texto_peso("Nalcaria", v2(r.x + 114.0, r.y + 42.0), 28.0, 1.0, TIZA, Alinear::Izquierda);
@@ -139,9 +126,9 @@ impl Juego for Ventana {
             m.pintor.texto_peso(&format!("Bajando la {} · {:.0} %", e.trim_start_matches('v'), k * 100.0), v2(q.centro().x, q.y + 16.0), 11.0, 0.6, TIZA, Alinear::Centro); m.ui().avance(rect(q.x + 16.0, q.y + 40.0, q.w - 32.0, 16.0), k);
         } else if let Some(v) = l.v.get(i) {
             let t = if l.puesta[i] { format!("Jugar {}", v.numero()) } else { format!("Bajar y jugar {}", v.numero()) };
-            if m.ui().boton(&t, q, Estilo::Principal) { if l.puesta[i] { l.jugar(i, m); } else { l.jugar_al_llegar = true; l.bajar(i); } }
+            if m.ui().boton(&t, q, Estilo::Principal) { if l.puesta[i] { l.jugar(i, m, queda); } else { l.jugar_al_llegar = true; l.bajar(i); } }
         } else { m.ui().hueco(q); m.ui().etiqueta(if l.busca.is_some() { "Buscando versiones…" } else { "Sin versiones: revisa tu internet" }, q.centro() - v2(0.0, 5.0), 10.0, Alinear::Centro); }
-        if m.ui().boton(if l.anfitrion.is_some() { "Bajando la app de servidores…" } else { "Abrir un servidor para mis amigos" }, rect(x, q.abajo() + 12.0, w, 46.0), Estilo::Normal) { l.hostear(); }
+        let t2 = if queda { format!("Servidor encendido · {} jugando", self.srv.as_ref().map_or(0, |s| s.gente())) } else { "Servidores".into() }; if m.ui().boton(&t2, rect(x, q.abajo() + 12.0, w, 46.0), Estilo::Normal) { self.ve_srv = true; }
         let y = q.abajo() + 78.0; m.ui().titulo("Versiones", v2(x, y), 11.5, Alinear::Izquierda);
         if l.busca.is_none() && m.ui().boton("Buscar nuevas", rect(x + w - 124.0, y - 12.0, 124.0, 34.0), Estilo::Fantasma) { l.buscar(); }
         let z = rect(x, y + 28.0, w, r.abajo() - 82.0 - y - 28.0); m.ui().hueco(z); let z = z.crecer(-6.0); let n = l.v.len();
@@ -172,5 +159,6 @@ impl Juego for Ventana {
         }
         m.pintor.recortar(None); self.alto = y + baja - z.y;
     }
+    fn cerrar(&mut self, _: &mut Motor) { if let Some(s) = &mut self.srv { s.apagar(); } }
 }
-fn main() { puelche::ejecutar(Config { titulo: "Nalcaria Launcher".into(), ancho: 1080, alto: 680, sonido: false, ..Default::default() }, |m| { m.pintor.cambiar_letra(Some(piel::LETRA))?; Ok(Ventana { l: Lanzador::nuevo(), fondo: paisaje(), pieles: Textura::arreglo(piel::L, &(0..piel::PIEZAS).map(piel::dibujar).collect::<Vec<_>>()), rod: Default::default(), rod2: Default::default(), alto: 0.0 }) }); }
+fn main() { puelche::ejecutar(Config { titulo: "Nalcaria Launcher".into(), ancho: 1080, alto: 680, sonido: false, ..Default::default() }, |m| { m.pintor.cambiar_letra(Some(piel::LETRA))?; Ok(Ventana { srv: None, ve_srv: std::env::args().any(|a| a == "--servidores"), l: Lanzador::nuevo(), fondo: paisaje(), pieles: Textura::arreglo(piel::L, &(0..piel::PIEZAS).map(piel::dibujar).collect::<Vec<_>>()), rod: Default::default(), rod2: Default::default(), alto: 0.0 }) }); }

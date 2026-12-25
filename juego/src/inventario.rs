@@ -23,6 +23,8 @@ impl Bolsa {
     /// ¿Hay lugar para al menos uno?
     pub fn cabe(&self, b: Bloque) -> bool { self.p.iter().any(|q| q.is_none_or(|q| q.0 == b && q.1 < MAX && !se_gasta(b))) }
     pub fn cuantos(&self, b: Bloque) -> u32 { self.p.iter().flatten().filter(|q| q.0 == b).map(|q| q.1 as u32).sum() }
+    /// Saca uno de lo que sirva para ese ingrediente.
+    pub fn quitar_uno(&mut self, b: Bloque) -> bool { let Some(q) = self.p.iter_mut().find(|q| q.is_some_and(|q| crate::utiles::vale(b, q.0))) else { return false }; let v = q.as_mut().unwrap(); if v.1 > 1 { v.1 -= 1; } else { *q = None; } true }
     pub fn quitar(&mut self, b: Bloque, mut n: u16) -> bool {
         if self.cuantos(b) < n as u32 { return false; }
         for q in &mut self.p { if let Some(v) = q { if v.0 == b { let k = n.min(v.1); v.1 -= k; n -= k; if v.1 == 0 { *q = None; } } } }

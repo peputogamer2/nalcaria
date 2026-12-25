@@ -7,7 +7,7 @@ awk -v v="# $V" '$0==v{f=1;next} /^# /{f=0} f&&NF' NOVEDADES.md > $S/notas.md
 [ -s $S/notas.md ] || { echo "Faltan las novedades de la $V en NOVEDADES.md"; exit 1; }
 cargo test --release
 ${CARGO_WIN:-cargo-win} build --release; W=target/x86_64-pc-windows-gnu/release
-cp $W/nalcaria.exe $S/Nalcaria.exe; cp $W/Nalcaria-Launcher.exe $S/; cp $W/Nalcaria-Servidor.exe $S/
+cp $W/nalcaria.exe $S/Nalcaria.exe; cp $W/Nalcaria-Launcher.exe $S/
 # servidor para Linux, sin depender de nada instalado en el equipo
 RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target x86_64-unknown-linux-gnu -p anfitrion; cp target/x86_64-unknown-linux-gnu/release/Nalcaria-Servidor $S/Nalcaria-Servidor-linux
 android/compilar.sh $S/Nalcaria.apk

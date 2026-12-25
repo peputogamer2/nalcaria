@@ -10,7 +10,8 @@ const SALTO: f32 = 0.42;
 const GRAVEDAD: f32 = 0.08;
 const ROCE_AIRE: f32 = 0.91;
 #[derive(Clone)]
-pub struct Jugador { pub caja: Caja, pub v: Vec3, pub giro: f32, pub inc: f32, pub vuela: bool, pub suelo: bool, pub en_agua: bool, pub ojos_en_agua: bool, pub agachado: bool, pub corre: bool, ojo: f32, pub paso: f32, ultimo_salto: f32, pub velocidad_vuelo: f32, pub auto_salto: bool, pub en_lava: bool, acum: f32, antes: Vec3, ojo_antes: f32, sim: Vec3, pide_salto: bool, espera_salto: u8, roza: bool, cae: f32, pub nadando: bool,
+pub struct Jugador { pub caja: Caja, /// Cuántas veces el tamaño normal.
+    pub tam: f32, pub v: Vec3, pub giro: f32, pub inc: f32, pub vuela: bool, pub suelo: bool, pub en_agua: bool, pub ojos_en_agua: bool, pub agachado: bool, pub corre: bool, ojo: f32, pub paso: f32, ultimo_salto: f32, pub velocidad_vuelo: f32, pub auto_salto: bool, pub en_lava: bool, acum: f32, antes: Vec3, ojo_antes: f32, sim: Vec3, pide_salto: bool, espera_salto: u8, roza: bool, cae: f32, pub nadando: bool,
     /// Vaivén al caminar: cuánto, y cuánto en el tick anterior.
     bob: (f32, f32), paso_antes: f32, solidos: Vec<Solido>,
     /// Solo en modo Libre.
@@ -24,7 +25,9 @@ pub struct Suceso { pub paso: bool, pub aterriza: f32, pub entra_agua: bool, ///
     pub cayo: f32, pub salto: bool }
 
 impl Jugador {
-    pub fn nuevo(p: Vec3) -> Jugador { Jugador { caja: Caja { pies: p, ancho: 0.6, alto: ALTO }, v: Vec3::CERO, giro: 0.0, inc: 0.0, vuela: false, suelo: false, en_agua: false, ojos_en_agua: false, agachado: false, corre: false, ojo: 1.62, paso: 0.0, ultimo_salto: 9.0, velocidad_vuelo: 11.0, auto_salto: false, en_lava: false, acum: 0.0, antes: p, ojo_antes: 1.62, sim: p, pide_salto: false, espera_salto: 0, roza: false, cae: 0.0, nadando: false, bob: (0.0, 0.0), paso_antes: 0.0, solidos: vec![], puede_volar: true } }
+    pub fn nuevo(p: Vec3) -> Jugador { Jugador { tam: 1.0, caja: Caja { pies: p, ancho: 0.6, alto: ALTO }, v: Vec3::CERO, giro: 0.0, inc: 0.0, vuela: false, suelo: false, en_agua: false, ojos_en_agua: false, agachado: false, corre: false, ojo: 1.62, paso: 0.0, ultimo_salto: 9.0, velocidad_vuelo: 11.0, auto_salto: false, en_lava: false, acum: 0.0, antes: p, ojo_antes: 1.62, sim: p, pide_salto: false, espera_salto: 0, roza: false, cae: 0.0, nadando: false, bob: (0.0, 0.0), paso_antes: 0.0, solidos: vec![], puede_volar: true } }
+    /// Cambia de tamaño si hay espacio; al crecer se corre un poco si hace falta. Devuelve si pudo.
+    pub fn cambiar_tamano(&mut self, t: f32, m: &Mundo) -> bool { let mut c = Caja { pies: self.caja.pies, ancho: 0.6 * t, alto: ALTO * t }; if t > self.tam && !c.liberar(1.2 * t, &mut vec![], |a, b, v| m.solidos(a, b, v)) { return false; } self.caja = c; self.tam = t; self.ojo = 1.62 * t; self.ojo_antes = self.ojo; true }
     fn entre(&self) -> f32 { if self.sim == self.caja.pies { (self.acum / TICK).min(1.0) } else { 1.0 } }
     /// Dónde se ve parado, suavizado entre el tick anterior y el último.
     pub fn a_la_vista(&self) -> Vec3 { let k = self.entre(); if k >= 1.0 || (self.antes - self.caja.pies).largo() > 6.0 { self.caja.pies } else { self.antes + (self.caja.pies - self.antes) * k } }
@@ -67,7 +70,7 @@ impl Jugador {
         // moja solo hasta donde llega el líquido, que baja con la corriente
         let dentro = |q: Vec3, f: Bloque| { let b = leer(q); (tipo(b) == f && (tipo(leer(q + v3(0.0, 1.0, 0.0))) == f || q.y - q.y.floor() < crate::fluidos::altura(b))) || (f == AGUA && b == HUIRO) };
         let antes_agua = self.en_agua;
-        self.en_agua = dentro(p + v3(0.0, 0.4, 0.0), AGUA);
+        self.en_agua = dentro(p + v3(0.0, 0.4 * self.tam, 0.0), AGUA);
         self.ojos_en_agua = dentro(p + v3(0.0, self.ojo + 0.1, 0.0), AGUA);
         self.en_lava = dentro(p + v3(0.0, 0.1, 0.0), LAVA) || dentro(p + v3(0.0, 1.0, 0.0), LAVA);
         s.entra_agua = self.en_agua && !antes_agua && v.y < -0.15;
@@ -84,10 +87,11 @@ impl Jugador {
         let quiere = o.salto || std::mem::take(&mut self.pide_salto);
         if quiere && !self.vuela {
             if liquido { v.y += 0.04; }
-            else if self.suelo && self.espera_salto == 0 { v.y = SALTO; if self.corre { v += adelante * 0.2; } self.espera_salto = 10; s.salto = true; }
+            else if self.suelo && self.espera_salto == 0 { v.y = SALTO * self.tam.max(1.0).sqrt(); if self.corre { v += adelante * 0.2; } self.espera_salto = 10; s.salto = true; }
         }
         if o.salto { self.espera_salto = self.espera_salto.saturating_sub(1); } else { self.espera_salto = 0; }
         if liquido && o.abajo { v.y -= 0.04; }
+        let paso = self.tam.sqrt();
         let k = 0.98 * if self.agachado { 0.3 } else { 1.0 } * if o.usa { 0.2 } else { 1.0 };
         let mut d = (adelante * o.frente + lado * o.lado) * k;
         if d.largo() > 1.0 { d = d.unitario(); }
@@ -104,7 +108,7 @@ impl Jugador {
             // nadando se sigue la mirada, también hacia arriba y hacia abajo
             if self.nadando { let y = mira.y; if y <= 0.0 || o.salto || dentro(p + v3(0.0, 0.9, 0.0), AGUA) { v.y += (y - v.y) * if y < -0.2 { 0.085 } else { 0.06 }; } }
             v += d * 0.02;
-        } else { v += d * if self.suelo { 0.1 * if self.corre { 1.3 } else { 1.0 } * 0.1627714 / (roce * roce * roce) } else if self.corre { 0.026 } else { 0.02 }; }
+        } else { v += d * paso * if self.suelo { 0.1 * if self.corre { 1.3 } else { 1.0 } * 0.1627714 / (roce * roce * roce) } else if self.corre { 0.026 } else { 0.02 }; }
         if sube { v.x = v.x.clamp(-0.15, 0.15); v.z = v.z.clamp(-0.15, 0.15); v.y = v.y.max(if self.agachado { 0.0 } else { -0.15 }); }
         let mut delta = v;
         let en_red = leer(p + v3(0.0, 0.2, 0.0)) == TELARANA || leer(p + v3(0.0, 1.0, 0.0)) == TELARANA;
@@ -116,7 +120,7 @@ impl Jugador {
             }
         }
         let mut sv = std::mem::take(&mut self.solidos);
-        let c = self.caja.mover_entre(delta, if self.vuela { 0.0 } else { 0.6 }, self.suelo, &mut sv, |a, b, v| m.solidos(a, b, v));
+        let c = self.caja.mover_entre(delta, if self.vuela { 0.0 } else { 0.6 * self.tam.max(1.0) }, self.suelo, &mut sv, |a, b, v| m.solidos(a, b, v));
         self.solidos = sv;
         let real = self.caja.pies - p;
         // lo que se topó pierde su velocidad, y solo en ese eje
@@ -153,7 +157,7 @@ impl Jugador {
         let n = v2(real.x, real.z).largo();
         if self.suelo && !self.vuela { let a = self.paso; self.paso += n; if (a * 0.6) as i32 != (self.paso * 0.6) as i32 { s.paso = true; } }
         self.bob.1 += (if self.suelo && !self.vuela { n.min(0.1) } else { 0.0 } - self.bob.1) * 0.4;
-        self.ojo += (if self.agachado { 1.27 } else { 1.62 } - self.ojo) * 0.5;
+        self.ojo += (if self.agachado { 1.27 } else { 1.62 } * self.tam - self.ojo) * 0.5;
         s
     }
 }

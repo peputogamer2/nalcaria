@@ -14,7 +14,7 @@ pub enum Figura { Nada, Cubo, Hoja, Vidrio, Agua, Lava, Planta, Placa, /// Hecho
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Material { Tierra, Piedra, Madera, Hojas, Arena, Nieve, Vidrio, Metal }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Grupo { Terreno, Madera, Construccion, Naturaleza, Muebles, Comida, Herramientas, Seres, Oculto }
+pub enum Grupo { Terreno, Madera, Construccion, Naturaleza, Muebles, Comida, Herramientas, Seres, Oculto, Cobre }
 
 #[derive(Clone, Copy)]
 pub struct Def { pub nombre: &'static str, pub arriba: T, pub lado: T, pub abajo: T, pub forma: Figura, pub luz: u8, pub dureza: f32, pub mat: Material, pub grupo: Grupo, pub tinte: bool }
@@ -261,6 +261,11 @@ bloques! {
     ESCAMA_MAR "Escama de Cai Cai" EscamaMar EscamaMar EscamaMar Planta 0 0.0 Metal Herramientas false;
     ESCAMA_PIUCHEN "Escama del Piuchén" EscamaPiuchen EscamaPiuchen EscamaPiuchen Planta 0 0.0 Metal Herramientas false;
     FUEGO "Fuego" Llama Llama Llama Planta 14 0.0 Hojas Oculto false;
+    SILICIO "Silicio" Silicio Silicio Silicio Planta 0 0.0 Metal Herramientas false;
+    CIRCUITO "Circuito impreso" CircuitoItem CircuitoItem CircuitoItem Planta 0 0.0 Metal Herramientas false;
+    ENCOGEDOR "Encogedor" Encogedor Encogedor Encogedor Planta 0 0.0 Metal Herramientas false;
+    AGRANDADOR "Agrandador" Agrandador Agrandador Agrandador Planta 0 0.0 Metal Herramientas false;
+    PLANO "Plano" Plano Plano Plano Planta 0 0.0 Metal Herramientas false;
 }
 /// Una ficha por tipo: primero los bloques comunes y luego cada familia de muebles con sus materiales.
 static DEFS: LazyLock<Vec<Def>> = LazyLock::new(|| (0..TIPOS as Bloque).map(|b| {
@@ -273,7 +278,7 @@ static DEFS: LazyLock<Vec<Def>> = LazyLock::new(|| (0..TIPOS as Bloque).map(|b| 
     let (fin, t, _, _) = q.mats[m as usize];
     let nombre: &'static str = if fin.is_empty() { q.nombre } else { Box::leak(format!("{} {fin}", q.nombre).into_boxed_str()) };
     let mat = match t { T::Roca | T::Bolones | T::Ladrillo | T::Sillar | T::Baldosa | T::Teja | T::BasaltoArriba | T::Encalado | T::Adobe => Material::Piedra, T::Cobre | T::CobreVerde | T::Fierro | T::Negro => Material::Metal, T::TablasAraucaria | T::TablasLenga | T::TablasUlmo | T::TablasAlerce | T::Tejuela | T::TejuelaRoja | T::TejuelaAzul => Material::Madera, T::Calamina | T::ZincRojo | T::ZincVerde if matches!(f, F::Tejado | F::Cumbrera) => Material::Metal, T::Paja => Material::Hojas, _ => q.mat };
-    Def { nombre, arriba: t, lado: t, abajo: t, forma: Figura::Mueble, luz: q.luz, dureza: q.dureza, mat, grupo: if matches!(f, F::Losa | F::Peldano | F::Tejado | F::Cumbrera) { Grupo::Construccion } else if f == F::Mata { Grupo::Oculto } else { Grupo::Muebles }, tinte: false }
+    Def { nombre, arriba: t, lado: t, abajo: t, forma: Figura::Mueble, luz: q.luz, dureza: q.dureza, mat, grupo: if matches!(f, F::Losa | F::Peldano | F::Tejado | F::Cumbrera) { Grupo::Construccion } else if matches!(f, F::Mata | F::Brazo | F::Maqueta) { Grupo::Oculto } else if f as u16 >= F::Cable as u16 { Grupo::Cobre } else { Grupo::Muebles }, tinte: false }
 }).collect());
 /// Los huevos para hacer aparecer seres ocupan los últimos números: uno por especie.
 pub const HUEVOS: Bloque = 1952;
@@ -312,7 +317,7 @@ const RECETAS_BASE: &[(Bloque, u16, Bloque, u16)] = &[
 /// Recetas escritas a mano más una por cada mueble y material.
 pub static RECETAS: LazyLock<Vec<(Bloque, u16, Bloque, u16)>> = LazyLock::new(|| {
     let mut v = RECETAS_BASE.to_vec();
-    v.extend(catalogo().filter(|b| *b >= muebles::PRIMERO && *b < HUEVOS).map(|b| { let (f, m) = muebles::familia(b).unwrap(); let q = &FAMILIAS[f as usize]; (q.mats[m as usize].3, q.costo.0, b, q.costo.1) }));
+    v.extend(catalogo().filter(|b| *b >= muebles::PRIMERO && *b < HUEVOS && !crate::cobre::es_circuito(*b)).map(|b| { let (f, m) = muebles::familia(b).unwrap(); let q = &FAMILIAS[f as usize]; (q.mats[m as usize].3, q.costo.0, b, q.costo.1) }));
     v
 });
 /// Bloques que dejan pasar al jugador y fluyen.

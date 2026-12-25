@@ -10,18 +10,20 @@ use std::{collections::{HashMap, HashSet, VecDeque}, net::*, path::PathBuf, sync
 #[derive(Clone, Debug)]
 pub struct Ajustes { pub dir: PathBuf, pub nombre: String, pub puerto: u16, pub clave: String, pub max: usize, pub pvp: bool, pub radio: i32, pub modo: Modo, pub dif: Dificultad, pub semilla: u64, pub admins: Vec<String>, /// Llave del dueño cuando se abre desde el juego: manda sin estar en la lista, y sus cosas vuelven a su partida.
     pub anfitrion: Option<u64>, /// Escuchar solo en este equipo.
-    pub solo_aqui: bool }
+    pub solo_aqui: bool, /// Si los administradores pueden usar los comandos que cambian el mundo.
+    pub comandos: bool, pub fuego: bool, /// Pedirle al router que deje entrar a otras casas, y dirección escrita a mano para compartir.
+    pub otras: bool, pub direccion: String }
 impl Ajustes {
-    pub fn en(dir: PathBuf) -> Ajustes { Ajustes { dir, nombre: "Servidor de Nalcaria".into(), puerto: PUERTO, clave: String::new(), max: 12, pvp: true, radio: 8, modo: Modo::Supervivencia, dif: Dificultad::Normal, semilla: 0, admins: vec![], anfitrion: None, solo_aqui: false } }
+    pub fn en(dir: PathBuf) -> Ajustes { Ajustes { dir, nombre: "Servidor de Nalcaria".into(), puerto: PUERTO, clave: String::new(), max: 12, pvp: true, radio: 8, modo: Modo::Supervivencia, dif: Dificultad::Normal, semilla: 0, admins: vec![], anfitrion: None, solo_aqui: false, comandos: true, fuego: true, otras: false, direccion: String::new() } }
     /// Lee `servidor.txt`; lo que falte queda de fábrica.
     pub fn leer(dir: PathBuf) -> Ajustes {
         let f = Ficha::leer(&dir.join("servidor.txt"));
         let d = Self::en(dir);
-        Ajustes { nombre: f.texto("nombre").filter(|t| !t.is_empty()).unwrap_or(&d.nombre).chars().take(40).collect(), puerto: f.num("puerto", d.puerto), clave: f.texto("clave").unwrap_or("").into(), max: f.num("jugadores", d.max).clamp(1, 60), pvp: f.num("pvp", d.pvp), radio: f.num("radio", d.radio).clamp(4, 14), modo: f.texto("modo").map_or(d.modo, |_| Modo::de(&f)), dif: Dificultad::de(f.num("dificultad", d.dif as u8)), semilla: f.num("semilla", 0), admins: f.texto("admins").unwrap_or("").split(',').map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).collect(), ..d }
+        Ajustes { nombre: f.texto("nombre").filter(|t| !t.is_empty()).unwrap_or(&d.nombre).chars().take(40).collect(), puerto: f.num("puerto", d.puerto), clave: f.texto("clave").unwrap_or("").into(), max: f.num("jugadores", d.max).clamp(1, 60), pvp: f.num("pvp", d.pvp), radio: f.num("radio", d.radio).clamp(4, 14), comandos: f.num("comandos", true), fuego: f.num("fuego", true), otras: f.num("otras_casas", false), direccion: f.texto("direccion").unwrap_or("").into(), modo: f.texto("modo").map_or(d.modo, |_| Modo::de(&f)), dif: Dificultad::de(f.num("dificultad", d.dif as u8)), semilla: f.num("semilla", 0), admins: f.texto("admins").unwrap_or("").split(',').map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).collect(), ..d }
     }
     pub fn guardar(&self) -> std::io::Result<()> {
         let mut f = Ficha::default();
-        f.poner("nombre", &self.nombre); f.poner("puerto", self.puerto); f.poner("clave", &self.clave); f.poner("jugadores", self.max); f.poner("pvp", self.pvp); f.poner("radio", self.radio); f.poner("modo", self.modo.clave()); f.poner("dificultad", self.dif as u8); f.poner("semilla", self.semilla); f.poner("admins", self.admins.join(","));
+        f.poner("nombre", &self.nombre); f.poner("puerto", self.puerto); f.poner("clave", &self.clave); f.poner("jugadores", self.max); f.poner("pvp", self.pvp); f.poner("comandos", self.comandos); f.poner("fuego", self.fuego); f.poner("otras_casas", self.otras); f.poner("direccion", self.direccion.trim()); f.poner("radio", self.radio); f.poner("modo", self.modo.clave()); f.poner("dificultad", self.dif as u8); f.poner("semilla", self.semilla); f.poner("admins", self.admins.join(","));
         f.guardar(&self.dir.join("servidor.txt"))
     }
 }
@@ -36,11 +38,11 @@ impl Mango {
 }
 impl Drop for Mango { fn drop(&mut self) { self.parar(); } }
 
-struct Cliente { id: u32, nombre: String, llave: u64, cable: Enchufe, dim: u32, p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32, ropa: u16, ubicado: bool, ficha: String, pide: VecDeque<Col>, admin: bool, clima: Clima, cuenta: u32, golpe: Instant, chat: f32, dormido: f32, fuera: bool, sin_objetos: bool, sin_pelotas: bool }
+struct Cliente { id: u32, nombre: String, llave: u64, cable: Enchufe, dim: u32, p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32, ropa: u16, ubicado: bool, ficha: String, pide: VecDeque<Col>, admin: bool, clima: Clima, cuenta: u32, golpe: Instant, chat: f32, dormido: f32, fuera: bool, sin_objetos: bool, sin_pelotas: bool, tam: f32 }
 impl Cliente { fn di(&mut self, b: &Aviso) { if !self.cable.mandar(b) { self.fuera = true; } } fn dice(&mut self, d: Dice) { self.di(&aviso(&d)); } }
 struct Sala { dim: u32, mundo: Mundo, fauna: Fauna, objetos: crate::objetos::Objetos, tocadas: HashMap<[i32; 3], (u32, f32)> }
 
-pub struct Servidor { a: Ajustes, semilla: u64, version: u32, hora: f32, reloj: f32, jefes: u8, salas: Vec<Sala>, gente: Vec<Cliente>, estado: Arc<Mutex<Estado>>, z: Azar, vetados: HashSet<String>, ficha0: Ficha, tic: u32 }
+pub struct Servidor { a: Ajustes, semilla: u64, version: u32, hora: f32, reloj: f32, jefes: u8, salas: Vec<Sala>, gente: Vec<Cliente>, estado: Arc<Mutex<Estado>>, z: Azar, vetados: HashSet<String>, ficha0: Ficha, tic: u32, bodega: Arc<Mutex<Vec<String>>>, clima: crate::clima::Pronostico }
 
 /// Echa a andar el servidor en su propio hilo. Si el puerto está ocupado, lo dice aquí mismo.
 pub fn iniciar(mut a: Ajustes) -> Result<Mango, String> {
@@ -64,7 +66,8 @@ impl Servidor {
         }
         let vetados = std::fs::read_to_string(a.dir.join("vetados.txt")).unwrap_or_default().lines().map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty()).collect();
         let a = Ajustes { modo: if a.anfitrion.is_some() { Modo::de(&f) } else { a.modo }, dif: if a.anfitrion.is_some() { Dificultad::de(f.num("dificultad", 2)) } else { a.dif }, ..a };
-        let mut s = Servidor { semilla: f.num("semilla", 1), version: f.num("version", 1), hora: f.num("hora", 0.36f32).rem_euclid(1.0), reloj: f.num("jugado", 0.0f32), jefes: f.num("jefes", 0), a, salas: vec![], gente: vec![], estado, z: Azar::nuevo(5), vetados, ficha0: f, tic: 0 };
+        let bodega = std::fs::read_to_string(a.dir.join("bodega.txt")).unwrap_or_default().lines().map(String::from).collect();
+        let mut s = Servidor { semilla: f.num("semilla", 1), version: f.num("version", 1), hora: f.num("hora", 0.36f32).rem_euclid(1.0), reloj: f.num("jugado", 0.0f32), jefes: f.num("jefes", 0), a, salas: vec![], gente: vec![], estado, z: Azar::nuevo(5), vetados, ficha0: f, tic: 0, bodega: Arc::new(Mutex::new(bodega)), clima: crate::clima::Pronostico::Auto };
         s.sala(0);
         s
     }
@@ -73,12 +76,12 @@ impl Servidor {
         if let Some(i) = self.salas.iter().position(|s| s.dim == dim) { return i; }
         let d = if dim == 0 { self.a.dir.clone() } else { self.a.dir.join(format!("dim{dim}")) };
         let mut mundo = Mundo::nuevo(self.semilla, if dim == 0 { self.version } else { dim }, Some(d.clone()), self.a.radio + 1);
-        mundo.mudo = true; mundo.propaga = self.ficha0.num("incendios", true); mundo.cambios = Some(vec![]);
+        mundo.mudo = true; mundo.propaga = self.a.fuego && self.ficha0.num("incendios", true); mundo.cambios = Some(vec![]);
         for l in std::fs::read_to_string(d.join("cofres.txt")).unwrap_or_default().lines() { if let Some((c, p)) = cofre_de(l) { mundo.cofres.insert(c, p); } }
         let mut fauna = Fauna::nueva(self.semilla ^ dim as u64);
         fauna.de_texto(&std::fs::read_to_string(d.join("animales.txt")).unwrap_or_default()); fauna.pelotas.de_texto(&std::fs::read_to_string(d.join("pelotas.txt")).unwrap_or_default());
         fauna.jefe_vivo = self.jefes & crate::aventura::jefe_de(dim) == 0; fauna.pvp = self.a.pvp;
-        mundo.saqueados_de(&std::fs::read_to_string(d.join("saqueados.txt")).unwrap_or_default());
+        mundo.saqueados_de(&std::fs::read_to_string(d.join("saqueados.txt")).unwrap_or_default()); mundo.cobre.de_texto(&std::fs::read_to_string(d.join("circuitos.txt")).unwrap_or_default()); mundo.maquetas_de_texto(&std::fs::read_to_string(d.join("maquetas.txt")).unwrap_or_default()); mundo.bodega = self.bodega.clone();
         let mut objetos = crate::objetos::Objetos::default(); objetos.de_texto(&std::fs::read_to_string(d.join("suelto.txt")).unwrap_or_default());
         self.salas.push(Sala { dim, mundo, fauna, objetos, tocadas: HashMap::new() });
         self.salas.len() - 1
@@ -89,10 +92,10 @@ impl Servidor {
     fn lista(&mut self) { let v = self.gente.iter().map(|c| (c.id, c.nombre.clone())).collect(); self.a_todos(Dice::Gente { v }); self.estado.lock().unwrap().gente = self.gente.iter().map(|c| c.nombre.clone()).collect(); }
     fn guardar(&mut self) {
         for s in &mut self.salas {
-            s.mundo.guardar();
+            s.mundo.guardar(); let _ = escribir_seguro(&self.a.dir.join("bodega.txt"), s.mundo.bodega_a_texto().as_bytes());
             let d = s.mundo.dir.clone().unwrap();
             let cofres: String = s.mundo.cofres.iter().map(|(c, p)| cofre_a(c, p)).collect();
-            for (a, t) in [("cofres.txt", cofres), ("animales.txt", s.fauna.a_texto()), ("pelotas.txt", s.fauna.pelotas.a_texto()), ("suelto.txt", s.objetos.a_texto()), ("saqueados.txt", s.mundo.saqueados_a())] { if let Err(e) = escribir_seguro(&d.join(a), t.as_bytes()) { eprintln!("No se pudo guardar {a}: {e}"); } }
+            for (a, t) in [("cofres.txt", cofres), ("animales.txt", s.fauna.a_texto()), ("pelotas.txt", s.fauna.pelotas.a_texto()), ("suelto.txt", s.objetos.a_texto()), ("saqueados.txt", s.mundo.saqueados_a()), ("circuitos.txt", s.mundo.cobre.a_texto()), ("maquetas.txt", s.mundo.maquetas_a_texto())] { if let Err(e) = escribir_seguro(&d.join(a), t.as_bytes()) { eprintln!("No se pudo guardar {a}: {e}"); } }
         }
         for (k, v) in [("hora", self.hora), ("jugado", self.reloj)] { self.ficha0.poner(k, v); }
         self.ficha0.poner("jefes", self.jefes);
@@ -119,7 +122,7 @@ impl Servidor {
                 Suceso::Dice(id, m) => if let Some(i) = self.gente.iter().position(|c| c.id == id) { self.oye(i, m); },
                 Suceso::Sale(id) => if let Some(i) = self.gente.iter().position(|c| c.id == id) { self.gente[i].fuera = true; },
             } }
-            while let Ok(o) = ordenes.try_recv() { let r = self.orden(&o); for l in r.lines() { self.anota(l); } }
+            while let Ok(o) = ordenes.try_recv() { let r = self.orden(&o, None); for l in r.lines() { self.anota(l); } }
             let dt = antes.elapsed().as_secs_f32().min(0.2); antes = Instant::now();
             self.paso(dt);
             while let Some(i) = self.gente.iter().position(|c| c.fuera) { self.guardar_jugador(i); let c = self.gente.remove(i); c.cable.cerrar(); self.avisa(format!("{} se fue", c.nombre)); self.lista(); }
@@ -156,8 +159,9 @@ impl Servidor {
         let dim = f.num("dimension", 0u32); let dim = if (MINCHE..=CONFIN).contains(&dim) { dim } else { 0 };
         let _ = self.sala(dim);
         let admin = mio || self.a.admins.contains(&nombre.to_lowercase());
-        let mut c = Cliente { id, nombre: nombre.clone(), llave, cable, dim, p: Vec3::CERO, v: Vec3::CERO, giro: 0.0, inc: 0.0, marcas: 0, mano: 0, salud: 20.0, ropa: 0, ubicado: false, ficha: String::new(), pide: VecDeque::new(), admin, clima: Clima::default(), cuenta: 0, golpe: Instant::now(), chat: 0.0, dormido: 0.0, fuera: false, sin_objetos: false, sin_pelotas: false };
+        let mut c = Cliente { id, nombre: nombre.clone(), llave, cable, dim, p: Vec3::CERO, v: Vec3::CERO, giro: 0.0, inc: 0.0, marcas: 0, mano: 0, salud: 20.0, ropa: 0, ubicado: false, ficha: String::new(), pide: VecDeque::new(), admin, clima: Clima::default(), cuenta: 0, golpe: Instant::now(), chat: 0.0, dormido: 0.0, fuera: false, sin_objetos: false, sin_pelotas: false, tam: 1.0 };
         c.dice(Dice::Bienvenido { id, semilla: self.semilla, version: self.version, modo: self.a.modo.clave().into(), radio: self.a.radio as u8, nombre: self.a.nombre.clone(), ficha, hora: self.hora, reloj: self.reloj, pvp: self.a.pvp, dif: self.a.dif as u8 });
+        c.clima.fijo = self.clima; if self.clima != crate::clima::Pronostico::Auto { c.dice(Dice::Orden { t: format!("clima {}", match self.clima { crate::clima::Pronostico::Lluvia => "lluvia", crate::clima::Pronostico::Tormenta => "tormenta", _ => "despejado" }) }); }
         self.gente.push(c);
         self.avisa(format!("{nombre} entró")); self.lista();
     }
@@ -168,13 +172,13 @@ impl Servidor {
         let cerca = |q: Vec3, d: f32| (q - p).largo() < d;
         match m {
             Pide::Hola { .. } => {}
-            Pide::Yo { p, v, giro, inc, marcas, mano, salud, ropa } => { if p.largo() > 3e7 || p.y.abs() > 2000.0 { return; } (c.p, c.v, c.giro, c.inc, c.marcas, c.mano, c.salud, c.ropa, c.ubicado) = (p, v, giro, inc, marcas, mano, salud, ropa, true); }
+            Pide::Yo { p, v, giro, inc, marcas, mano, salud, ropa, tam } => { if p.largo() > 3e7 || p.y.abs() > 2000.0 { return; } (c.p, c.v, c.giro, c.inc, c.marcas, c.mano, c.salud, c.ropa, c.ubicado) = (p, v, giro, inc, marcas, mano, salud, ropa, true); c.tam = tam.clamp(0.25, 4.0); }
             Pide::Columnas { v } => { let (x, z) = ((p.x / 16.0).floor() as i32, (p.z / 16.0).floor() as i32); let l = self.a.radio + 3; let u = c.ubicado; c.pide.extend(v.into_iter().take(200).filter(|q| !u || ((q.0 - x).abs() <= l && (q.1 - z).abs() <= l))); c.pide.truncate(600); }
             Pide::Pon { v } => {
                 let s = &mut self.salas[k];
-                let (mut bien, mut mal) = (vec![], vec![]);
+                let lejos = c.mano == PLANO; let (mut bien, mut mal) = (vec![], vec![]);
                 for (q, b) in v.into_iter().take(256) { let centro = v3(q[0] as f32 + 0.5, q[1] as f32 + 0.5, q[2] as f32 + 0.5);
-                    if muebles::existe(b) && cerca(centro, 14.0) && s.mundo.cargada(q[0], q[2]) && (1..crate::genera::ALTO as i32 - 1).contains(&q[1]) { bien.push((q, b)); } else { mal.push((q, s.mundo.leer(q[0], q[1], q[2]))); } }
+                    if muebles::existe(b) && cerca(centro, if lejos { 52.0 } else { 14.0 }) && s.mundo.cargada(q[0], q[2]) && (1..crate::genera::ALTO as i32 - 1).contains(&q[1]) { bien.push((q, b)); } else { mal.push((q, s.mundo.leer(q[0], q[1], q[2]))); } }
                 if !mal.is_empty() { c.dice(Dice::Puso { v: mal }); }
                 if bien.is_empty() { return; }
                 // si otro tocó lo mismo recién, el resultado se le cuenta también a quien lo puso
@@ -204,6 +208,11 @@ impl Servidor {
             }
             Pide::Cria { e, p: q } => if self.a.modo == Modo::Libre { if let (Some(e), true) = (TODAS.get(e as usize), cerca(q, 9.0)) { let s = &mut self.salas[k]; if s.fauna.seres.len() < 400 { let a = s.mundo.gen.aldea_cercana(q.x as i32, q.z as i32, 1); s.fauna.criar(*e, q, a.as_ref().map_or(crate::aldeas::Zona::Centro, |a| a.zona), a.is_some_and(|a| a.altiplano)); } } },
             Pide::Junta { id: ser } => { let f = &mut self.salas[k].fauna.pelotas; if let Some(j) = f.v.iter().position(|q| q.id == ser && (q.b.centro - p).largo() < 7.0) { f.quitar(j); c.dice(Dice::Trato { gasta: false, da: Some((PELOTA, 1)), t: "Recogiste la pelota".into() }); } }
+            Pide::Tamano { id: ser, crece } => { let f = &mut self.salas[k].fauna; if let Some(s) = f.seres.iter_mut().find(|s| s.id == ser && (s.p - p).largo() < 10.0) { let t = crate::escala::otro_tamano(s.tam, crece); if t != s.tam { s.crecer(t); } } }
+            Pide::Dato { p: q, n, m, t } => { let d = crate::cobre::Dato { n, m, t, e: String::new() }; if cerca(v3(q[0] as f32, q[1] as f32, q[2] as f32), 52.0) && crate::ingenio::dato_vale(&d) { self.salas[k].mundo.cobre.ajustar(q, d); } }
+            Pide::Maqueta { p: q, t } => if cerca(v3(q[0] as f32, q[1] as f32, q[2] as f32), 52.0) && t.len() < 60_000 { let m = &mut self.salas[k].mundo; match crate::escala::Maqueta::leer(&t) { Some(x) => { m.cobre.maquetas.insert(q, x); let b = m.leer(q[0], q[1], q[2]); m.cablear(q, b, false); } None => { m.cobre.maquetas.remove(&q); } } m.cobre.maquetas_nuevas.insert(q); },
+            Pide::Levanta { p: q } => if cerca(v3(q[0] as f32, q[1] as f32, q[2] as f32), 14.0) { let s = &mut self.salas[k]; if s.mundo.bodega_llena() { return c.dice(Dice::Aviso { t: "Este mundo ya no puede guardar más maquetas distintas".into() }); } if let Some(m) = s.mundo.cobre.maquetas.remove(&q) { let (b, n) = s.mundo.a_objeto(&m); s.mundo.cobre.maquetas_nuevas.insert(q); s.mundo.poner(&[(q, AIRE)]); s.objetos.esparcir(b, n, v3(q[0] as f32 + 0.5, q[1] as f32 + 0.3, q[2] as f32 + 0.5), &mut self.z); } },
+            Pide::Baja { p: q, b, n, g } => if cerca(v3(q[0] as f32, q[1] as f32, q[2] as f32), 14.0) { let s = &mut self.salas[k]; if reemplazable(s.mundo.leer(q[0], q[1], q[2])) { if let Some(m) = s.mundo.de_objeto(b, n) { s.mundo.poner_maqueta(q, m.girada(g)); } } },
             Pide::Patea { id: ser, dir, fuerza } => { let f = &mut self.salas[k].fauna.pelotas; if let Some(j) = f.v.iter().position(|q| q.id == ser && (q.b.centro - p).largo() < 7.0) { f.patear(j, dir, fuerza); } }
             Pide::Pelota { p: q } => if cerca(q, 9.0) { self.salas[k].fauna.pelotas.poner(q, None); },
             Pide::Trata { id: ser, mano } => {
@@ -219,7 +228,7 @@ impl Servidor {
                 c.chat += 1.0; if c.chat > 6.0 { return c.dice(Dice::Aviso { t: "Más lento: estás escribiendo mucho".into() }); }
                 if let Some(o) = t.strip_prefix('/') {
                     let (admin, nombre) = (c.admin, c.nombre.clone());
-                    let r = if o.starts_with("ayuda") || o.starts_with("lista") || admin { self.anota(format!("{nombre}: /{o}")); self.orden(o) } else { "Eso solo lo pueden hacer los administradores".into() };
+                    let r = if o.starts_with("ayuda") || o.starts_with("lista") || o.trim() == "donde" || admin { self.anota(format!("{nombre}: /{o}")); self.orden(o, Some(id)) } else { "Eso solo lo pueden hacer los administradores".into() };
                     if let Some(c) = self.gente.iter_mut().find(|c| c.id == id) { for l in r.lines() { c.dice(Dice::Chat { t: l.into() }); } }
                 } else { let t = format!("<{}> {t}", c.nombre); self.avisa(t); }
             }
@@ -265,12 +274,13 @@ impl Servidor {
         }
     }
     /// Órdenes de los administradores y de la consola. Devuelve lo que se contesta.
-    fn orden(&mut self, o: &str) -> String {
+    /// `quien` es el jugador que lo escribió; sin él, viene de la consola.
+    fn orden(&mut self, o: &str, quien: Option<u32>) -> String {
         let o = o.trim().trim_start_matches('/');
         let (a, resto) = o.split_once(' ').unwrap_or((o, "")); let resto = resto.trim();
         let busca = |s: &Servidor, n: &str| s.gente.iter().position(|c| c.nombre.to_lowercase() == n.to_lowercase());
         match a {
-            "ayuda" => "/lista · /dia · /noche · /decir TEXTO · /echar NOMBRE · /vetar NOMBRE · /perdonar NOMBRE · /admin NOMBRE · /pvp si|no · /dificultad NOMBRE · /guardar".into(),
+            "ayuda" => crate::comandos::ayuda(resto),
             "lista" => if self.gente.is_empty() { "No hay nadie conectado".into() } else { format!("Conectados ({}/{}): {}", self.gente.len(), self.a.max, self.gente.iter().map(|c| c.nombre.as_str()).collect::<Vec<_>>().join(", ")) },
             "dia" | "noche" => { self.hora = if a == "dia" { 0.3 } else { 0.85 }; self.a_todos(Dice::Hora { hora: self.hora, reloj: self.reloj }); format!("Ahora es de {a}").replace("de dia", "de día") }
             "decir" => { self.avisa(format!("[Servidor] {resto}")); String::new() }
@@ -283,9 +293,39 @@ impl Servidor {
             "pvp" => { self.a.pvp = !resto.starts_with('n'); for s in &mut self.salas { s.fauna.pvp = self.a.pvp; } let t = if self.a.pvp { "Los jugadores ya pueden pegarse" } else { "Los jugadores ya no pueden pegarse" }; self.avisa(t); String::new() }
             "dificultad" => { let r = resto.to_lowercase().replace('á', "a").replace('í', "i"); let Some(d) = Dificultad::TODAS.iter().find(|d| r.len() > 2 && d.nombre().to_lowercase().replace('á', "a").replace('í', "i") == r) else { return format!("Ahora: {}. Usa /dificultad pacifico, facil, normal, dificil o hardcore", self.a.dif.nombre()) }; self.a.dif = *d; if self.a.anfitrion.is_none() { let _ = self.a.guardar(); } else { self.ficha0.poner("dificultad", *d as u8); } self.a_todos(Dice::Dificultad { n: *d as u8 }); self.avisa(format!("Dificultad: {}", d.nombre())); String::new() }
             "guardar" => { self.guardar(); "Mundo guardado".into() }
-            _ => "No conozco esa orden. Prueba con /ayuda".into(),
+            "quitaradmin" => { let q = resto.to_lowercase(); self.a.admins.retain(|a| *a != q); if self.a.anfitrion.is_none() { let _ = self.a.guardar(); } if let Some(i) = busca(self, resto) { if self.a.anfitrion == Some(self.gente[i].llave) { return "Al dueño del mundo no se le puede quitar".into(); } self.gente[i].admin = false; self.gente[i].dice(Dice::Aviso { t: "Ya no eres administrador".into() }); } format!("{resto} ya no es administrador") }
+            "comandos" => { if let Some(si) = match resto { "si" | "sí" => Some(true), "no" => Some(false), _ => None } { self.a.comandos = si; if self.a.anfitrion.is_none() { let _ = self.a.guardar(); } } format!("Los comandos están {}", if self.a.comandos { "activados" } else { "desactivados" }) }
+            _ => self.orden_mundo(a, resto, quien),
         }
     }
+    /// Los comandos que cambian el mundo o a los jugadores.
+    fn orden_mundo(&mut self, a: &str, resto: &str, quien: Option<u32>) -> String {
+        use crate::comandos::{self, llano}; let a = llano(a); let Some(c) = comandos::LISTA.iter().find(|c| c.0 == a) else { return format!("No conozco /{a}. Prueba con /ayuda") };
+        if c.3 && !self.a.comandos { return "Los comandos están desactivados en este mundo. Un administrador puede activarlos con /comandos si".into(); }
+        let mut v: Vec<&str> = resto.split_whitespace().collect(); let quien = quien.and_then(|q| self.gente.iter().position(|c| c.id == q)); let halla = |s: &Self, n: &str| s.gente.iter().position(|c| c.nombre.eq_ignore_ascii_case(n));
+        let manda = |s: &mut Self, i: usize, t: String| s.gente[i].dice(Dice::Orden { t });
+        match a.as_str() {
+            "hora" => return match comandos::hora(resto) { Some(h) => { self.hora = h; let (hora, reloj) = (h, self.reloj); self.a_todos(Dice::Hora { hora, reloj }); format!("Son las {:02}:{:02}", (h * 24.0) as i32, (h * 1440.0) as i32 % 60) } None => comandos::ayuda("hora") },
+            "clima" => { use crate::clima::Pronostico as P; self.clima = match resto { "despejado" => P::Despejado, "lluvia" => P::Lluvia, "tormenta" => P::Tormenta, "normal" => P::Auto, _ => return comandos::ayuda("clima") }; let f = self.clima; for c in &mut self.gente { c.clima.fijo = f; } self.a_todos(Dice::Orden { t: format!("clima {resto}") }); return String::new(); }
+            "regla" => return match (v.first(), v.get(1)) { (Some(&"fuego"), Some(s)) => { self.a.fuego = !s.starts_with('n'); let f = self.a.fuego; for s in &mut self.salas { s.mundo.propaga = f; } if self.a.anfitrion.is_none() { let _ = self.a.guardar(); } format!("El fuego {} esparce", if f { "se" } else { "no se" }) } (Some(&"pvp"), Some(s)) => { let t = format!("pvp {s}"); self.orden(&t, None) } (Some(&"bolsa"), Some(s)) => { self.a_todos(Dice::Orden { t: format!("bolsa {}", if s.starts_with('n') { "no" } else { "si" }) }); String::new() } _ => comandos::ayuda("regla") },
+            _ => {}
+        }
+        if a == "matar" && v.first().is_some_and(|n| halla(self, n).is_some()) { let i = halla(self, v[0]).unwrap(); manda(self, i, "morir".into()); return format!("{} eliminado", self.gente[i].nombre); }
+        if matches!(a.as_str(), "dar" | "quitar" | "tp" | "modo" | "curar" | "tamano" | "volar" | "inicio") {
+            // el jugador puede ir primero o al final; sin nombre es quien lo escribe
+            let mut a_quien = quien; if a != "tp" || v.len() != 1 { if let Some(i) = v.first().and_then(|n| halla(self, n)).filter(|_| v.len() > 1 || !matches!(a.as_str(), "dar" | "modo" | "tamano")) { a_quien = Some(i); v.remove(0); } else if let Some(i) = v.last().and_then(|n| halla(self, n)).filter(|_| matches!(a.as_str(), "modo" | "tamano" | "curar" | "volar")) { a_quien = Some(i); v.pop(); } }
+            let Some(i) = a_quien else { return format!("Falta el jugador. {}", comandos::ayuda(&a)) };
+            let t = match a.as_str() {
+                "dar" => { let (q, n) = match v.last().and_then(|n| n.parse::<u16>().ok()) { Some(n) if v.len() > 1 => (v[..v.len() - 1].join(" "), n), _ => (v.join(" "), 1) }; if q.is_empty() { return comandos::ayuda("dar"); } match comandos::bloque(&q) { Some(b) if b != AIRE => format!("dar {b} {n}"), _ => return format!("No conozco «{q}»") } }
+                "tp" => { let (p, dim) = if v.len() == 1 { match halla(self, v[0]) { Some(k) => (self.gente[k].p, self.gente[k].dim), None => return format!("No hay nadie que se llame {}", v[0]) } } else { match comandos::lugar(&v, self.gente[i].p) { Some(p) => (p, self.gente[i].dim), None => return comandos::ayuda("tp") } }; if dim != self.gente[i].dim { return "Está en otra dimensión: primero hay que cruzar su umbral".into(); } format!("tp {} {} {}", p.x, p.y, p.z) }
+                "modo" => { if v.first().and_then(|k| Modo::de_clave(k)).is_none() { return comandos::ayuda("modo"); } format!("modo {}", v[0]) } "tamano" => { if v.first().and_then(|k| k.parse::<f32>().ok()).is_none() { return comandos::ayuda("tamano"); } format!("tamano {}", v[0]) }
+                q => q.into() };
+            manda(self, i, t); return if quien == Some(i) { String::new() } else { format!("Listo: /{a} para {}", self.gente[i].nombre) };
+        }
+        let (k, p) = quien.map_or((0, self.inicio_sala()), |i| (self.salas.iter().position(|s| s.dim == self.gente[i].dim).unwrap_or(0), self.gente[i].p)); let s = &mut self.salas[k];
+        comandos::mundial(&a, &v, &mut s.mundo, &mut s.fauna, p).unwrap_or_else(|| comandos::ayuda(&a))
+    }
+    fn inicio_sala(&self) -> Vec3 { self.salas[0].mundo.gen.inicio() }
     fn paso(&mut self, dt: f32) {
         self.tic = self.tic.wrapping_add(1);
         if self.gente.is_empty() { return; } // sin gente el tiempo se detiene
@@ -312,8 +352,14 @@ impl Servidor {
             s.fauna.trigo = self.gente.iter().filter(|c| c.dim == dim && c.mano == TRIGO).map(|c| c.p).collect();
             s.fauna.actualizar(&s.mundo, None, &vivos, dt, 18);
             for (p, m) in std::mem::take(&mut s.fauna.pelotas.goles) { for c in self.gente.iter_mut().filter(|c| c.dim == dim && (c.p - p).largo() < 34.0) { c.dice(Dice::Aviso { t: format!("¡GOOOOL!  {} – {}", m[0], m[1]) }); } }
-            for c in std::mem::take(&mut s.fauna.huevos) { if s.mundo.leer(c[0], c[1], c[2]) == AIRE && muebles::sostiene(s.mundo.leer(c[0], c[1] - 1, c[2])) && !(-3..=3).any(|x| (-3..=3).any(|z| s.mundo.leer(c[0] + x, c[1], c[2] + z) == HUEVO)) { s.mundo.poner(&[(c, HUEVO)]); } }
+            for c in std::mem::take(&mut s.fauna.huevos) { s.objetos.esparcir(HUEVO, 1, v3(c[0] as f32 + 0.5, c[1] as f32 + 0.2, c[2] as f32 + 0.5), &mut self.z); }
             for (_, p, v) in std::mem::take(&mut s.fauna.quemados) { for (b, n) in v { s.objetos.esparcir(b, n, p + v3(0.0, 0.5, 0.0), &mut self.z); } }
+            { let e = &mut s.mundo.cobre.ent; e.hora = self.hora; e.gente = self.gente.iter().filter(|c| c.dim == dim && c.ubicado && c.salud > 0.0).map(|c| (c.p, true)).chain(s.fauna.seres.iter().filter(|x| !x.dentro).map(|x| (x.p, false))).collect(); for c in self.gente.iter().filter(|c| c.dim == dim && c.marcas & 0b101000 > 0) { e.ruidos.push((c.p, 0.3)); } e.lluvia = s.mundo.lluvia; }
+            let sucesos: Vec<Aviso> = crate::ingenio::atender(&mut s.mundo, &mut s.objetos, &mut s.fauna, dt).iter().filter_map(crate::ingenio::empacar).take(120).map(|(k, p, a, b, t)| aviso(&Dice::Suceso { k, p, a, b, t })).collect();
+            let mut nuevas: Vec<Aviso> = sucesos;
+            for p in std::mem::take(&mut s.mundo.cofres_nuevos) { nuevas.push(aviso(&Dice::Cofre { c: p, t: pilas_a_texto(s.mundo.cofres.get(&p).unwrap_or(&[None; COFRE])) })); }
+            if self.tic % 2 == 0 { for p in std::mem::take(&mut s.mundo.cobre.datos_nuevos) { nuevas.push(dato_de_red(&s.mundo, p)); } for p in std::mem::take(&mut s.mundo.cobre.maquetas_nuevas) { nuevas.push(aviso(&Dice::Maqueta { p, t: s.mundo.cobre.maquetas.get(&p).map_or(String::new(), |q| q.texto()) })); }
+                let v: Vec<([i32; 3], Vec<i32>)> = std::mem::take(&mut s.mundo.cobre.salidas_nuevas).into_iter().filter_map(|p| s.mundo.cobre.c.salidas(p).map(|q| (p, q.to_vec()))).collect(); for v in v.chunks(400) { nuevas.push(aviso(&Dice::Corriente { v: v.to_vec() })); } }
             s.fauna.nacidos.clear(); s.fauna.humos.clear();
             if dim == 0 && !aqui.is_empty() { let q = aqui[self.tic as usize / 40 % aqui.len()]; if let Some(c) = self.gente.iter_mut().find(|c| c.id == q.0) { c.clima.solo_nieve(&mut s.mundo, q.1, self.reloj, dt * aqui.len() as f32, &mut self.z); s.mundo.lluvia = c.clima.fuerza > 0.25; } }
             let golpes = std::mem::take(&mut s.fauna.golpes);
@@ -322,15 +368,20 @@ impl Servidor {
             let mut v = std::mem::take(s.mundo.cambios.as_mut().unwrap());
             if self.tic % 200 == 0 { let t = self.reloj; s.tocadas.retain(|_, o| t - o.1 < 3.0); }
             let b = (!v.is_empty()).then(|| { v.truncate(4096); aviso(&Dice::Puso { v }) });
-            let otros: Vec<DOtro> = self.gente.iter().filter(|c| c.dim == dim && c.ubicado).map(|c| DOtro { id: c.id, p: c.p, v: c.v, giro: c.giro, inc: c.inc, marcas: c.marcas, mano: c.mano, salud: c.salud, ropa: c.ropa }).collect();
+            let otros: Vec<DOtro> = self.gente.iter().filter(|c| c.dim == dim && c.ubicado).map(|c| DOtro { id: c.id, p: c.p, v: c.v, giro: c.giro, inc: c.inc, marcas: c.marcas, mano: c.mano, salud: c.salud, ropa: c.ropa, tam: c.tam }).collect();
             for c in self.gente.iter_mut().filter(|c| c.dim == dim) {
                 if let Some(b) = &b { c.di(b); }
                 for t in &truenos { c.di(t); }
+                for t in &nuevas { c.di(t); }
                 for _ in 0..6 { // de a pocas columnas por vuelta, para no tapar lo demás
                     let Some(q) = c.pide.front().copied() else { break };
                     let Some(d) = s.mundo.empacada(q) else { let q = c.pide.pop_front().unwrap(); c.pide.push_back(q); if c.cuenta % 4 != 0 { break; } continue };
                     c.pide.pop_front();
                     c.dice(Dice::Columna { x: q.0, z: q.1, datos: d });
+                    let esta = |p: &[i32; 3]| (p[0] >> 4, p[2] >> 4) == q;
+                    for p in s.mundo.cobre.datos.keys().copied().filter(|p| esta(p)).collect::<Vec<_>>() { c.di(&dato_de_red(&s.mundo, p)); }
+                    for (p, m) in s.mundo.cobre.maquetas.iter().filter(|m| esta(m.0)) { c.dice(Dice::Maqueta { p: *p, t: m.texto() }); }
+                    let v: Vec<([i32; 3], Vec<i32>)> = s.mundo.cobre.c.posiciones().filter(|p| esta(p)).filter_map(|p| s.mundo.cobre.c.salidas(p).filter(|q| q.iter().any(|v| *v != 0)).map(|q| (p, q.to_vec()))).collect(); if !v.is_empty() { c.dice(Dice::Corriente { v }); }
                     for (k, p) in s.mundo.cofres.iter().filter(|(k, _)| (k[0] >> 4, k[2] >> 4) == q) { c.dice(Dice::Cofre { c: *k, t: pilas_a_texto(p) }); }
                 }
                 if !c.ubicado { continue; }
@@ -349,6 +400,7 @@ impl Servidor {
         }
     }
 }
+fn dato_de_red(m: &Mundo, p: [i32; 3]) -> Aviso { let d = m.cobre.datos.get(&p); aviso(&Dice::Dato { p, n: d.map_or(i32::MIN, |d| d.n), m: d.map_or(0, |d| d.m), t: d.map_or(String::new(), |d| d.t.clone()), e: d.map_or(String::new(), |d| d.e.clone()) }) }
 pub fn cofre_a(c: &[i32; 3], p: &[Pila; COFRE]) -> String { format!("{} {} {}|{}\n", c[0], c[1], c[2], pilas_a_texto(p)) }
 pub fn cofre_de(l: &str) -> Option<([i32; 3], [Pila; COFRE])> { let (c, t) = l.split_once('|')?; let v: Vec<i32> = c.split(' ').filter_map(|n| n.parse().ok()).collect(); let mut p = [None; COFRE]; pilas_de_texto(t, &mut p); Some((v.try_into().ok()?, p)) }
 /// Para la app: modo de un mundo copiado, y partidas propias que se pueden hostear.
@@ -388,7 +440,7 @@ mod pruebas {
             Ok(J { s, rx, id, ficha })
         }
         fn di(&mut self, m: Pide) { self.s.write_all(&m.bytes()).unwrap(); }
-        fn yo(&mut self, p: Vec3, marcas: u8) { self.di(Pide::Yo { p, v: Vec3::CERO, giro: 0.0, inc: 0.0, marcas, mano: 0, salud: 20.0, ropa: 0 }); }
+        fn yo(&mut self, p: Vec3, marcas: u8) { self.di(Pide::Yo { p, v: Vec3::CERO, giro: 0.0, inc: 0.0, marcas, mano: 0, salud: 20.0, ropa: 0, tam: 1.0 }); }
         fn espera<T>(&self, f: impl Fn(&Dice) -> Option<T>) -> Option<T> { let t = Instant::now(); while t.elapsed().as_secs() < 8 { if let Ok(d) = self.rx.recv_timeout(Duration::from_millis(200)) { if let Some(r) = f(&d) { return Some(r); } } } None }
     }
     fn dir(n: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("nalcaria-srv-{n}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
@@ -458,5 +510,24 @@ mod pruebas {
         println!("ocho jugadores repartidos: {:.1} ms por vuelta de 50, {} columnas", e.ms, e.columnas);
         assert!(e.gente.len() == 8 && e.ms < 40.0);
         m.parar(); let _ = std::fs::remove_dir_all(&d);
+    }
+    /// Lo que pasa en un circuito lo ven todos; los comandos respetan los permisos y se pueden apagar.
+    #[test]
+    fn los_circuitos_y_comandos_llegan_a_todos() {
+        use crate::muebles::{mueble, F};
+        let d = std::env::temp_dir().join(format!("nalcaria-cob{}", std::process::id())); let _ = std::fs::remove_dir_all(&d);
+        let mut s = iniciar(Ajustes { puerto: 0, semilla: 2026, radio: 4, solo_aqui: true, admins: vec!["ana".into()], ..Ajustes::en(d.clone()) }).unwrap();
+        let mut x = J::nuevo(s.puerto, "Ana", 1, "").unwrap(); let mut y = J::nuevo(s.puerto, "Beto", 2, "").unwrap(); let g = crate::genera::Generador::con_version(2026, VERSION); let p = g.inicio() + v3(0.0, 20.0, 0.0);
+        x.yo(p, 0); y.yo(p, 0); let q = [p.x.floor() as i32, p.y.floor() as i32 + 2, p.z.floor() as i32]; let en = |k: i32| [q[0] + k, q[1], q[2]];
+        let col = (q[0] >> 4, q[2] >> 4); x.di(Pide::Columnas { v: vec![col, (col.0 + 1, col.1)] }); assert!(x.espera(|d| if let Dice::Columna { x, .. } = d { (*x == col.0 + 1).then_some(()) } else { None }).is_some());
+        x.di(Pide::Pon { v: vec![(en(0), mueble(F::Bateria, 0)), (en(1), mueble(F::Cable, 0)), (en(2), mueble(F::Antena, 0)), (en(4), mueble(F::Antena, 1))] }); x.di(Pide::Dato { p: en(0), n: 9, m: 0, t: String::new() });
+        assert!(y.espera(|d| if let Dice::Dato { p, n: 9, .. } = d { (*p == en(0)).then_some(()) } else { None }).is_some(), "no llega el ajuste");
+        assert!(y.espera(|d| if let Dice::Corriente { v } = d { v.iter().any(|c| c.0 == en(4) && c.1.iter().any(|n| *n != 0)).then_some(()) } else { None }).is_some(), "no llega la corriente por antena");
+        y.di(Pide::Chat { t: "/dar roca 5".into() }); assert!(y.espera(|d| if let Dice::Chat { t } = d { t.contains("administradores").then_some(()) } else { None }).is_some());
+        x.di(Pide::Chat { t: "/dar Beto roca 5".into() }); assert!(y.espera(|d| if let Dice::Orden { t } = d { (*t == format!("dar {ROCA} 5")).then_some(()) } else { None }).is_some());
+        x.di(Pide::Chat { t: "/tp Beto Ana".into() }); assert!(y.espera(|d| if let Dice::Orden { t } = d { t.starts_with("tp ").then_some(()) } else { None }).is_some());
+        x.di(Pide::Chat { t: "/comandos no".into() }); std::thread::sleep(Duration::from_millis(1200)); x.di(Pide::Chat { t: "/dia".into() }); x.di(Pide::Chat { t: "/dar roca 1".into() });
+        assert!(x.espera(|d| if let Dice::Chat { t } = d { t.contains("desactivados").then_some(()) } else { None }).is_some());
+        s.parar(); assert!(std::fs::read_to_string(d.join("circuitos.txt")).unwrap().contains(" 9 0 ")); let _ = std::fs::remove_dir_all(&d);
     }
 }

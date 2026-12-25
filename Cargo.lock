@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "anfitrion"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "nalcaria",
  "puelche",
@@ -12,18 +12,19 @@ dependencies = [
 
 [[package]]
 name = "lanzador"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
+ "nalcaria",
  "puelche",
 ]
 
 [[package]]
 name = "nalcaria"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "puelche",
 ]
 
 [[package]]
 name = "puelche"
-version = "0.6.1"
+version = "0.7.0"

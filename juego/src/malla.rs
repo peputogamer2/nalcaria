@@ -166,7 +166,8 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
                 let obra = sombra[tipo(q) as usize];
                 let nevada = crate::clima::capas(q);
                 max_cielo = max_cielo.max(cl);
-                let (ps, g) = muebles::piezas(muebles::visto(q, |dx, dz| b[(i + dx as isize + dz as isize * L as isize) as usize]));
+                if muebles::es(q, muebles::F::Maqueta) { continue; } // se dibuja aparte, con lo que tenga adentro
+                let (ps, g) = if muebles::es(q, muebles::F::Cable) { (muebles::cableado(q, (0..6).filter(|k| muebles::cable_une(q, leer(i + paso(puelche::circuito::CARAS[*k])).0, *k)).fold(0u8, |a, k| a | 1 << k)), 0) } else { muebles::piezas(muebles::visto(q, |dx, dz| b[(i + dx as isize + dz as isize * L as isize) as usize])) };
                 for p in ps { for (cara, (n, qs, uv)) in muebles::caras(p).into_iter().enumerate() {
                     // una caja sin espesor solo tiene dos caras
                     let eje = (0..3).find(|e| n[*e] != 0).unwrap();

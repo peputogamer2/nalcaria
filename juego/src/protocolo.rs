@@ -5,21 +5,21 @@ use puelche::{ficha, mensajes, prelude::*};
 pub use puelche::red::juego::*;
 
 /// Sube cuando cambia algo de este archivo o los bloques: las versiones distintas no se mezclan.
-pub const PROTOCOLO: u32 = 4;
+pub const PROTOCOLO: u32 = 5;
 pub const PUERTO: u16 = 25700;
 /// Cómo se reconocen entre sí los juegos y servidores en la red de la casa.
 pub const SELLO: &str = "NALCARIA";
 
 ficha!(/// Un animal, vecino o enemigo. `vecino` es pueblo, mujer, oficio y sorteo.
-    DSer { id: u32, e: u8, s: u64, vecino: Option<(u8, (bool, (u8, u64)))>, p: Vec3, v: Vec3, giro: f32, marcas: u8, vida: f32 });
+    DSer { id: u32, e: u8, s: u64, vecino: Option<(u8, (bool, (u8, u64)))>, p: Vec3, v: Vec3, giro: f32, marcas: u8, vida: f32, tam: f32 });
 ficha!(/// Un jugador visto por los demás.
-    DOtro { id: u32, p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32, ropa: u16 });
+    DOtro { id: u32, p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32, ropa: u16, tam: f32 });
 ficha!(/// Un objeto tirado en el suelo.
     DObjeto { id: u32, b: u16, n: u16, p: Vec3, v: Vec3 });
 mensajes!(Pide {
     Hola { protocolo: u32, nombre: String, llave: u64, clave: String }
     Columnas { v: Vec<(i32, i32)> }
-    Yo { p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32, ropa: u16 }
+    Yo { p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32, ropa: u16, tam: f32 }
     Pon { v: Vec<([i32; 3], u16)> }
     Pega { id: u32, dir: Vec3, dano: f32, empuje: f32 }
     PegaA { id: u32, dir: Vec3, dano: f32, empuje: f32 }
@@ -38,6 +38,11 @@ mensajes!(Pide {
     Chao { }
     Patea { id: u32, dir: Vec3, fuerza: f32 }
     Pelota { p: Vec3 }
+    Tamano { id: u32, crece: bool }
+    Dato { p: [i32; 3], n: i32, m: i32, t: String }
+    Maqueta { p: [i32; 3], t: String }
+    Levanta { p: [i32; 3] }
+    Baja { p: [i32; 3], b: u16, n: u16, g: u16 }
 });
 mensajes!(Dice {
     Bienvenido { id: u32, semilla: u64, version: u32, modo: String, radio: u8, nombre: String, ficha: String, hora: f32, reloj: f32, pvp: bool, dif: u8 }
@@ -62,6 +67,11 @@ mensajes!(Dice {
     Toma { id: u32, b: u16, n: u16 }
     Dificultad { n: u8 }
     Pelotas { v: Vec<(u32, Vec3, Vec3)> }
+    Dato { p: [i32; 3], n: i32, m: i32, t: String, e: String }
+    Maqueta { p: [i32; 3], t: String }
+    Corriente { v: Vec<([i32; 3], Vec<i32>)> }
+    Suceso { k: u8, p: [i32; 3], a: i32, b: i32, t: String }
+    Orden { t: String }
 });
 /// Columna comprimida: bloques, tinte y bioma, cada uno por repeticiones.
 pub fn empacar(b: &[u16], tinte: &[u16; 256], bioma: &[u8; 256]) -> Vec<u8> {

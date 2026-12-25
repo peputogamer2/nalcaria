@@ -64,7 +64,10 @@ impl Partida {
     /// Deja el mundo listo para recibir columnas del servidor.
     pub fn a_remoto(&mut self) { if self.remota.is_some() { self.mundo.remoto = true; self.mundo.cambios = Some(vec![]); let r = self.remota.as_mut().unwrap(); r.copia.clear(); self.fauna.otros.clear(); self.fauna.pvp = r.pvp; } }
     /// Todo lo que llegó desde el último cuadro.
-    pub fn red_entra(&mut self, m: &Motor, son: &mut Sonidos, dt: f32) {
+    pub fn red_entra(&mut self, m: &mut Motor, son: &mut Sonidos, dt: f32) {
+        let mut sucesos = vec![]; self.red_lee(m, son, dt, &mut sucesos); for s in sucesos { self.suceso(m, son, s); }
+    }
+    fn red_lee(&mut self, m: &Motor, son: &mut Sonidos, dt: f32, sucesos: &mut Vec<crate::cobre::Suceso>) {
         let Some(r) = &mut self.remota else { return };
         for c in &mut r.chat { c.1 += dt; }
         let t0 = Instant::now();
@@ -76,6 +79,11 @@ impl Partida {
                 Dice::Adios { t } => { if r.cortado.is_none() { r.pide(Pide::Ficha { t: String::new() }); r.cortado = Some(t); } return; }
                 Dice::Columna { x, z, datos } => self.mundo.llega((x, z), &datos),
                 Dice::Seres { v, tiros } => self.fauna.de_red(v, tiros),
+                Dice::Dato { p, n, m, t, e } => { if n == i32::MIN { self.mundo.cobre.datos.remove(&p); } else { self.mundo.cobre.datos.insert(p, crate::cobre::Dato { n, m, t, e }); } self.mundo.cobre.version += 1; }
+                Dice::Maqueta { p, t } => { match crate::escala::Maqueta::leer(&t) { Some(q) => { self.mundo.cobre.maquetas.insert(p, q); let b = self.mundo.leer(p[0], p[1], p[2]); self.mundo.cablear(p, b, false); } None => { self.mundo.cobre.maquetas.remove(&p); } } self.mundo.cobre.version += 1; }
+                Dice::Corriente { v } => { for (p, s) in v { if let Ok(s) = <[i32; 6]>::try_from(s) { self.mundo.cobre.c.fijar(p, s); } } self.mundo.cobre.version += 1; }
+                Dice::Suceso { k, p, a, b, t } => if let Some(s) = crate::ingenio::desempacar(k, p, a, b, t) { sucesos.push(s); },
+                Dice::Orden { t } => if let Some(r) = self.cumplir(&t).filter(|r| !r.is_empty()) { self.avisos.push(r); },
                 Dice::Pelotas { v } => self.fauna.pelotas.de_red(v),
                 Dice::Otros { v } => { let ids: Vec<u32> = v.iter().map(|d| d.id | 1 << 31).collect(); self.fauna.otros.retain(|o| ids.contains(&o.id)); for d in &v { self.fauna.otro(d); } }
                 Dice::Gente { v } => r.gente = v,
@@ -130,9 +138,12 @@ impl Partida {
         if r.cortado.is_some() { return; }
         let v = std::mem::take(self.mundo.cambios.get_or_insert_default());
         for g in v.chunks(200) { r.pide(Pide::Pon { v: g.to_vec() }); }
+        for p in std::mem::take(&mut self.mundo.cobre.datos_nuevos) { if let Some(d) = self.mundo.cobre.datos.get(&p) { r.pide(Pide::Dato { p, n: d.n, m: d.m, t: d.t.clone() }); } }
+        for p in std::mem::take(&mut self.mundo.cobre.maquetas_nuevas) { r.pide(Pide::Maqueta { p, t: self.mundo.cobre.maquetas.get(&p).map_or(String::new(), |q| q.texto()) }); }
+        self.mundo.cobre.salidas_nuevas.clear(); self.mundo.cofres_nuevos.clear();
         let v = std::mem::take(&mut self.mundo.pedidos);
         r.reloj_yo -= dt; r.reloj_ficha -= dt; r.reloj_cofres -= dt;
-        if r.reloj_yo <= 0.0 || !v.is_empty() { r.reloj_yo = 0.05; r.pide(Pide::Yo { p: self.jug.caja.pies, v: self.jug.v, giro: self.jug.giro, inc: self.jug.inc, marcas, mano: self.bolsa.actual().unwrap_or(0), salud: self.vida.salud, ropa: self.bolsa.ropa() }); }
+        if r.reloj_yo <= 0.0 || !v.is_empty() { r.reloj_yo = 0.05; r.pide(Pide::Yo { p: self.jug.caja.pies, v: self.jug.v, giro: self.jug.giro, inc: self.jug.inc, marcas, mano: self.bolsa.actual().unwrap_or(0), salud: self.vida.salud, ropa: self.bolsa.ropa(), tam: self.jug.tam }); }
         if !v.is_empty() { r.pide(Pide::Columnas { v }); }
         if r.reloj_cofres <= 0.0 {
             r.reloj_cofres = 0.15;

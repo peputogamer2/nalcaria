@@ -29,7 +29,7 @@ pub fn botones(t: Vec2, op: &Opciones, vuela: bool, puede: bool) -> Vec<(Uso, Ve
     let x = |d: f32| if op.zurdo { d } else { t.x - d };
     let y = |d: f32| t.y - d;
     let mut v = vec![(Uso::Pausa, v2(x(66.0), 36.0), 24.0), (Uso::Tomar, v2(x(128.0), 36.0), 24.0), (Uso::Camara, v2(x(190.0), 36.0), 24.0)];
-    if op.conectado { v.push((Uso::Chat, v2(x(252.0), 36.0), 24.0)); }
+    if op.conectado || op.charla { v.push((Uso::Chat, v2(x(252.0), 36.0), 24.0)); }
     // la bolsa va pegada a la barra, donde llega el pulgar sin soltar la mira
     let c = casillas(t, true);
     v.push((Uso::Inventario, v2(if op.zurdo { c[0].x - 28.0 } else { c[8].derecha() + 28.0 }, c[0].centro().y), 22.0));

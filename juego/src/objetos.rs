@@ -83,10 +83,10 @@ impl Modelos {
         if let Some(m) = self.hechos.get(&b) { return m.clone(); }
         let d = def(b);
         let tinte = if d.tinte { v3(0.525, 0.659, 0.361) } else { v3(1.0, 1.0, 1.0) };
-        let mut v = vec![]; let lamina = matches!(d.forma, Figura::Planta | Figura::Placa) && b != PELOTA;
+        let mut v = vec![]; let lamina = matches!(d.forma, Figura::Planta | Figura::Placa) && b != PELOTA; let plana = crate::laminas::capa(b); let lamina = lamina || plana.is_some();
         if b == PELOTA { v = crate::pelotas::miniatura(); }
         else if lamina {
-            let capa = if d.forma == Figura::Placa { d.arriba } else { d.lado } as usize;
+            let capa = if let Some(c) = plana { c as usize } else if d.forma == Figura::Placa { d.arriba as usize } else { d.lado as usize };
             let l = &self.llenos[capa];
             for c in extruir(LADO, 1.0 / 16.0, |x, y| l[y] >> x & 1 > 0) { v.push(CaraMini { p: c.p, n: c.n, uv: c.uv, capa: capa as f32, tinte, brilla: d.luz > 0 }); }
         } else if d.forma == Figura::Mueble {

@@ -1,5 +1,5 @@
 //! Lo que pasa al usar un mueble o tratar con un animal.
-use crate::{bloques::*, dibujo::Dibujante, inventario::*, muebles::{self, *}, partida::{self, Partida}, sonidos::Sonidos};
+use crate::{bloques::*, dibujo::Dibujante, inventario::*, muebles::*, partida::{self, Partida}, sonidos::Sonidos};
 use puelche::prelude::*;
 
 const DATOS: &[&str] = &["La araucaria puede vivir más de mil años", "El pudú pesa menos que muchos perros", "El desierto de Atacama es el más seco del mundo", "El alerce es uno de los árboles más longevos del planeta", "«Biobío» viene del mapudungun", "La nalca se come con sal", "El cobre chileno brilla rojo recién pulido", "Los palafitos de Chiloé se construyen sobre pilotes", "En mapudungun, «lafken» es mar y «mawida» es montaña", "La cueca se baila con pañuelo", "El copihue es la flor nacional", "La marraqueta se parte con las manos"];
@@ -40,6 +40,8 @@ impl Partida {
         if matches!(f, F::Horno | F::CocinaLena | F::CocinaGas | F::Parrilla | F::Fogon) && !self.libre { if estado(b) & ACTIVO == 0 { self.estado_de(c, |e| e | ACTIVO); self.apagar.retain(|a| a.0 != c); self.apagar.push((c, 25.0)); sonar(&son.freir, 0.5, 1.0); } self.taller = true; self.estacion = Some(f); self.golpe = 1.0; return true; }
         match FAMILIAS[f as usize].uso {
             Uso::Nada => return false,
+            Uso::Accionar => { self.accionar(c, m, son); }
+            Uso::Ajustar => { if f == F::Maqueta { return self.forrar(c); } if f == F::Mando || crate::ingenio::ajuste_de(b).is_none() { return false; } self.ajuste = Some(c); sonar(&son.perilla, 0.4, 1.3); }
             Uso::Abrir => {
                 let e = estado(b);
                 self.estado_de(c, |e| e ^ ACTIVO);
@@ -103,7 +105,7 @@ impl Partida {
             if antes < 1.6 && self.dormir >= 1.6 && self.remota.is_none() { self.hora = 0.27; self.vida.curar(8.0); self.guardar(); }
             if self.dormir > 3.0 { self.dormir = 0.0; self.decir("Buenos días"); }
         }
-        for c in std::mem::take(&mut self.fauna.huevos) { if self.b(c) == AIRE && muebles::sostiene(self.mundo.leer(c[0], c[1] - 1, c[2])) && !(-3..=3).any(|x| (-3..=3).any(|z| self.mundo.leer(c[0] + x, c[1], c[2] + z) == HUEVO)) { self.mundo.poner(&[(c, HUEVO)]); } }
+        for c in std::mem::take(&mut self.fauna.huevos) { self.esparcir(HUEVO, 1, v3(c[0] as f32 + 0.5, c[1] as f32 + 0.2, c[2] as f32 + 0.5)); }
         for p in std::mem::take(&mut self.fauna.nacidos) { for _ in 0..12 { let z = &mut self.azar; self.chispas.agregar(Particula { p: p + v3(z.entre(-0.4, 0.4), z.entre(0.3, 0.9), z.entre(-0.4, 0.4)), v: v3(0.0, z.entre(4.0, 7.0), 0.0), vida: z.entre(0.5, 1.0), tam: 0.06, c: Color::hex(0xe8506a), ..Default::default() }); } m.audio.tocar_en(&son.listo, Bus::Efectos, 0.5, 1.4, p, 20.0); }
         // humo de lo que está encendido cerca
         if self.azar.suerte((dt * 40.0).min(1.0)) {
@@ -205,6 +207,11 @@ impl Partida {
         let mut n = nuevo(q, g);
         let f = familia(q)?.0;
         if matches!(f, F::Losa | F::Cumbrera | F::Peldano | F::Trampilla) && (i.cara[1] < 0 || (i.cara[1] == 0 && alto > 0.5)) { n = con_estado(n, estado(n) | OTRA); }
+        if f == F::Mando { if i.cara[1] != 0 { n = con_estado(n, estado(n) | OTRA); } else { let g = (0..4).find(|g| frente(*g) == i.cara).unwrap_or(mira); n = con_estado(n, g); } }
+        // las compuertas y correas apuntan hacia adelante de quien las pone
+        if matches!(f, F::Compuerta | F::Modulo | F::Correa) { n = con_estado(n, (mira + 2) & 3); }
+        if f == F::Sensor { let g = if i.cara[1] == 0 { (0..4).find(|g| frente(*g) == i.cara).unwrap_or(mira) } else { (mira + 2) & 3 }; n = con_estado(n, g); }
+        if seis_lados(f) { if dir.y < -0.75 { n = con_estado(n, estado(n) | OTRA); } else if dir.y > 0.75 { n = con_estado(n, estado(n) | ESPEJO); } }
         let mut v = vec![];
         if f == F::Puerta { // al lado de otra puerta igual, se arma una doble
             let d = frente(g + 1);

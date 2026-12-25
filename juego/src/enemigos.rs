@@ -147,8 +147,10 @@ impl Ser {
         let mas = |v: &mut dyn Iterator<Item = Vec3>| v.filter(|p| lejos(p) < f.vista).min_by(|a, b| lejos(a).total_cmp(&lejos(b)));
         let mut meta = mas(&mut ent.blancos.iter().map(|b| b.1));
         if self.e == Especie::Lanza { if let Some(g) = mas(&mut ent.gente.iter().copied()) { if meta.is_none_or(|j| lejos(&g) < lejos(&j) * 0.8) { meta = Some(g); } } }
+        // llamado con un huevo fuera de su dimensión, ronda a quien tenga más cerca
+        let aqui = ent.blancos.iter().map(|b| b.1).min_by(|a, b| lejos(a).total_cmp(&lejos(b))).unwrap_or(self.p) + v3(0.0, 11.0, 0.0);
         if self.e == Especie::CaiCai { // rodea la plaza y cada tanto se lanza
-            let c = v3(PLAZA.0 as f32 + 0.5, 78.0, PLAZA.1 as f32 + 0.5);
+            let c = if m.gen.version == CESARES { v3(PLAZA.0 as f32 + 0.5, 78.0, PLAZA.1 as f32 + 0.5) } else { aqui };
             let baja = (self.fase * 0.42).sin() > 0.55;
             let g = self.fase * 0.5;
             let q = match meta { Some(j) if baja && self.dolor <= 0.0 => j + v3(0.0, 0.2, 0.0), _ => c + v3(g.cos() * 22.0, 4.0 * (self.fase * 0.9).sin(), g.sin() * 22.0) };
@@ -166,7 +168,8 @@ impl Ser {
         if self.e == Especie::Piuchen { // da vueltas entre los pilares, se tira en picada y, malherido, baja a descansar
             let k = self.fase % 27.0;
             let herido = self.vida < f.vida * 0.55; let g = self.fase * 0.42;
-            let q = match meta { Some(j) if (13.0..19.0).contains(&k) => j + v3(0.0, 0.4, 0.0), _ if herido && k >= 19.0 => v3(0.5, m.superficie(0, 0) as f32 + 0.2, 0.5), _ => v3(g.cos() * 30.0, 100.0 + 5.0 * (self.fase * 0.7).sin(), g.sin() * 30.0) };
+            let (c, piso) = if m.gen.version == CONFIN { (v3(0.0, 100.0, 0.0), v3(0.5, m.superficie(0, 0) as f32 + 0.2, 0.5)) } else { let (x, z) = (aqui.x.floor() as i32, aqui.z.floor() as i32); (aqui, v3(x as f32 + 0.5, if m.cargada(x, z) { m.superficie(x, z) as f32 + 0.2 } else { aqui.y }, z as f32 + 0.5)) };
+            let q = match meta { Some(j) if (13.0..19.0).contains(&k) => j + v3(0.0, 0.4, 0.0), _ if herido && k >= 19.0 => piso, _ => c + v3(g.cos() * 30.0, 5.0 * (self.fase * 0.7).sin(), g.sin() * 30.0) };
             let d = q - self.p; let rapido = f.vel * if (13.0..19.0).contains(&k) { 1.5 } else { 1.25 };
             self.v += (d / d.largo().max(2.0) * rapido - self.v) * (1.0 - (-1.6 * dt).exp());
             self.p += self.v * dt;
@@ -254,7 +257,7 @@ impl Fauna {
     /// Hace aparecer enemigos según la hora, el lugar y la dimensión.
     pub(crate) fn amenazas(&mut self, m: &Mundo, jug: Vec3, z: &mut Azar) {
         // en Pacífico los enemigos se van al tiro
-        if !self.peligro { self.seres.retain(|s| s.e.fuerza().is_none() || s.e.jefe()); return; }
+        if !self.peligro { self.seres.retain(|s| s.propio || s.e.fuerza().is_none() || s.e.jefe()); return; }
         let q = self.cuantos; let hasta = |n: usize| (n as f32 * q).round() as usize;
         let n = self.seres.iter().filter(|s| s.e.fuerza().is_some() && (s.p - jug).largo() < 70.0).count();
         let (jx, jz) = (jug.x as i32, jug.z as i32);
@@ -305,7 +308,7 @@ impl Fauna {
     /// Golpes, tiros y guardias. `blancos` son los jugadores.
     pub(crate) fn pelear(&mut self, m: &Mundo, blancos: &[(u32, Vec3)], dt: f32, z: &mut Azar) {
         // el sol espanta a los de la noche
-        if !self.noche && m.gen.version < MINCHE { let humo = &mut self.humos; self.seres.retain(|s| { let arde = s.mente.fuego > 0.0 || !matches!(s.e, Especie::Anchimallen | Especie::Anima | Especie::Cuero) && !s.e.vuela() && !z.suerte(dt * 0.08); let fuera = s.e == Especie::Lanza || (matches!(s.e, Especie::Alicanto | Especie::Carbunclo) && !s.propio) || (s.e.fuerza().is_some() && s.p.y > m.superficie(s.p.x.floor() as i32, s.p.z.floor() as i32) as f32 - 8.0 && !arde); if fuera { humo.push(s.p); } !fuera }); }
+        if !self.noche && m.gen.version < MINCHE { let humo = &mut self.humos; self.seres.retain(|s| { if s.propio || s.e.jefe() { return true; } let arde = s.mente.fuego > 0.0 || !matches!(s.e, Especie::Anchimallen | Especie::Anima | Especie::Cuero) && !s.e.vuela() && !z.suerte(dt * 0.08); let fuera = s.e == Especie::Lanza || (matches!(s.e, Especie::Alicanto | Especie::Carbunclo) && !s.propio) || (s.e.fuerza().is_some() && s.p.y > m.superficie(s.p.x.floor() as i32, s.p.z.floor() as i32) as f32 - 8.0 && !arde); if fuera { humo.push(s.p); } !fuera }); }
         let vecinos: Vec<(usize, Vec3)> = self.seres.iter().enumerate().filter(|(_, s)| s.vecino.is_some() && !s.dentro).map(|(i, s)| (i, s.p)).collect();
         let mut heridos = vec![];
         for i in 0..self.seres.len() {
@@ -317,7 +320,7 @@ impl Fauna {
                 if !pega {} else if let Some((k, _)) = blancos.iter().find(|b| cerca(b.1)) {
                     s.ataque = f.pausa;
                     let roba = (s.e == Especie::Lanza && z.suerte(0.45)).then_some(s.id);
-                    self.golpes.push((*k, Recibido { dano: f.dano, de: s.p, causa: s.e.mato(), roba }));
+                    self.golpes.push((*k, Recibido { dano: f.dano * s.tam.sqrt(), de: s.p, causa: s.e.mato(), roba }));
                     if roba.is_some() { s.corre = 9.0; }
                 } else if s.e == Especie::Lanza { if let Some((k, _)) = vecinos.iter().find(|b| cerca(b.1)) { s.ataque = f.pausa; heridos.push((*k, s.p)); } }
                 // y algunos atacan de lejos: apuntan adonde vas a estar, no adonde estás
@@ -351,7 +354,7 @@ impl Fauna {
             let pasos = (t.v.largo() * dt / 0.4).ceil().max(1.0);
             for _ in 0..pasos as i32 {
                 t.p += t.v * (dt / pasos);
-                if solido(m.leer(t.p.x.floor() as i32, t.p.y.floor() as i32, t.p.z.floor() as i32)) { self.humos.push(t.p); return false; }
+                if solido(m.leer(t.p.x.floor() as i32, t.p.y.floor() as i32, t.p.z.floor() as i32)) { if let Some(d) = crate::fauna::diana(m, t.p) { self.dianas.push(d); } self.humos.push(t.p); return false; }
                 if t.mio {
                     if let Some(i) = self.seres.iter().position(|s| (s.e.fuerza().is_some() || s.e.aguante() > 0) && { let d = t.p - s.p; d.y > -0.2 && d.y < s.alto + 0.2 && v2(d.x, d.z).largo() < (s.alto * 0.36).clamp(0.4, 1.7) }) { let dir = v3(t.v.x, 0.0, t.v.z).unitario(); self.flechados.push((t.de, self.seres[i].id, t.dano, dir)); return false; }
                     if self.pvp { if let Some(b) = blancos.iter().find(|b| b.0 != t.de && { let d = t.p - b.1; d.y > -0.1 && d.y < 1.9 && v2(d.x, d.z).largo() < 0.5 }) { self.golpes.push((b.0, Recibido { dano: t.dano, de: t.p - t.v * 0.1, causa: t.causa, roba: None })); return false; } }

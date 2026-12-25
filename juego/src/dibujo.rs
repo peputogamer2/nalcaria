@@ -1,5 +1,6 @@
 //! Render del mundo: cielo, sombras del sol, bloques, agua, partículas y acabado final.
 use crate::{bloques::*, fauna::{VSer, VSER}, malla::*, mundo::*, texturas};
+use puelche::grafico::NITIDA;
 use puelche::grafico::gl;
 use puelche::prelude::*;
 
@@ -59,7 +60,7 @@ void main(){
   fuego=abs(uv.z-LLAMA)<.5; bool fuera=false; if(fuego){ // la llama se mueve a saltos, como dibujo animado: cambia de lado y se estira
     float k=floor(tiempo*9.); vec2 c=clamp(uv.xy,.001,.999); if(mod(k,2.)>.5) c.x=1.-c.x; float h=(1.-c.y)*(1.06+.12*sin(k*2.4)); fuera=h>.95; c.y=1.-h; c.x+=sin(k*1.7+h*5.)*.05*h; uvf.xy=clamp(c,mg,1.-mg); }
 #endif
-  vec4 t=texture(tex,uvf); vec3 v=normalize(p);
+  vec4 t=nitida(tex,uvf); vec3 v=normalize(p);
 #ifdef RECORTE
   if(fuera) discard;
 #endif
@@ -137,7 +138,7 @@ void main(){
   if(nubes==1&&d.y>.02){ vec2 u=(d.xz/(d.y+.08)*2.1+desvio); float n=fb(u*.9)+.35*fb(u*3.1)-.18; n+=cubre*.62; float k=smoothstep(.46,.78,n)*smoothstep(.02,.22,d.y); c=mix(c,c_nube*(.82+.3*smoothstep(.5,.95,n)),k*.82); }
   o=vec4(c,1.);
 }";
-const VS_SER: &str = "layout(location=0) in vec3 a; layout(location=1) in vec3 n; layout(location=2) in vec4 c; layout(location=3) in vec3 t; uniform mat4 vp, luz; out vec3 p, vn; out vec4 k, vs; out vec2 u; flat out float capa; void main(){ p=a; vn=n; k=c; u=t.xy; capa=t.z; vs=luz*vec4(a+n*.05,1.); gl_Position=vp*vec4(a,1.); }";
+const VS_SER: &str = "layout(location=0) in vec3 a; layout(location=1) in vec3 n; layout(location=2) in vec4 c; layout(location=3) in vec3 t; uniform mat4 vp, luz; uniform vec3 origen; out vec3 p, vn; out vec4 k, vs; out vec2 u; flat out float capa; void main(){ p=a+origen; vn=n; k=c; u=t.xy; capa=t.z; vs=luz*vec4(p+n*.05,1.); gl_Position=vp*vec4(p,1.); }";
 const FS_SER: &str = "
 in vec3 p, vn; in vec4 k, vs; in vec2 u; flat in float capa; out vec4 o; uniform vec3 c_luz, c_amb, al_luz, niebla_agua; uniform float lejos, bajo_agua, c_mano; uniform int con_sombra, calado; uniform sampler2DShadow mapa; uniform sampler2DArray tex;
 float az(vec2 q){ q=fract(q*vec2(.1031,.1130)); q+=dot(q,q.yx+33.33); return fract((q.x+q.y)*q.x); }
@@ -155,10 +156,11 @@ vec3 piel(vec3 b){
   return b*mix(1.,e,w);
 }
 void main(){
-  vec3 bs; float cob=1.; if(capa>-.5){ vec4 t=texture(tex,vec3(u,capa)); if(calado==1){ cob=clamp((t.a-.42)/max(fwidth(t.a),1e-3)+.5,0.,1.); if(cob<.02) discard; } else if(t.a<.42) discard; bs=t.rgb*k.rgb; } else bs=piel(k.rgb);
+  vec3 bs; float cob=1.; if(capa>-.5){ vec4 t=nitida(tex,vec3(u,capa)); if(calado==1){ cob=clamp((t.a-.42)/max(fwidth(t.a),1e-3)+.5,0.,1.); if(cob<.02) discard; } else if(t.a<.42) discard; bs=t.rgb*k.rgb; } else bs=piel(k.rgb);
   vec3 n=normalize(vn); float s=1.;
   if(con_sombra==1){ vec3 q=vs.xyz*.5+.5; if(max(abs(q.x-.5),abs(q.y-.5))<.49) s=texture(mapa,vec3(q.xy,q.z-.0008)); }
   vec3 c=bs*(c_amb*(.86+.2*n.y+.05*abs(n.x))+c_luz*max(dot(n,al_luz),0.)*s+vec3(1.02,.74,.46)*max(k.a,pow(c_mano*clamp(1.-length(p)/12.,0.,1.),1.6))*(.72+.2*n.y)+vec3(.11,.115,.14));
+  if(capa<-8.5) c=k.rgb*(.80+.16*n.y+.09*abs(n.x)); // luz propia: apenas un relieve entre caras
   c=mix(c,.66+.30*(1.-exp(-(c-.66)/.30)),step(.66,c)); // lo claro no se quema al sol
   float d=length(p); vec3 v=p/d;
   if(bajo_agua>.5) c=mix(c*vec3(.55,.85,.95),niebla_agua,1.-exp(-d*.062)); else c=mix(c,cielo(vec3(v.x,max(v.y,0.)*.6,v.z)),max(smoothstep(lejos*.5,lejos*.97,length(p.xz)),1.-exp(-d*.013*bruma)));
@@ -217,7 +219,7 @@ pub fn hora(h: f32) -> Hora {
 }
 
 pub struct Dibujante {
-    pub ind: IndicesCuad, pub tex: Textura, pub medios: Vec<Color>, s: Sombreador, s_mue: Sombreador, sombra_mue: Sombreador, s_rec: Sombreador, sombra: Sombreador, sombra_rec: Sombreador, sol_mapa: Mat4, turno: u32, dibujadas: usize, s_cielo: Sombreador, acabado: puelche::grafico::acabado::Acabado, chispas: PintaParticulas, pub modelos: crate::objetos::Modelos, m_mano: Malla, pub mano: Vec<VSer>,
+    pub ind: IndicesCuad, pub tex: Textura, pub medios: Vec<Color>, s: Sombreador, s_mue: Sombreador, sombra_mue: Sombreador, s_rec: Sombreador, sombra: Sombreador, sombra_rec: Sombreador, sol_mapa: Mat4, turno: u32, dibujadas: usize, s_cielo: Sombreador, acabado: puelche::grafico::acabado::Acabado, chispas: PintaParticulas, pub modelos: crate::objetos::Modelos, m_mano: Malla, pub mano: Vec<VSer>, pub cobre: crate::luces::PintaCobre,
     s_cae: Sombreador, m_cae: Malla, alturas: Textura, alturas_v: u32,
     s_ser: Sombreador, s_ser_s: Sombreador, m_ser: Malla, vacia: Malla, lienzo: Lienzo, bordes: u8, mapa: Option<Lienzo>,
     /// (triángulos, llamadas) del último cuadro.
@@ -227,17 +229,17 @@ impl Dibujante {
     pub fn nuevo(paquete: &str) -> Result<Dibujante, String> {
         let ind = IndicesCuad::nuevo(150_000);
         let (tex, medios, llenos) = texturas::crear(crate::paquetes::abrir(paquete).and_then(|p| p.ok()).as_ref());
-        let s = Sombreador::nuevo(VS, &format!("#define LAVA {}.\n{CIELO}{FS}", texturas::T::Lava as u32))?;
+        let s = Sombreador::nuevo(VS, &format!("#define LAVA {}.\n{NITIDA}{CIELO}{FS}", texturas::T::Lava as u32))?;
         // Dos versiones: sin "discard" la GPU descarta lo tapado antes de calcularlo, clave en celulares.
-        let s_rec = Sombreador::nuevo(VS, &format!("#define RECORTE\n#define LLAMA {}.\n#define LAVA {}.\n{CIELO}{FS}", texturas::T::Llama as u32, texturas::T::Lava as u32))?;
-        let s_mue = Sombreador::nuevo(VS_M, &format!("#define RECORTE\n#define LLAMA {}.\n#define LAVA {}.\n{CIELO}{FS}", texturas::T::Llama as u32, texturas::T::Lava as u32))?;
+        let s_rec = Sombreador::nuevo(VS, &format!("#define RECORTE\n#define LLAMA {}.\n#define LAVA {}.\n{NITIDA}{CIELO}{FS}", texturas::T::Llama as u32, texturas::T::Lava as u32))?;
+        let s_mue = Sombreador::nuevo(VS_M, &format!("#define RECORTE\n#define LLAMA {}.\n#define LAVA {}.\n{NITIDA}{CIELO}{FS}", texturas::T::Llama as u32, texturas::T::Lava as u32))?;
         let sombra_mue = Sombreador::nuevo(VS_M_SOMBRA, &format!("#define RECORTE\n{FS_SOMBRA}"))?;
         sombra_mue.usar().entero("tex", 2);
         for q in [&s, &s_rec, &s_mue] { q.usar().entero("tex", 2).entero("mapa", 3); }
         let sombra = Sombreador::nuevo(VS_SOMBRA, FS_SOMBRA)?;
         let sombra_rec = Sombreador::nuevo(VS_SOMBRA, &format!("#define RECORTE\n{FS_SOMBRA}"))?;
         for q in [&sombra, &sombra_rec] { q.usar().entero("tex", 2); }
-        let s_ser = Sombreador::nuevo(VS_SER, &format!("{CIELO}{FS_SER}"))?;
+        let s_ser = Sombreador::nuevo(VS_SER, &format!("{NITIDA}{CIELO}{FS_SER}"))?;
         s_ser.usar().entero("mapa", 3).entero("tex", 2);
         let m_ser = Malla::de_cuads::<VSer>(&[], VSER, &ind);
         let chispas = PintaParticulas::nuevo(&ind)?;
@@ -248,7 +250,7 @@ impl Dibujante {
         let mut az = Azar::nuevo(4);
         let gotas: Vec<[f32; 4]> = (0..GOTAS).flat_map(|_| [[az.f32(), az.f32(), az.f32(), az.f32()]; 4]).collect();
         let m_cae = Malla::de_cuads(&gotas, &[Atributo::F(4)], &ind);
-        Ok(Dibujante { s_cae, m_cae, alturas: Textura::de_numeros(), alturas_v: 0, s_ser, s_ser_s, m_ser, m_mano, mano: vec![], modelos: crate::objetos::Modelos::nuevos(llenos), chispas, s, s_mue, sombra_mue, s_rec, sombra, sombra_rec, sol_mapa: Mat4::IDENTIDAD, turno: 0, dibujadas: 0, s_cielo: Sombreador::nuevo(VS_PLENO, &format!("{CIELO}{FS_CIELO}"))?, acabado: puelche::grafico::acabado::Acabado::nuevo()?, vacia: Malla::nueva::<Vertice>(&[[0, 0]; 3], &[0, 1, 2], VERTICE), lienzo: Lienzo::nuevo(8, 8), bordes: 0, mapa: None, ind, tex, medios, cuenta: (0, 0) })
+        Ok(Dibujante { cobre: crate::luces::PintaCobre::nuevo(&ind)?, s_cae, m_cae, alturas: Textura::de_numeros(), alturas_v: 0, s_ser, s_ser_s, m_ser, m_mano, mano: vec![], modelos: crate::objetos::Modelos::nuevos(llenos), chispas, s, s_mue, sombra_mue, s_rec, sombra, sombra_rec, sol_mapa: Mat4::IDENTIDAD, turno: 0, dibujadas: 0, s_cielo: Sombreador::nuevo(VS_PLENO, &format!("{CIELO}{FS_CIELO}"))?, acabado: puelche::grafico::acabado::Acabado::nuevo()?, vacia: Malla::nueva::<Vertice>(&[[0, 0]; 3], &[0, 1, 2], VERTICE), lienzo: Lienzo::nuevo(8, 8), bordes: 0, mapa: None, ind, tex, medios, cuenta: (0, 0) })
     }
     /// Dibuja las secciones visibles de una malla juntando las que están seguidas.
     fn tramos(m: &Malla, t: &[Tramo; SECCIONES], ver: impl Fn(usize) -> bool, n: &mut (usize, usize)) {
@@ -260,7 +262,7 @@ impl Dibujante {
         if cant > 0 { m.dibujar_tramo(ini as i32 * 6, cant as i32 * 6); n.0 += cant as usize * 2; n.1 += 1; }
     }
     /// Cambia el paquete de texturas sin reiniciar.
-    pub fn vestir(&mut self, paquete: &str) -> Result<(), String> { let p = match crate::paquetes::abrir(paquete) { Some(p) => Some(p?), None => None }; let (tex, medios, llenos) = texturas::crear(p.as_ref()); self.tex = tex; self.medios = medios; self.modelos = crate::objetos::Modelos::nuevos(llenos); Ok(()) }
+    pub fn vestir(&mut self, paquete: &str) -> Result<(), String> { let p = match crate::paquetes::abrir(paquete) { Some(p) => Some(p?), None => None }; let (tex, medios, llenos) = texturas::crear(p.as_ref()); self.tex = tex; self.medios = medios; self.modelos = crate::objetos::Modelos::nuevos(llenos); self.cobre.olvidar(); Ok(()) }
     #[allow(clippy::too_many_arguments)]
     pub fn cuadro(&mut self, tam: (i32, i32), mundo: &Mundo, cam: &Camara, h: &Hora, cal: Calidad, tiempo: f32, bajo_agua: bool, a_cielo: bool, chispas: &Particulas, seres: &[VSer], clima: &crate::clima::Clima) {
         let (w, al) = (((tam.0 as f32 * cal.escala) as i32).max(1), ((tam.1 as f32 * cal.escala) as i32).max(1));
@@ -343,12 +345,14 @@ impl Dibujante {
         for (d, o, m, c, edad) in &vis {
             if let Some(q) = &m.mueble { situar(&self.s_mue, o, c, *edad); Self::tramos(q, &m.to, |i| ver(*o, *d, m, i), &mut self.cuenta); if *d < flora * 1.25 { Self::tramos(q, &m.tm, |i| ver(*o, *d, m, i), &mut self.cuenta); } }
         }
-        if !seres.is_empty() {
+        {
             self.s_ser.usar().entero("calado", fino as i32).mat4("vp", &vp).mat4("luz", &mundo_luz).vec3("c_luz", h.c_luz).vec3("c_amb", h.c_amb).vec3("al_luz", h.al_luz).vec3("niebla_agua", niebla_agua).f32("lejos", lejos).f32("c_mano", cal.mano).f32("bajo_agua", bajo_agua as i32 as f32).entero("con_sombra", con_sombra as i32)
                 .vec3("sol", h.sol).vec3("c_alto", h.alto).vec3("c_bajo", h.bajo).vec3("c_ocaso", h.ocaso).f32("bruma", h.bruma);
-            self.m_ser.dibujar();
-            self.cuenta.0 += self.m_ser.triangulos(); self.cuenta.1 += 1;
+            if !seres.is_empty() { self.m_ser.dibujar(); self.cuenta.0 += self.m_ser.triangulos(); self.cuenta.1 += 1; }
+            self.cobre.dibujar(&self.s_ser, cam.ojo);
         }
+        self.cobre.pantallas(&vp, cam.ojo, h.bajo, (lejos * 0.5, lejos * 0.97), &self.ind);
+        self.tex.usar(2);
         puelche::grafico::calado_suave(false);
         // Partículas
         if !chispas.v.is_empty() {
@@ -394,7 +398,7 @@ impl Dibujante {
             let cerca = Mat4([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.02, 0.0, 0.0, 0.0, -0.975, 1.0]);
             puelche::grafico::calado_suave(fino);
             self.m_mano.actualizar_cuads(&self.mano, &self.ind);
-            self.s_ser.usar().mat4("vp", &(cerca * Mat4::perspectiva(Mano::FOV, aspecto, 0.04, 12.0) * Mat4::mirar(Vec3::CERO, v3(0.0, 0.0, -1.0), Vec3::ARRIBA))).entero("con_sombra", 0).vec3("c_amb", h.c_amb).vec3("al_luz", h.al_luz).vec3("niebla_agua", niebla_agua).f32("bajo_agua", bajo_agua as i32 as f32).vec3("sol", h.sol).vec3("c_alto", h.alto).vec3("c_bajo", h.bajo).vec3("c_ocaso", h.ocaso).vec3("c_luz", if a_cielo { h.c_luz * 0.85 } else { h.c_luz * 0.25 }).f32("lejos", 900.0).f32("bruma", 0.0);
+            self.s_ser.usar().mat4("vp", &(cerca * Mat4::perspectiva(Mano::FOV, aspecto, 0.04, 12.0) * Mat4::mirar(Vec3::CERO, v3(0.0, 0.0, -1.0), Vec3::ARRIBA))).entero("con_sombra", 0).vec3("c_amb", h.c_amb * 1.05).vec3("al_luz", v3(-0.42, 0.62, 0.66).unitario()).vec3("niebla_agua", niebla_agua).f32("bajo_agua", bajo_agua as i32 as f32).vec3("sol", h.sol).vec3("c_alto", h.alto).vec3("c_bajo", h.bajo).vec3("c_ocaso", h.ocaso).vec3("c_luz", if a_cielo { h.c_luz * 0.85 } else { h.c_luz * 0.25 }).f32("lejos", 900.0).f32("bruma", 0.0);
             self.m_mano.dibujar(); puelche::grafico::calado_suave(false);
         }
         unsafe { gl::Disable(gl::PROFUNDIDAD); }
@@ -437,9 +441,9 @@ impl Dibujante {
         let d = def(b);
         let blanco = Color::BLANCO.alfa(alfa);
         let t = if d.tinte { Color::hex(0x86a85c).alfa(alfa) } else { blanco };
+        if let Some(k) = crate::laminas::capa(b) { let q = rect(c.x - r * 0.88, c.y - r * 0.88, r * 1.76, r * 1.76); p.capa([v2(q.x, q.y), v2(q.derecha(), q.y), v2(q.derecha(), q.abajo()), v2(q.x, q.abajo())], k, blanco, 1.0, false); return; }
         if d.forma == Figura::Mueble { self.icono_mueble(p, b, c, r, alfa); return; }
         if d.forma == Figura::Placa { let q = rect(c.x - r * 0.8, c.y - r * 0.8, r * 1.6, r * 1.6); p.capa([v2(q.x, q.y), v2(q.derecha(), q.y), v2(q.derecha(), q.abajo()), v2(q.x, q.abajo())], d.arriba as u32, t, 1.0, false); return; }
-        if let Some(e) = huevo_de(b) { let (x, y) = crate::fauna::colores(e); for (k, t) in [(x, crate::texturas::T::HuevoSer), (y, crate::texturas::T::HuevoSerManchas)] { let q = rect(c.x - r * 0.85, c.y - r * 0.85, r * 1.7, r * 1.7); p.capa([v2(q.x, q.y), v2(q.derecha(), q.y), v2(q.derecha(), q.abajo()), v2(q.x, q.abajo())], t as u32, k.alfa(alfa), 1.0, false); } return; }
         if d.forma == Figura::Planta { let q = rect(c.x - r * 0.85, c.y - r * 0.85, r * 1.7, r * 1.7); p.capa([v2(q.x, q.y), v2(q.derecha(), q.y), v2(q.derecha(), q.abajo()), v2(q.x, q.abajo())], d.lado as u32, t, 1.0, false); return; }
         let (h, k) = (r * 0.88, r * 0.46);
         let f = |x: f32, y: f32| c + v2(x * h, y);

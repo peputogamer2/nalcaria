@@ -13,6 +13,7 @@ impl Modo {
     pub fn nombre(self) -> &'static str { match self { Modo::Libre => "Libre", Modo::Exploracion => "Exploración", Modo::Supervivencia => "Supervivencia" } }
     /// Las partidas de la 0.1 solo dicen si eran libres.
     pub fn de(f: &Ficha) -> Modo { match f.texto("modo") { Some("supervivencia") => Modo::Supervivencia, Some("exploracion") => Modo::Exploracion, Some("libre") => Modo::Libre, _ => if f.num("libre", true) { Modo::Libre } else { Modo::Exploracion } } }
+    pub fn de_clave(c: &str) -> Option<Modo> { [Modo::Libre, Modo::Exploracion, Modo::Supervivencia].into_iter().find(|m| m.clave() == c) }
     pub fn clave(self) -> &'static str { match self { Modo::Libre => "libre", Modo::Exploracion => "exploracion", Modo::Supervivencia => "supervivencia" } }
 }
 pub struct Partida {
@@ -30,7 +31,8 @@ pub struct Partida {
     pub asiento: Option<(Vec3, Vec3)>, /// Segundos desde que se acostó; 0 si está despierto.
     /// Versión del mapa de arriba, desde dónde se cruzó un umbral, jefes vencidos y avance del camino.
     pub version: u32, pub regreso: Vec3, pub jefes: u8, pub hitos: u32, pub reloj_camino: f32, fogata: f32, pub creditos: bool, pub taller: bool, vacio: f32, /// Segundos que te quedan ardiendo, y desde la última quemadura.
-    arde: f32, ardor: f32, /// Aparato de cocina desde el que se abrió el taller.
+    arde: f32, ardor: f32, /// Si este mundo acepta comandos; reglas cambiadas con ellos; ventana de ajustes abierta y lo del plano.
+    pub comandos: bool, pub regla_fuego: Option<bool>, pub conserva_siempre: bool, pub ajuste: Option<[i32; 3]>, pub abre_planos: bool, pub plano: crate::ingenio::Trazo, pub dichos: std::collections::VecDeque<(String, f32)>, /// Aparato de cocina desde el que se abrió el taller.
     pub estacion: Option<crate::muebles::F>,
     /// Segundos desde el último golpe dado, y gracia tras recibir uno.
     /// Fogonazo y temblor de una explosión, de 1 a 0.
@@ -46,7 +48,7 @@ impl Partida {
         let mundo = Mundo::nuevo(semilla, version, dir.clone(), 8);
         let inicio = mundo.gen.inicio();
         let jug = Jugador::nuevo(inicio);
-        Partida { modo, dif: Default::default(), vida: Vida::default(), mundo, jug, bolsa: if libre { Bolsa::libre() } else { Bolsa::vacia() }, hora: 0.36, libre, nombre, semilla, menu: false, lista: false, mira: None, progreso: 0.0, picando: [0; 3], espera: 0.0, chispas: Default::default(), azar: Azar::nuevo(semilla), golpe: 0.0, reloj: 0.0, guardado: 0.0, sol_directo: true, mar: 0.0, reloj_mar: 0.0, cambio_mano: 9.0, dir, fov: 75.0, reloj_golpe: 0.0, fauna: Fauna::nueva(semilla), objetos: Default::default(), mano: Mano::default(), mano_b: 0, luz_mano: (0.0, 1.0, 0.0), comiendo: 0.0, come_b: 0, muerto: false, conserva: false, ficha: None, quema: 0.0, lugar: String::new(), rumbo: None, reloj_lugar: 0.0, inicio, punto: None, vista: 0, charla: 0, clima: Default::default(), avisos: vec![], cofre: None, asiento: None, version, regreso: inicio, jefes: 0, hitos: 0, reloj_camino: 0.0, fogata: 0.0, creditos: false, vacio: 0.0, arde: 0.0, ardor: 0.0, estacion: None, taller: false, destello: 0.0, temblor: 0.0, tras_golpe: 9.0, inmune: 0.0, era_noche: false, muestra: false, remota: None, dormir: 0.0, apagar: vec![], radio: None, nota: 0 }
+        Partida { modo, dif: Default::default(), vida: Vida::default(), mundo, jug, bolsa: if libre { Bolsa::libre() } else { Bolsa::vacia() }, hora: 0.36, libre, nombre, semilla, menu: false, lista: false, mira: None, progreso: 0.0, picando: [0; 3], espera: 0.0, chispas: Default::default(), azar: Azar::nuevo(semilla), golpe: 0.0, reloj: 0.0, guardado: 0.0, sol_directo: true, mar: 0.0, reloj_mar: 0.0, cambio_mano: 9.0, dir, fov: 75.0, reloj_golpe: 0.0, fauna: Fauna::nueva(semilla), objetos: Default::default(), mano: Mano::default(), mano_b: 0, luz_mano: (0.0, 1.0, 0.0), comiendo: 0.0, come_b: 0, muerto: false, conserva: false, ficha: None, quema: 0.0, lugar: String::new(), rumbo: None, reloj_lugar: 0.0, inicio, punto: None, vista: 0, charla: 0, clima: Default::default(), avisos: vec![], cofre: None, asiento: None, version, regreso: inicio, jefes: 0, hitos: 0, reloj_camino: 0.0, fogata: 0.0, creditos: false, vacio: 0.0, arde: 0.0, ardor: 0.0, comandos: libre, regla_fuego: None, conserva_siempre: false, ajuste: None, abre_planos: false, plano: Default::default(), dichos: Default::default(), estacion: None, taller: false, destello: 0.0, temblor: 0.0, tras_golpe: 9.0, inmune: 0.0, era_noche: false, muestra: false, remota: None, dormir: 0.0, apagar: vec![], radio: None, nota: 0 }
     }
     /// Paisaje vivo que se ve detrás del menú.
     pub fn de_menu() -> Partida {
@@ -65,7 +67,9 @@ impl Partida {
         p.reloj = f.num("jugado", 0.0f32).max(0.0);
         let dim: u32 = f.num("dimension", 0);
         if (crate::enemigos::MINCHE..=crate::enemigos::CONFIN).contains(&dim) { p.cambiar_mundo(dim); p.jug.caja.pies = p.mundo.gen.inicio(); }
-        else if let Some(d) = p.dir.clone() { let l = |a: &str| std::fs::read_to_string(d.join(a)).unwrap_or_default(); p.cofres_de_texto(&l("cofres.txt")); p.fauna.de_texto(&l("animales.txt")); p.fauna.pelotas.de_texto(&l("pelotas.txt")); p.objetos.de_texto(&l("suelto.txt")); p.mundo.saqueados_de(&l("saqueados.txt")); }
+        else if let Some(d) = p.dir.clone() { let l = |a: &str| std::fs::read_to_string(d.join(a)).unwrap_or_default(); p.cofres_de_texto(&l("cofres.txt")); p.fauna.de_texto(&l("animales.txt")); p.fauna.pelotas.de_texto(&l("pelotas.txt")); p.objetos.de_texto(&l("suelto.txt")); p.mundo.saqueados_de(&l("saqueados.txt")); p.mundo.cobre.de_texto(&l("circuitos.txt")); p.mundo.maquetas_de_texto(&l("maquetas.txt")); }
+        if let Some(d) = &p.dir { *p.mundo.bodega.lock().unwrap() = std::fs::read_to_string(d.join("bodega.txt")).unwrap_or_default().lines().map(String::from).collect(); }
+        p.comandos = f.num("comandos", p.libre); p.regla_fuego = f.texto("regla_fuego").map(|t| t == "true"); p.conserva_siempre = f.num("conserva_siempre", false);
         p.aplicar_ficha(&f);
         p
     }
@@ -75,6 +79,7 @@ impl Partida {
         self.hitos = f.num("camino", 0);
         let q = self.jug.caja.pies;
         self.jug.caja.pies = v3(n("x", q.x), n("y", q.y), n("z", q.z));
+        if let Some(t) = crate::escala::TAMANOS.iter().find(|t| (**t - n("tamano", 1.0)).abs() < 0.01) { self.jug.tam = *t; self.jug.cambiar_tamano(*t, &self.mundo); }
         self.jug.giro = n("giro", 0.0); self.jug.inc = n("inclinacion", 0.0); self.jug.vuela = f.num("vuela", false);
         self.vida.salud = n("salud", vida::MAX).clamp(1.0, vida::MAX); self.vida.hambre = n("hambre", vida::MAX).clamp(0.0, vida::MAX); self.vida.saciedad = n("saciedad", 5.0).clamp(0.0, self.vida.hambre);
         self.inicio = v3(n("cama_x", self.inicio.x), n("cama_y", self.inicio.y), n("cama_z", self.inicio.z));
@@ -87,7 +92,7 @@ impl Partida {
         let j = &self.jug;
         let pies = self.asiento.map_or(j.caja.pies, |a| a.1);
         for (k, v) in [("salud", self.vida.salud), ("hambre", self.vida.hambre), ("saciedad", self.vida.saciedad), ("cama_x", self.inicio.x), ("cama_y", self.inicio.y), ("cama_z", self.inicio.z), ("x", pies.x), ("y", pies.y), ("z", pies.z), ("giro", j.giro), ("inclinacion", j.inc), ("regreso_x", self.regreso.x), ("regreso_y", self.regreso.y), ("regreso_z", self.regreso.z)] { f.poner(k, v); }
-        f.poner("vuela", j.vuela); f.poner("dimension", self.dim()); f.poner("incendios", self.mundo.propaga); f.poner("camino", self.hitos); f.poner("puesta", pilas_a_texto(&self.bolsa.puesta)); f.poner("bolsa", self.bolsa.a_texto()); f.poner("mano", self.bolsa.mano);
+        f.poner("tamano", j.tam); f.poner("vuela", j.vuela); f.poner("dimension", self.dim()); f.poner("incendios", self.mundo.propaga); f.poner("camino", self.hitos); f.poner("puesta", pilas_a_texto(&self.bolsa.puesta)); f.poner("bolsa", self.bolsa.a_texto()); f.poner("mano", self.bolsa.mano);
         f
     }
     pub fn guardar(&mut self) {
@@ -98,22 +103,24 @@ impl Partida {
         self.mundo.guardar();
         let mut f = self.ficha_jugador();
         f.poner("nombre", &self.nombre); f.poner("semilla", self.semilla); f.poner("libre", self.libre); f.poner("modo", self.modo.clave()); f.poner("dificultad", self.dif as u8); f.poner("version", self.version); f.poner("jefes", self.jefes); f.poner("hora", self.hora); f.poner("jugado", self.reloj);
-        for (a, t) in [("cofres.txt", self.cofres_a_texto()), ("animales.txt", self.fauna.a_texto()), ("pelotas.txt", self.fauna.pelotas.a_texto()), ("suelto.txt", self.objetos.a_texto()), ("saqueados.txt", self.mundo.saqueados_a())] { if let Err(e) = escribir_seguro(&self.mundo.dir.as_ref().unwrap_or(&d).join(a), t.as_bytes()) { eprintln!("No se pudo guardar {a}: {e}"); } }
+        for (a, t) in [("cofres.txt", self.cofres_a_texto()), ("animales.txt", self.fauna.a_texto()), ("pelotas.txt", self.fauna.pelotas.a_texto()), ("suelto.txt", self.objetos.a_texto()), ("saqueados.txt", self.mundo.saqueados_a()), ("circuitos.txt", self.mundo.cobre.a_texto()), ("maquetas.txt", self.mundo.maquetas_a_texto())] { if let Err(e) = escribir_seguro(&self.mundo.dir.as_ref().unwrap_or(&d).join(a), t.as_bytes()) { eprintln!("No se pudo guardar {a}: {e}"); } }
+        let _ = escribir_seguro(&d.join("bodega.txt"), self.mundo.bodega_a_texto().as_bytes()); f.poner("comandos", self.comandos); f.poner("conserva_siempre", self.conserva_siempre); if let Some(r) = self.regla_fuego { f.poner("regla_fuego", r); }
         if let Err(e) = f.guardar(&d.join("mundo.txt")) { eprintln!("No se pudo guardar la partida: {e}"); }
     }
     pub fn camara(&self, op: &Opciones) -> Camara {
-        let mut c = Camara { ojo: self.jug.ojo(), giro: self.jug.giro, inclinacion: self.jug.inc, fov: self.fov.to_radians(), cerca: 0.07, lejos: 900.0 };
+        let mut c = Camara { ojo: self.jug.ojo(), giro: self.jug.giro, inclinacion: self.jug.inc, fov: self.fov.to_radians(), cerca: (0.07 * self.jug.tam).clamp(0.02, 0.07), lejos: 900.0 };
         if op.balanceo && !self.menu { let (a, k) = self.jug.vaiven(); c.ojo += c.derecha() * (a.sin() * k * -0.5) + v3(0.0, a.cos().abs() * k, 0.0); c.inclinacion -= (a - 0.2).cos().abs() * k * 0.0873; }
         if self.temblor > 0.0 { let t = self.reloj * 47.0; c.ojo += v3(t.sin(), (t * 1.3).cos(), (t * 0.8).sin()) * (self.temblor * self.temblor * 0.22); c.inclinacion += (t * 1.1).sin() * self.temblor * 0.012; }
         if self.vista > 0 && !self.menu {
             // la cámara se aleja hasta 4 bloques, o menos si hay un muro detrás
             let ojo = self.jug.ojo() + v3(0.0, 0.15, 0.0);
+            let largo = 4.2 * self.jug.tam.clamp(0.35, 4.0);
             let atras = if self.vista == 1 { -self.jug.dir() } else { self.jug.dir() };
             let mut v = vec![];
-            let fin = ojo + atras * 4.3;
+            let fin = ojo + atras * (largo + 0.1);
             let (a, b) = (v3(ojo.x.min(fin.x), ojo.y.min(fin.y), ojo.z.min(fin.z)), v3(ojo.x.max(fin.x), ojo.y.max(fin.y), ojo.z.max(fin.z)));
             self.mundo.solidos(a - v3(0.3, 0.3, 0.3), b + v3(0.3, 0.3, 0.3), &mut v);
-            let d = distancia_libre(ojo, atras, 4.2, 0.18, &v).max(0.35);
+            let d = distancia_libre(ojo, atras, largo, 0.18 * self.jug.tam.min(1.0), &v).max(0.35 * self.jug.tam.min(1.0));
             c.ojo = ojo + atras * d;
             if self.vista == 2 { c.giro += std::f32::consts::PI; c.inclinacion = -c.inclinacion; }
         }
@@ -155,7 +162,7 @@ impl Partida {
         if self.guardado > 60.0 { self.guardado = 0.0; self.guardar(); }
         let e = &m.entrada;
         self.jug.auto_salto = op.auto_salto; self.jug.puede_volar = self.libre;
-        self.conserva = op.conserva; if self.remota.is_none() { self.mundo.propaga = op.incendios; self.mundo.lluvia = self.clima.fuerza > 0.25 && !self.clima.nieve; }
+        self.conserva = op.conserva || self.conserva_siempre; if self.remota.is_none() { self.mundo.propaga = self.regla_fuego.unwrap_or(op.incendios); self.mundo.lluvia = self.clima.fuerza > 0.25 && !self.clima.nieve; }
         let o = Orden { lado: c.lado, frente: c.frente, salto: c.salto, salto_nuevo: c.salto_nuevo, abajo: c.abajo, correr: c.correr && !(self.modo == Modo::Supervivencia && self.vida.hambre <= 6.0), volar: c.volar, vuelo_libre: c.vuelo_libre, usa: self.comiendo > 0.0 };
         {
             self.jug.giro = (self.jug.giro + c.mira.x).rem_euclid(std::f32::consts::TAU);
@@ -187,6 +194,7 @@ impl Partida {
         if (c.soltar || c.soltar_todo) && self.dormir == 0.0 { self.soltar_mano(c.soltar_todo, m, son); }
         if self.dormir == 0.0 { self.apuntar(m, dib, son, c, dt); }
         self.muebles(m, son, dt);
+        self.circuitos(m, son, dt); for c in &mut self.dichos { c.1 += dt; }
         self.explosiones(m, son, dt);
         self.aventura(m, son, dt);
         if self.fauna.noche && !self.era_noche && self.modo == Modo::Supervivencia { if let Some(t) = self.anochece() { self.avisos.push(t.into()); } }
@@ -303,10 +311,12 @@ impl Partida {
         // con el dedo se apunta donde se toca, no al centro de la pantalla
         let dir = match self.punto { Some(q) => { let t = m.tamano(); let cam = Camara { ojo: Vec3::CERO, giro: self.jug.giro, inclinacion: self.jug.inc, fov: self.fov.to_radians(), ..Default::default() }; let k = (cam.fov * 0.5).tan(); let der = cam.derecha(); (cam.dir() + der * (q.x * k * t.0 as f32 / t.1.max(1) as f32) + der.cruz(cam.dir()) * (q.y * k)).unitario() } None => self.jug.dir() };
         let ojo = self.jug.ojo();
-        let figura = |c: [i32; 3], b: Bloque| muebles::rayo_figura(b, c, ojo, dir, |dx, dz| self.mundo.leer(c[0] + dx, c[1], c[2] + dz));
-        self.mira = rayo(ojo, dir, alcance(self.libre), |x, y, z| { let b = self.mundo.leer(x, y, z); if def(b).forma == Figura::Mueble { figura([x, y, z], b).is_some() } else { tocable(b) } });
+        let figura = |c: [i32; 3], b: Bloque| if muebles::es(b, muebles::F::Maqueta) { let o = v3(c[0] as f32, c[1] as f32, c[2] as f32); self.mundo.cobre.maquetas.get(&c).and_then(|m| m.cajas().into_iter().filter_map(|k| Solido { min: o + k.0, max: o + k.1 }.rayo(ojo, dir)).min_by(|a, b| a.0.total_cmp(&b.0))) } else { muebles::rayo_figura(b, c, ojo, dir, |dx, dz| self.mundo.leer(c[0] + dx, c[1], c[2] + dz)) };
+        self.mira = rayo(ojo, dir, alcance(self.libre) * self.jug.tam.clamp(0.7, 2.0), |x, y, z| { let b = self.mundo.leer(x, y, z); if def(b).forma == Figura::Mueble { figura([x, y, z], b).is_some() } else { tocable(b) } });
         if let Some(i) = &mut self.mira { let b = self.mundo.leer(i.celda[0], i.celda[1], i.celda[2]); if def(b).forma == Figura::Mueble { if let Some((d, c)) = figura(i.celda, b) { i.distancia = d; if c != [0; 3] { i.cara = c; } } } }
         self.espera -= dt;
+        if c.colocar_nuevo && (self.usar_plano(self.jug.agachado) || self.cambiar_tamano(m, son, dib, dir)) { return; }
+        if c.romper_nuevo && self.bolsa.actual() == Some(PLANO) && (self.plano.a.is_some() || self.plano.elegido.is_some()) { self.plano = Default::default(); self.avisos.push("Plano guardado en la mano".into()); self.espera = 0.4; return; }
         // los animales van primero: pegar, dar de comer, esquilar u ordeñar
         if c.tratar { let d = self.jug.dir(); if self.con_pelota(m, son, d, 4.0, false) || self.animal(m, son, dib, d, 4.0, false, true) { return; } }
         if c.dedo && c.colocar_nuevo && self.asiento.is_none() { let tope = self.mira.map_or(9.0, |i| i.distancia); if self.tocar_ser(m, son, dib, dir, tope) { return; } }
@@ -317,7 +327,9 @@ impl Partida {
         if c.romper_nuevo && self.mira.is_none() { self.golpe = 1.0; self.tras_golpe = 0.0; }
         // en Supervivencia, usar comida con hambre es comérsela
         if self.comer(m, dib, son, c, dt) { return; }
+        if c.colocar_nuevo && self.poner_chico(m, son, dir) { return; }
         let Some(i) = self.mira else { self.progreso = 0.0; return };
+        if (c.romper_nuevo || (c.romper && self.espera <= 0.0)) && self.romper_chico(m, son, i.celda, dir) { return; }
         let [x, y, z] = i.celda;
         let b = self.mundo.leer(x, y, z);
         let centro = v3(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5);
@@ -455,11 +467,10 @@ impl Partida {
             crate::objetos::poner(&mut self.fauna.v, &mo, &(a * k * Mat4::escalar(v3(e, e, e))), &(g * k), l, f);
         }
         if self.vista > 0 || self.dormir > 0.0 || !self.vida.viva() { return; }
-        // las normales van al mundo, para que la mano reciba el sol desde donde corresponde
-        let al_mundo = Mat4::rotar_y(-self.jug.giro) * Mat4::rotar_x(self.jug.inc);
+        // la luz de la mano viene siempre de atrás, arriba y a la izquierda: así lo que se lleva nunca queda negro al mirar contra el sol
         let (_, l, f) = self.luz_mano;
         if self.mano_b == 0 {
-            let a = self.mano.brazo(); let g = al_mundo * a;
+            let a = Mat4::trasladar(v3(0.16, -0.13, -0.10)) * self.mano.brazo() * Mat4::escalar(v3(0.8, 0.9, 0.8)); let g = a;
             let g = quieto(g);
             crate::objetos::caja(&mut dib.mano, v3(0.0, 0.27, 0.0), v3(0.25, 0.22, 0.25), 0xb9805a, crate::fauna::pelo::PIEL, &a, &g, l, f);
             crate::objetos::caja(&mut dib.mano, v3(0.0, 0.13, 0.0), v3(0.27, 0.07, 0.27), 0xf3efe6, crate::fauna::pelo::TELA, &a, &g, l, f);
@@ -467,8 +478,8 @@ impl Partida {
             return;
         }
         let (mo, lam) = dib.modelos.de(self.mano_b);
-        let a = self.mano.objeto() * if lam { Mano::lamina() } else { Mano::bloque() };
-        crate::objetos::poner(&mut dib.mano, &mo, &a, &quieto(al_mundo * a), l, f);
+        let a = self.mano.objeto() * if lam { if crate::utiles::util(self.mano_b).is_some() { Mano::lamina() } else { Mano::cosa() } } else if def(self.mano_b).forma == Figura::Mueble || self.mano_b == PELOTA { Mano::cuerpo() } else { Mano::bloque() };
+        crate::objetos::poner(&mut dib.mano, &mo, &a, &quieto(a), l, f);
     }
     pub fn dibujar(&mut self, m: &mut Motor, dib: &mut Dibujante, op: &Opciones, cal: Calidad) {
         let cam = self.camara(op);
@@ -476,6 +487,7 @@ impl Partida {
         let j = &self.jug;
         let sentado = self.asiento.is_some();
         self.fauna.verme((self.vista > 0 && !self.menu && self.dormir == 0.0).then(|| (j.a_la_vista() - v3(0.0, if sentado { 0.24 } else { 0.0 }, 0.0), j.giro, j.inc, j.v, j.paso * 1.7, sentado, if self.vida.golpe > 0.4 { 0.1 } else { 0.0 })), self.bolsa.actual().unwrap_or(0), self.mano.avance(), self.bolsa.ropa());
+        if let Some(y) = &mut self.fauna.yo { if y.tam != self.jug.tam { y.crecer(self.jug.tam); } }
         self.fauna.armar(&self.mundo, &cam, t.0 as f32 / t.1.max(1) as f32, m.tiempo as f32);
         if let (Some(i), true) = (self.mira, self.progreso > 0.0) {
             let b = self.mundo.leer(i.celda[0], i.celda[1], i.celda[2]);
@@ -484,6 +496,8 @@ impl Partida {
             self.fauna.grietas(cam.ojo, o + lo, o + hi, self.progreso);
         }
         self.miniaturas(dib, &cam);
+        if !self.menu { let dia = hora(self.hora).dia; let Dibujante { cobre, modelos, ind, .. } = dib; cobre.actualizar(&self.mundo, cam.ojo, dia, self.hora, m.tiempo as f32, modelos, ind); self.plano.preparar(modelos);
+            if let (Some(v), Some(c)) = (&self.plano.vista, self.esquina_plano().filter(|_| self.bolsa.actual() == Some(PLANO))) { let o = v3(c[0] as f32, c[1] as f32, c[2] as f32) - cam.ojo; self.fauna.v.extend(v.iter().map(|q| crate::fauna::VSer { p: q.p + o, ..*q })); } }
         dib.cuadro(m.tamano(), &self.mundo, &cam, &crate::dimension::cielo(self.mundo.gen.version, m.tiempo as f32).unwrap_or_else(|| hora(self.hora).nublar(&self.clima)), cal, m.tiempo as f32, self.jug.ojos_en_agua && !self.menu, self.sol_directo, &self.chispas, &self.fauna.v, &self.clima);
         if self.menu { return; }
         // Contorno del bloque apuntado: solo las aristas de las caras que miran a la cámara
@@ -531,6 +545,30 @@ mod pruebas {
 }
 #[cfg(test)]
 mod muestra {
+    /// Galería de los circuitos, para mirarlos funcionando: queda guardada en /tmp/dco.
+    #[test] #[ignore]
+    fn exhibir_cobre() {
+        use crate::{bloques::*, escala::Maqueta, genera::*, muebles::{*, F}};
+        let r = std::path::PathBuf::from("/tmp/dco/Nalcaria/partidas/mi-mundo"); let _ = std::fs::remove_dir_all(&r); std::fs::create_dir_all(&r).unwrap(); let g = Generador::con_version(2026, 4); let d = r.clone();
+        let mut cols: std::collections::HashMap<(i32, i32), Vec<Bloque>> = Default::default(); let mut datos = String::new(); let mut maq = String::new(); let y = 151;
+        let mut pon = |x: i32, y: i32, z: i32, b: Bloque| { let c = (x >> 4, z >> 4); let v = cols.entry(c).or_insert_with(|| g.columna(c.0, c.1).b); v[indice((x & 15) as usize, y as usize, (z & 15) as usize)] = b; };
+        for x in -4..40 { for z in -14..16 { pon(x, y - 1, z, BALDOSA); } } let sur = (0..4u16).find(|g| frente(*g) == [0, 0, 1]).unwrap(); let este = (0..4u16).find(|g| frente(*g) == [1, 0, 0]).unwrap();
+        let mut ajusta = |p: [i32; 3], n: i32, t: &str| datos += &format!("{} {} {} {n} 0 {}\n", p[0], p[1], p[2], t.replace('\n', "\\n"));
+        let mut k = 0; for f in [F::Mando, F::Placa, F::Sensor, F::Compuerta, F::Modulo, F::Antena, F::Piston, F::Maquina, F::Parlante, F::Correa, F::Embudo, F::Bateria] { for m in 0..FAMILIAS[f as usize].mats.len() { let (x, z) = ((k % 14) * 2, 8 - k / 14 * 3); k += 1; pon(x, y, z, con_estado(mueble(f, m as u16), sur | if f == F::Mando { OTRA } else { 0 })); } }
+        // cables de todos los colores: la mitad con corriente
+        for c in 0..7 { for x in 0..5 { pon(30 + x, y, 8 - c * 2, mueble(F::Cable, c as u16)); } if c % 2 == 0 { pon(29, y, 8 - c * 2, mueble(F::Bateria, 0)); } } for h in 1..4 { pon(34, y + h, 9, LADRILLO); pon(34, y + h - 1, 8, mueble(F::Cable, 0)); } pon(34, y, 9, LADRILLO);
+        // muro de luces y pantallas
+        for x in 0..15 { pon(x, y + 3, -8, mueble(F::Led, 0)); pon(x, y + 4, -8, mueble(F::Bateria, 0)); ajusta([x, y + 4, -8], x + 1, ""); }
+        for x in 0..5 { for h in 0..2 { pon(x, y + h, -8, con_estado(mueble(F::Pantalla, 0), sur)); } } ajusta([0, y + 1, -8], 3, "texto:NALCARIA");
+        for x in 6..8 { pon(x, y + 1, -8, con_estado(mueble(F::Pantalla, 0), sur)); } ajusta([6, y + 1, -8], 7, "reloj"); for h in 0..2 { pon(9, y + h, -8, con_estado(mueble(F::Pantalla, 0), sur)); } pon(9, y - 1, -8, mueble(F::Bateria, 0)); ajusta([9, y - 1, -8], 11, ""); ajusta([9, y + 1, -8], 1, "barra");
+        let mut q = crate::cobre::Dibujo::nuevo(32, 32); for a in 0..32i32 { for b in 0..32i32 { let (u, v) = (a as f32 - 15.5, b as f32 - 15.5); let r = (u * u + v * v).sqrt(); q.cuadros[0][(b * 32 + a) as usize] = if r < 14.0 { if (u.abs() - 5.0).abs() < 2.0 && (v + 4.0).abs() < 3.0 { 8 } else if r > 7.0 && r < 9.5 && v > 2.0 { 1 } else { 3 } } else { 0 }; } } for x in 11..13 { for h in 0..2 { pon(x, y + h, -8, con_estado(mueble(F::Pantalla, 0), sur)); } } ajusta([11, y + 1, -8], 1, &q.texto());
+        // maqueta con un circuito andando, y otra con una casita
+        let mut v = vec![AIRE; 512]; let mut p = |x: usize, y: usize, z: usize, b: Bloque| v[(y * 8 + z) * 8 + x] = b; for x in 0..8 { for z in 0..8 { p(x, 0, z, TABLAS_ALERCE); } } p(0, 1, 3, mueble(F::Bateria, 0)); for x in 1..4 { p(x, 1, 3, mueble(F::Cable, 1)); } p(4, 1, 3, con_estado(mueble(F::Modulo, 7), este)); for x in 5..7 { p(x, 1, 3, mueble(F::Cable, 2)); } p(7, 1, 3, mueble(F::Led, 0)); p(3, 1, 4, mueble(F::Cable, 1)); p(3, 1, 5, con_estado(mueble(F::Compuerta, 0), sur)); p(3, 1, 6, mueble(F::Led, 0)); p(6, 1, 6, ANTORCHA_O());
+        let m = Maqueta::nueva(8, v, Default::default()); maq += &format!("16 {y} 5 {}\n", m.texto()); pon(16, y, 5, crate::escala::mueble_maqueta()); pon(16, y - 1, 5, LADRILLO);
+        let mut v = vec![AIRE; 4096]; let mut p = |x: usize, y: usize, z: usize, b: Bloque| v[(y * 16 + z) * 16 + x] = b; for x in 0..16 { for z in 0..16 { p(x, 0, z, PASTO); } } for h in 1..6 { for x in 3..13 { for z in 4..12 { if (x == 3 || x == 12 || z == 4 || z == 11) && !(z == 11 && (7..9).contains(&x) && h < 4) { p(x, h, z, if h == 3 && x % 3 == 2 { VIDRIO } else { ADOBE }); } } } } for k in 0..5 { for x in 2..14 { for z in 3 + k..13 - k { p(x, 6 + k, z, TEJA); } } } let m = Maqueta::nueva(16, v, Default::default()); maq += &format!("19 {y} 5 {}\n", m.texto()); pon(19, y, 5, crate::escala::mueble_maqueta());
+        for (c, b) in cols { crate::guardado::guardar_columna(&d, c, &b).unwrap(); } std::fs::write(d.join("circuitos.txt"), datos).unwrap(); std::fs::write(d.join("maquetas.txt"), maq).unwrap();
+    }
+    #[allow(non_snake_case)] fn ANTORCHA_O() -> crate::bloques::Bloque { crate::muebles::mueble(crate::muebles::F::Aplique, 2) }
     /// Mundo de exhibición para mirar todos los muebles: `cargo test muestra -- --ignored`.
     #[test] #[ignore]
     fn exhibir() {

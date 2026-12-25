@@ -30,14 +30,17 @@ pub struct Mundo { /// Muebles del mundo que ya se abrieron: no se vuelven a lle
     pub mudo: bool, pub remoto: bool, pub pedidos: Vec<Col>, /// Cambios hechos desde la última vez, para contarlos por la red.
     pub cambios: Option<Vec<([i32; 3], Bloque)>>, /// Mientras está puesto, nadie cambia nada.
     pub quieto: bool, /// Si el fuego se contagia, y si está lloviendo.
-    pub propaga: bool, pub lluvia: bool,
+    pub propaga: bool, pub lluvia: bool, /// Circuitos, maquetas y sus ajustes.
+    pub cobre: crate::cobre::Cobre, /// Maquetas que andan en bolsas y baúles, como texto.
+    pub bodega: Arc<std::sync::Mutex<Vec<String>>>, /// Baúles que cambió una máquina.
+    pub cofres_nuevos: HashSet<[i32; 3]>,
 }
 fn partir(x: i32, z: i32) -> (Col, usize, usize) { ((x >> 4, z >> 4), (x & 15) as usize, (z & 15) as usize) }
 
 impl Mundo {
     pub fn nuevo(semilla: u64, version: u32, dir: Option<PathBuf>, radio: i32) -> Mundo {
         let (tx, rx) = channel();
-        let mut m = Mundo { saqueados: Default::default(), gen: Arc::new(Generador::con_version(semilla, version)), dir, cols: HashMap::new(), en_camino: HashSet::new(), tx, rx, tareas: Tareas::nuevas(0), radio: 0, espiral: vec![], grupos: HashMap::new(), sig_grupo: 1, mallas_en_camino: 0, citas: Default::default(), mechas: Default::default(), vapor: vec![], tiempo: 0.0, propaga: true, lluvia: false, cofres: HashMap::new(), matas: HashSet::new(), reloj_matas: 0.0, mudo: false, remoto: false, pedidos: vec![], cambios: None, quieto: false };
+        let mut m = Mundo { saqueados: Default::default(), gen: Arc::new(Generador::con_version(semilla, version)), dir, cols: HashMap::new(), en_camino: HashSet::new(), tx, rx, tareas: Tareas::nuevas(0), radio: 0, espiral: vec![], grupos: HashMap::new(), sig_grupo: 1, mallas_en_camino: 0, citas: Default::default(), mechas: Default::default(), vapor: vec![], tiempo: 0.0, propaga: true, lluvia: false, cobre: Default::default(), bodega: Default::default(), cofres_nuevos: Default::default(), cofres: HashMap::new(), matas: HashSet::new(), reloj_matas: 0.0, mudo: false, remoto: false, pedidos: vec![], cambios: None, quieto: false };
         m.cambiar_radio(radio);
         m
     }
@@ -58,7 +61,7 @@ impl Mundo {
     /// Cajas sólidas entre dos esquinas, con la forma real de cada bloque.
     pub fn solidos(&self, a: Vec3, b: Vec3, v: &mut Vec<Solido>) {
         let r = |a: f32, b: f32| (a - 1e-3).floor() as i32..=(b + 1e-3).floor() as i32;
-        for y in (a.y - 0.6).floor() as i32..=b.y.floor() as i32 { for z in r(a.z, b.z) { for x in r(a.x, b.x) { let q = self.leer(x, y, z); if q != AIRE { muebles::solidos(q, [x, y, z], |dx, dz| self.leer(x + dx, y, z + dz), v); } } } }
+        for y in (a.y - 0.6).floor() as i32..=b.y.floor() as i32 { for z in r(a.z, b.z) { for x in r(a.x, b.x) { let q = self.leer(x, y, z); if muebles::es(q, muebles::F::Maqueta) { if let Some(m) = self.cobre.maquetas.get(&[x, y, z]) { let o = v3(x as f32, y as f32, z as f32); v.extend(m.cajas().into_iter().map(|c| Solido { min: o + c.0, max: o + c.1 })); } } else if q != AIRE { muebles::solidos(q, [x, y, z], |dx, dz| self.leer(x + dx, y, z + dz), v); } } } }
     }
     pub fn toca(&self, c: &Caja) -> bool { let (a, b) = (c.min(), c.max()); let mut v = vec![]; self.solidos(a, b, &mut v); v.iter().any(|s| s.toca(a, b)) }
     pub fn cargada(&self, x: i32, z: i32) -> bool { self.cols.contains_key(&(x >> 4, z >> 4)) }
@@ -69,6 +72,7 @@ impl Mundo {
     /// Cambia bloques y rehace solo lo afectado. Todo el lote aparece en el mismo cuadro.
     pub fn poner(&mut self, cambios: &[([i32; 3], Bloque)]) {
         if self.quieto { return; }
+        let mut cables = vec![];
         if let Some(v) = &mut self.cambios { v.extend_from_slice(cambios); }
         let (mut juntas, mut cerca) = (HashSet::new(), HashSet::new());
         for &([x, y, z], b) in cambios {
@@ -89,12 +93,14 @@ impl Mundo {
                 if borde(dx, lx) && borde(dz, lz) { juntas.insert((c.0 + dx, c.1 + dz)); }
                 cerca.insert((c.0 + dx, c.1 + dz)); // la luz llega hasta 15 bloques: siempre dentro de las vecinas
             } }
+            cables.push(([x, y, z], b));
             if muebles::etapa(b).is_some_and(|e| e < 3) { self.matas.insert([x, y, z]); }
             if talado { self.citas.talados.push([x, y, z]); }
             self.citar([x, y, z]);
             // un explosivo prendido trae su mecha, venga de la mano o de la red
             if crate::tronadura::fuerza(b) > 0.0 && estado(b) & muebles::ACTIVO > 0 && !self.mechas.v.iter().any(|m| m.0 == [x, y, z]) { self.mechas.v.push(([x, y, z], 4.0)); }
         }
+        for (p, b) in cables { self.cablear(p, b, false); }
         if self.mudo { return; }
         for c in &cerca { if let Some(q) = self.cols.get_mut(c) { q.version += 1; } }
         let v: Vec<Col> = juntas.iter().copied().filter(|c| self.completa(*c)).collect();
@@ -144,6 +150,7 @@ impl Mundo {
     pub fn actualizar(&mut self, p: Vec3, dt: f32, ind: &IndicesCuad) {
         self.tiempo += dt;
         if self.remoto { self.citas.olvidar(); } else { self.fluir(dt); }
+        self.latir(dt);
         self.arder(dt);
         let centro = ((p.x / 16.0).floor() as i32, (p.z / 16.0).floor() as i32);
         // Recibir trabajo terminado, con tope de tiempo para no trabar la imagen.
@@ -180,7 +187,7 @@ impl Mundo {
                         let mut k = g.columna(c.0, c.1);
                         let guardada = dir.and_then(|d| guardado::leer_columna(&d, c));
                         let m = guardada.is_some();
-                        if let Some(b) = guardada { k.b = b; } crate::fluidos::afirmar(&mut k.b);
+                        if let Some(b) = guardada { k.b = b; for q in k.b.iter_mut() { if *q == HUEVO { *q = AIRE; } } /* antes las gallinas los dejaban puestos como flores */ } crate::fluidos::afirmar(&mut k.b);
                         recortar(&mut k.b);
                         let _ = tx.send(Listo::Columna(c, Box::new(k), m));
                     }); }
@@ -192,13 +199,13 @@ impl Mundo {
         // Soltar lo lejano, guardando antes si fue modificado.
         let lim = (self.radio + 4) * (self.radio + 4);
         let lejos: Vec<Col> = self.cols.keys().copied().filter(|c| { let (x, z) = (c.0 - centro.0, c.1 - centro.1); x * x + z * z > lim }).collect();
-        for c in lejos { let q = self.cols.remove(&c).unwrap(); if q.sucia { self.guardar_col(c, &q.b); } }
+        for c in lejos { let q = self.cols.remove(&c).unwrap(); if q.sucia { self.guardar_col(c, &q.b); } self.cobre.olvidar_columna(c); }
         if self.remoto { let l = self.radio + 5; self.en_camino.retain(|c| (c.0 - centro.0).abs() <= l && (c.1 - centro.1).abs() <= l); }
     }
     /// Servidor: carga alrededor de todos y suelta lo que quedó lejos de todos. No arma mallas.
     pub fn atender(&mut self, v: &[Vec3], dt: f32) {
         self.tiempo += dt;
-        self.fluir(dt); self.arder(dt); self.vapor.clear();
+        self.fluir(dt); self.latir(dt); self.arder(dt); self.vapor.clear();
         while let Ok(l) = self.rx.try_recv() { if let Listo::Columna(c, k, modificada) = l { self.en_camino.remove(&c); self.meter(c, *k, modificada); } }
         let centros: Vec<Col> = v.iter().map(|p| ((p.x / 16.0).floor() as i32, (p.z / 16.0).floor() as i32)).collect();
         let cupo = self.tareas.hilos() * 6;
@@ -207,15 +214,17 @@ impl Mundo {
             let c = (o.0 + d.0, o.1 + d.1);
             if self.cols.contains_key(&c) || !self.en_camino.insert(c) { continue; }
             let (g, tx, dir) = (self.gen.clone(), self.tx.clone(), self.dir.clone());
-            self.tareas.enviar(-(d.0 * d.0 + d.1 * d.1), move || { let mut k = g.columna(c.0, c.1); let guardada = dir.and_then(|d| guardado::leer_columna(&d, c)); let m = guardada.is_some(); if let Some(b) = guardada { k.b = b; } crate::fluidos::afirmar(&mut k.b); recortar(&mut k.b); let _ = tx.send(Listo::Columna(c, Box::new(k), m)); });
+            self.tareas.enviar(-(d.0 * d.0 + d.1 * d.1), move || { let mut k = g.columna(c.0, c.1); let guardada = dir.and_then(|d| guardado::leer_columna(&d, c)); let m = guardada.is_some(); if let Some(b) = guardada { k.b = b; for q in k.b.iter_mut() { if *q == HUEVO { *q = AIRE; } } /* antes las gallinas los dejaban puestos como flores */ } crate::fluidos::afirmar(&mut k.b); recortar(&mut k.b); let _ = tx.send(Listo::Columna(c, Box::new(k), m)); });
         } }
         let l = self.radio + 3;
         let lejos: Vec<Col> = self.cols.keys().copied().filter(|c| centros.iter().all(|o| (c.0 - o.0).abs() > l || (c.1 - o.1).abs() > l)).collect();
-        for c in lejos { let q = self.cols.remove(&c).unwrap(); if q.sucia { self.guardar_col(c, &q.b); } }
+        for c in lejos { let q = self.cols.remove(&c).unwrap(); if q.sucia { self.guardar_col(c, &q.b); } self.cobre.olvidar_columna(c); }
     }
     fn meter(&mut self, c: Col, k: Columna, modificada: bool) {
         if modificada { for (i, q) in k.b.iter().enumerate() { if muebles::etapa(*q).is_some_and(|e| e < 3) { self.matas.insert([c.0 * 16 + (i % 16) as i32, (i / 256) as i32, c.1 * 16 + (i / 16 % 16) as i32]); } } }
-        self.cols.insert(c, Columnas { b: Arc::new(k.b), tinte: Arc::new(k.tinte), bioma: k.bioma, modificada, sucia: false, version: 1, pedida: 0, lista: 0, malla: None, nacio: 0.0 });
+        let b = Arc::new(k.b); let b2 = b.clone();
+        self.cols.insert(c, Columnas { b, tinte: Arc::new(k.tinte), bioma: k.bioma, modificada, sucia: false, version: 1, pedida: 0, lista: 0, malla: None, nacio: 0.0 });
+        self.cablear_columna(c, &b2);
     }
     pub fn empacada(&self, c: Col) -> Option<Vec<u8>> { let q = self.cols.get(&c)?; Some(crate::protocolo::empacar(&q.b, &q.tinte, &q.bioma.map(|b| b as u8))) }
     /// Cliente: entra una columna que mandó el servidor. Si ya estaba, se reemplaza y se rehace su malla.
