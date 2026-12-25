@@ -1,5 +1,56 @@
 [
  {
+  "tag_name": "v0.8.0",
+  "body": "- Interfaz nueva completa: menús, bolsa, taller, opciones, launcher y app de servidores, con el mismo estilo y pensada para mouse, dedo y mando\n- El taller va por pestañas (útiles, ropa y armas, cocina, casa, bloques), muestra qué te falta y hace muchos con Mayús\n- «Seguir en tu mundo» con un solo toque desde el inicio\n- Armadura completa: sombreros, pantalones y zapatillas de cuero, cobre, hierro y litio, con los puntos de Minecraft. Se ve puesta, también en los demás jugadores\n- Cocinar de verdad: toca una cocina, horno, parrilla o fogón y elige qué hacer\n- Los Andes: cordones de norte a sur con paredones de colores, cumbres nevadas, valles con lengas y lagunas\n- Biomas nuevos: Torres del Paine, Valle de la Luna, Alerzal, Palmar de Ocoa, Turbera y Géiseres del Tatio\n- Quebradas que se abren desde la superficie y dejan las vetas a la vista\n- 16 lugares para encontrar, varios con baúles: la cabaña del huaso, el Caleuche, la cueva de los brujos, la morada del Trauco, pukarás, oficinas salitreras, faros, refugios, geoglifos y más\n- El Confín: un mundo de islas sobre el vacío donde vive el Piuchén, la serpiente alada. Rompe los cristales de los pilares o se va a curar\n- Diez criaturas nuevas: la Viuda, el Brujo, el Basilisco, el Colocolo, el Cuero, las ánimas, el minero fantasma, el Alicanto, el Carbunclo y el Piuchén\n- Los enemigos piensan: rodean murallas, entran por los lados, pegan y se alejan, tiran de lejos y no te siguen si no te vieron. Ya no pegan a través de las paredes\n- Los animales siguen a quien lleva trigo\n- ¡Fútbol! Hay pelota en las canchas y los vecinos juegan. Patéala caminando o pegándole, recógela, o fabrica la tuya. Los goles se cuentan\n- Huevos para hacer aparecer a cualquier animal, vecino o criatura en modo Libre\n- Paquetes de texturas: bloques, objetos, animales, personas y menús. Se eligen en Opciones y se aplican al momento, y puedes sacar las del juego para pintarles encima\n- Más opciones: brillo, resplandor, rayos de sol, tamaño de la interfaz, invertir la cámara, cuánto mantener para romper, volúmenes por separado y otras\n- Lo que brilla resplandece, hay rayos de sol y un farol en la mano alumbra el camino\n- El mundo llega hasta los 240 bloques, y bajo el cimiento hay vacío\n- Arreglado: al poner algo ya no se derrumba la calle\n- Arreglado: las texturas que parpadeaban en maceteros y otros muebles\n- Arreglado: la mano se veía negra cuando no había nadie cerca\n- Lo nuevo del mapa aparece en mundos creados desde esta versión: los que ya tienes no cambian su terreno",
+  "published_at": "2026-12-25T19:45:08Z",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "Nalcaria-Launcher.exe",
+    "size": 700416,
+    "digest": "sha256:ad8c9ab61063d55536a44526b26891db05618f74cf24ba327d3fdfc2d0467a30",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.8.0/Nalcaria-Launcher.exe"
+   },
+   {
+    "name": "Nalcaria-Servidor-linux",
+    "size": 2947616,
+    "digest": "sha256:97f4ebefef3fb7d12b86a2792e37d5740c2d57d71053b6af67f2fa9e78f09f56",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.8.0/Nalcaria-Servidor-linux"
+   },
+   {
+    "name": "Nalcaria-Servidor.exe",
+    "size": 1792512,
+    "digest": "sha256:984afb0c04e6e9e22b2879fbd3a4ca2472669862c3336feac1ef98b859baa6bb",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.8.0/Nalcaria-Servidor.exe"
+   },
+   {
+    "name": "Nalcaria.apk",
+    "size": 16159707,
+    "digest": "sha256:03fbdd9f00f69e46bbe49caf788c76ed9161e09541245945358b6a7c0083ae07",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.8.0/Nalcaria.apk"
+   },
+   {
+    "name": "Nalcaria.exe",
+    "size": 10385408,
+    "digest": "sha256:5a539c07521211bbb438a4a45648a797cd6ae5bfbd16ceaa403fd618aa5f7c1c",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.8.0/Nalcaria.exe"
+   },
+   {
+    "name": "juego-arm64-b1.so",
+    "size": 9620600,
+    "digest": "sha256:8410dc38fe07c4a6ddb3953a1954b0dcfb1d5fef1abab3b6e734868dbc73e859",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.8.0/juego-arm64-b1.so"
+   },
+   {
+    "name": "juego-armv7-b1.so",
+    "size": 9172896,
+    "digest": "sha256:64bd6151c5d8a1849aa41e11fac969b9e27552b964dacf19b7613fa40258066e",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.8.0/juego-armv7-b1.so"
+   }
+  ]
+ },
+ {
   "tag_name": "v0.7.2",
   "body": "- Celular: romper es más cómodo. El dedo puede temblar sin cortar el golpe, parte más rápido y puedes arrastrar para seguir con el bloque de al lado\n- Celular: si giras la cámara y te detienes, un anillo avisa antes de empezar a romper; un barrido rápido lo corta\n- Movimiento rehecho con las cuentas exactas de Minecraft: caminar, correr, saltar, frenar, nadar, volar, trepar, hielo, caídas y empujones\n- El campo de visión al correr, el vaivén de la cámara y la sensibilidad del mouse también son los de Minecraft\n- Romper en el aire o bajo el agua cuesta más, y hay una pequeña pausa entre bloque y bloque",
   "published_at": "2026-12-25T18:16:37Z",
