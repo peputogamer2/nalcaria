@@ -1,12 +1,12 @@
 //! Menús, inventario e indicadores en pantalla.
-use crate::{bloques::*, guardado, inventario::*, partida::Partida, App, Pantalla};
+use crate::{bloques::*, guardado, inventario::*, partida::Partida, tactil, App, Pantalla};
 use puelche::prelude::*;
 
 const COBRE: Color = Color::hex(0xe08a4c);
 const CREMA: Color = Color::hex(0xf4ecdc);
 
-pub struct Formulario { pub nombre: String, pub semilla: String, pub libre: bool, pub busca: String, pub baja: f32, pub grupo: usize, pub mundos: Vec<(std::path::PathBuf, guardado::Ficha)>, pub borrar: Option<usize>, pub espera: u32 }
-impl Default for Formulario { fn default() -> Self { Formulario { nombre: "Mi mundo".into(), semilla: String::new(), libre: true, busca: String::new(), baja: 0.0, grupo: 0, mundos: vec![], borrar: None, espera: 0 } } }
+pub struct Formulario { pub nombre: String, pub semilla: String, pub libre: bool, pub busca: String, pub baja: f32, pub grupo: usize, pub mundos: Vec<(std::path::PathBuf, guardado::Ficha)>, pub borrar: Option<usize>, pub espera: u32, pub una: bool }
+impl Default for Formulario { fn default() -> Self { Formulario { nombre: "Mi mundo".into(), semilla: String::new(), libre: true, busca: String::new(), baja: 0.0, grupo: 0, mundos: vec![], borrar: None, espera: 0, una: false } } }
 
 fn logo(p: &mut Pintor, c: Vec2, k: f32) {
     // cerros y sol dentro de un sello
@@ -17,29 +17,38 @@ fn logo(p: &mut Pintor, c: Vec2, k: f32) {
     p.triangulo(c + v2(-11.0, -9.6) * k, c + v2(-6.0, -17.0) * k, c + v2(-1.0, -9.6) * k, CREMA);
     p.anillo(c, 34.0 * k, 3.0 * k, CREMA);
 }
+/// Pantalla baja en unidades de interfaz (celular): los menús se aprietan.
+fn baja(m: &Motor) -> bool { m.pintor.tamano().y < 640.0 }
+/// Cuánto deslizar una lista: rueda del mouse o dedo arrastrando dentro de `z`.
+fn desliza(m: &Motor, z: Rect) -> f32 {
+    let e = m.escala();
+    let rueda = if z.contiene(m.mouse()) { m.entrada.rueda * 52.0 } else { 0.0 };
+    rueda + if m.entrada.tactil { m.entrada.deslizar(|p| z.contiene(p / e)).y / e } else { 0.0 }
+}
 fn velo(m: &mut Motor, a: f32) { let t = m.pintor.tamano(); m.pintor.caja(rect(0.0, 0.0, t.x, t.y), Color::hex(0x0a1418).alfa(a)); }
 
 pub fn inicio(a: &mut App, m: &mut Motor) {
     let t = m.pintor.tamano();
     m.pintor.caja(rect(0.0, 0.0, 430.0, t.y), Color::hex(0x0e1c22).alfa(0.80));
     m.pintor.caja(rect(430.0, 0.0, 2.0, t.y), COBRE.alfa(0.9));
-    logo(&mut m.pintor, v2(88.0, 104.0), 1.0);
-    m.pintor.texto_peso("Nalcaria", v2(136.0, 84.0), 30.0, 1.0, CREMA, Alinear::Izquierda);
-    m.pintor.texto("Un mundo de cubos del sur del mundo", v2(138.0, 126.0), 8.6, CREMA.alfa(0.7), Alinear::Izquierda);
+    let k = if baja(m) { 44.0 } else { 0.0 };
+    logo(&mut m.pintor, v2(88.0, 104.0 - k), 1.0);
+    m.pintor.texto_peso("Nalcaria", v2(136.0, 84.0 - k), 30.0, 1.0, CREMA, Alinear::Izquierda);
+    m.pintor.texto("Un mundo de cubos del sur del mundo", v2(138.0, 126.0 - k), 8.6, CREMA.alfa(0.7), Alinear::Izquierda);
     let esc = m.entrada.pulsada(Tecla::Escape);
     match a.pantalla {
         Pantalla::Mundos => mundos(a, m),
         Pantalla::Nuevo => nuevo(a, m),
         _ => {
             let mut u = m.ui();
-            if u.boton("Jugar", rect(54.0, 200.0, 322.0, 54.0), Estilo::Principal) { a.form.mundos = guardado::listar(); a.pantalla = if a.form.mundos.is_empty() { Pantalla::Nuevo } else { Pantalla::Mundos }; }
-            if u.boton("Opciones", rect(54.0, 266.0, 322.0, 48.0), Estilo::Normal) { a.vuelve = Pantalla::Inicio; a.pantalla = Pantalla::Opciones; }
-            if u.boton("Salir", rect(54.0, 326.0, 322.0, 48.0), Estilo::Fantasma) { m.salir(); }
-            for (i, (k, v)) in [("WASD", "caminar"), ("Espacio", "saltar · dos veces: volar"), ("Mayús", "bajar · agacharse"), ("Control", "correr"), ("Clic", "izquierdo rompe, derecho coloca"), ("E", "inventario")].iter().enumerate() {
+            if u.boton("Jugar", rect(54.0, 200.0 - k, 322.0, 54.0 + k * 0.2), Estilo::Principal) { a.form.mundos = guardado::listar(); a.pantalla = if a.form.mundos.is_empty() { Pantalla::Nuevo } else { Pantalla::Mundos }; }
+            if u.boton("Opciones", rect(54.0, 266.0 - k * 0.6, 322.0, 48.0), Estilo::Normal) { a.vuelve = Pantalla::Inicio; a.pantalla = Pantalla::Opciones; }
+            if u.boton("Salir", rect(54.0, 326.0 - k * 0.6, 322.0, 48.0), Estilo::Fantasma) { m.salir(); }
+            if !m.entrada.tactil { for (i, (k, v)) in [("WASD", "caminar"), ("Espacio", "saltar · dos veces: volar"), ("Mayús", "bajar · agacharse"), ("Control", "correr"), ("Clic", "izquierdo rompe, derecho coloca"), ("E", "inventario")].iter().enumerate() {
                 let y = 430.0 + i as f32 * 25.0;
                 m.pintor.texto_peso(k, v2(58.0, y), 9.0, 0.5, COBRE, Alinear::Izquierda);
                 m.pintor.texto(v, v2(138.0, y), 9.0, CREMA.alfa(0.8), Alinear::Izquierda);
-            }
+            } }
             m.pintor.texto("Versión 0.1 · motor Puelche", v2(58.0, t.y - 36.0), 8.0, CREMA.alfa(0.45), Alinear::Izquierda);
         }
     }
@@ -48,14 +57,15 @@ pub fn inicio(a: &mut App, m: &mut Motor) {
 fn mundos(a: &mut App, m: &mut Motor) {
     let alto = m.pintor.tamano().y;
     let (x, w) = (40.0, 350.0);
-    m.ui().titulo("Tus mundos", v2(x, 176.0), 14.0, Alinear::Izquierda);
-    let zona = rect(x - 8.0, 204.0, w + 16.0, alto - 204.0 - 140.0);
+    let k = if baja(m) { 68.0 } else { 0.0 };
+    m.ui().titulo("Tus mundos", v2(x, 176.0 - k), 14.0, Alinear::Izquierda);
+    let zona = rect(x - 8.0, 204.0 - k, w + 16.0, alto - 204.0 + k - if k > 0.0 { 76.0 } else { 140.0 });
     let n = a.form.mundos.len() as f32;
-    a.form.baja = (a.form.baja - m.entrada.rueda * 50.0).clamp(0.0, (n * 78.0 - zona.h).max(0.0));
+    a.form.baja = (a.form.baja - desliza(m, zona)).clamp(0.0, (n * 78.0 - zona.h).max(0.0));
     m.pintor.recortar(Some(zona));
     let mut entrar = None;
     for i in 0..a.form.mundos.len() {
-        let r = rect(x, 208.0 + i as f32 * 78.0 - a.form.baja, w, 68.0);
+        let r = rect(x, zona.y + 4.0 + i as f32 * 78.0 - a.form.baja, w, 68.0);
         if !r.toca(&zona) { continue; }
         let f = a.form.mundos[i].1.clone();
         let mut u = m.ui();
@@ -75,20 +85,23 @@ fn mundos(a: &mut App, m: &mut Motor) {
     }
     m.pintor.recortar(None);
     let mut u = m.ui();
-    if u.boton("Crear un mundo nuevo", rect(x, alto - 122.0, w, 46.0), Estilo::Principal) { a.pantalla = Pantalla::Nuevo; a.form.borrar = None; }
-    if u.boton("Volver", rect(x, alto - 68.0, w, 40.0), Estilo::Fantasma) { a.pantalla = Pantalla::Inicio; a.form.borrar = None; }
+    let (r1, r2) = if k > 0.0 { (rect(x, alto - 64.0, 236.0, 48.0), rect(x + 246.0, alto - 64.0, 104.0, 48.0)) } else { (rect(x, alto - 122.0, w, 46.0), rect(x, alto - 68.0, w, 40.0)) };
+    if u.boton("Crear un mundo nuevo", r1, Estilo::Principal) { a.pantalla = Pantalla::Nuevo; a.form.borrar = None; }
+    if u.boton("Volver", r2, Estilo::Fantasma) { a.pantalla = Pantalla::Inicio; a.form.borrar = None; }
     if let Some(d) = entrar { a.partida = Partida::cargar(d); a.pantalla = Pantalla::Jugando; }
 }
 fn nuevo(a: &mut App, m: &mut Motor) {
     let (x, w) = (40.0, 350.0);
+    let b = baja(m);
+    let y = |alto: f32, bajo: f32| if b { bajo } else { alto };
     let mut u = m.ui();
-    u.titulo("Mundo nuevo", v2(x, 176.0), 14.0, Alinear::Izquierda);
-    u.etiqueta("Nombre", v2(x, 212.0), 9.0, Alinear::Izquierda);
-    let e1 = u.campo("nombre", rect(x, 230.0, w, 42.0), &mut a.form.nombre, "Mi mundo", 24);
-    u.etiqueta("Semilla (opcional)", v2(x, 290.0), 9.0, Alinear::Izquierda);
-    let e2 = u.campo("semilla", rect(x, 308.0, w, 42.0), &mut a.form.semilla, "Vacía = al azar", 24);
+    u.titulo("Mundo nuevo", v2(x, y(176.0, 104.0)), 14.0, Alinear::Izquierda);
+    u.etiqueta("Nombre", v2(x, y(212.0, 130.0)), 9.0, Alinear::Izquierda);
+    let e1 = u.campo("nombre", rect(x, y(230.0, 144.0), w, 42.0), &mut a.form.nombre, "Mi mundo", 24);
+    u.etiqueta("Semilla (opcional)", v2(x, y(290.0, 196.0)), 9.0, Alinear::Izquierda);
+    let e2 = u.campo("semilla", rect(x, y(308.0, 210.0), w, 42.0), &mut a.form.semilla, "Vacía = al azar", 24);
     for (i, (n, d, l)) in [("Libre", "Todos los bloques, sin límite", true), ("Exploración", "Junta materiales y fabrica", false)].into_iter().enumerate() {
-        let r = rect(x, 372.0 + i as f32 * 70.0, w, 60.0);
+        let r = if b { rect(x, 268.0 + i as f32 * 64.0, w, 56.0) } else { rect(x, 372.0 + i as f32 * 70.0, w, 60.0) };
         let (s, c) = u.zona(n, r);
         if c { a.form.libre = l; }
         let si = a.form.libre == l;
@@ -97,8 +110,8 @@ fn nuevo(a: &mut App, m: &mut Motor) {
         u.titulo(n, v2(r.x + 16.0, r.y + 14.0), 11.0, Alinear::Izquierda);
         u.etiqueta(d, v2(r.x + 16.0, r.y + 37.0), 8.6, Alinear::Izquierda);
     }
-    let crear = u.boton("Crear y jugar", rect(x, 526.0, w, 50.0), Estilo::Principal) || e1 || e2;
-    if u.boton("Volver", rect(x, 586.0, w, 40.0), Estilo::Fantasma) { a.pantalla = if a.form.mundos.is_empty() { Pantalla::Inicio } else { Pantalla::Mundos }; }
+    let crear = u.boton("Crear y jugar", if b { rect(x, 404.0, 236.0, 54.0) } else { rect(x, 526.0, w, 50.0) }, Estilo::Principal) || e1 || e2;
+    if u.boton("Volver", if b { rect(x + 246.0, 404.0, 104.0, 54.0) } else { rect(x, 586.0, w, 40.0) }, Estilo::Fantasma) { a.pantalla = if a.form.mundos.is_empty() { Pantalla::Inicio } else { Pantalla::Mundos }; }
     if crear {
         let s = a.form.semilla.trim();
         let ahora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(7, |d| d.as_nanos() as u64);
@@ -142,8 +155,8 @@ pub fn hud(a: &mut App, m: &mut Motor) {
     if a.pantalla == Pantalla::Jugando {
         g.anillo(c, 6.5, 3.0, Color::rgba(0, 0, 0, 70)); g.anillo(c, 5.5, 1.4, CREMA.alfa(0.85)); g.circulo(c, 1.4, CREMA);
         if p.progreso > 0.0 { let n = (p.progreso * 40.0) as i32; for i in 0..n { let z = i as f32 / 40.0 * std::f32::consts::TAU - 1.5708; g.circulo(c + v2(z.cos(), z.sin()) * 15.0, 2.0, COBRE); } }
-        // bloque en la mano
-        if let Some(b) = p.bolsa.actual() {
+        // bloque en la mano (en el celular ahí van los botones)
+        if let Some(b) = p.bolsa.actual().filter(|_| !m.entrada.tactil) {
             let z = p.jug.paso * 1.496;
             let v = v2(p.jug.v.x, p.jug.v.z).largo().min(5.0) / 5.0 * (!p.jug.vuela) as i32 as f32;
             let baja = (1.0 - p.cambio_mano * 6.0).max(0.0) * 60.0;
@@ -152,7 +165,7 @@ pub fn hud(a: &mut App, m: &mut Motor) {
         }
     }
     // Brújula con el bioma
-    let r = rect(c.x - 130.0, 14.0, 260.0, 44.0);
+    let r = rect(c.x - 130.0, if m.entrada.tactil { 6.0 } else { 14.0 }, 260.0, 44.0);
     g.caja_redonda(r, 12.0, Color::hex(0x101d23).alfa(0.62));
     let grados = p.jug.giro.to_degrees();
     for (i, n) in ["N", "NE", "E", "SE", "S", "SO", "O", "NO"].iter().enumerate() {
@@ -164,22 +177,25 @@ pub fn hud(a: &mut App, m: &mut Motor) {
     g.texto(&format!("{} · {:02}:{:02}", p.mundo.bioma(q.x.floor() as i32, q.z.floor() as i32).nombre(), h, (p.hora * 1440.0) as i32 % 60), v2(c.x, r.y + 27.0), 8.2, CREMA.alfa(0.85), Alinear::Centro);
     // Bloques a mano
     if a.pantalla == Pantalla::Jugando {
-        let l = 50.0;
+        let tac = m.entrada.tactil;
+        let cs = tactil::casillas(t, tac);
         for i in 0..9 {
             let si = i == p.bolsa.mano;
-            let r = rect(c.x + (i as f32 - 4.5) * (l + 7.0) + 3.5, t.y - 68.0 - if si { 7.0 } else { 0.0 }, l, l);
+            let mut r = cs[i];
+            if si && !tac { r.y -= 7.0; }
             casilla(a, g, r, p.bolsa.p[i], false, si, !p.libre);
         }
-        if let Some(b) = p.bolsa.actual() { let k = (2.4 - p.cambio_mano).clamp(0.0, 1.0); if k > 0.0 { let s = def(b).nombre; g.texto_peso(s, v2(c.x + 1.0, t.y - 103.0), 11.0, 1.6, Color::rgba(0, 0, 0, 150).alfa(k * 0.6), Alinear::Centro); g.texto_peso(s, v2(c.x, t.y - 104.0), 11.0, 0.6, CREMA.alfa(k), Alinear::Centro); } }
-        if p.jug.vuela { g.caja_redonda(rect(c.x + 142.0, 14.0, 66.0, 26.0), 9.0, Color::hex(0x101d23).alfa(0.62)); g.texto("Volando", v2(c.x + 175.0, 23.0), 8.2, COBRE, Alinear::Centro); }
-        if p.reloj < 14.0 { let k = (14.0 - p.reloj).min(1.0); g.texto("Espacio dos veces para volar  ·  E abre el inventario", v2(c.x, t.y - 134.0), 9.5, CREMA.alfa(k), Alinear::Centro); }
+        if let Some(b) = p.bolsa.actual() { let k = (2.4 - p.cambio_mano).clamp(0.0, 1.0); if k > 0.0 { let s = def(b).nombre; g.texto_peso(s, v2(c.x + 1.0, cs[0].y - 34.0), 11.0, 1.6, Color::rgba(0, 0, 0, 150).alfa(k * 0.6), Alinear::Centro); g.texto_peso(s, v2(c.x, cs[0].y - 35.0), 11.0, 0.6, CREMA.alfa(k), Alinear::Centro); } }
+        if p.jug.vuela && !tac { g.caja_redonda(rect(c.x + 142.0, 14.0, 66.0, 26.0), 9.0, Color::hex(0x101d23).alfa(0.62)); g.texto("Volando", v2(c.x + 175.0, 23.0), 8.2, COBRE, Alinear::Centro); }
+        if p.reloj < 14.0 { let k = (14.0 - p.reloj).min(1.0); g.texto(if tac { "Desliza a la derecha para mirar  ·  empuja la palanca a fondo para correr" } else { "Espacio dos veces para volar  ·  E abre el inventario" }, v2(c.x, cs[0].y - 62.0), 9.5, CREMA.alfa(k), Alinear::Centro); }
     }
 }
 pub fn inventario(a: &mut App, m: &mut Motor) {
     velo(m, 0.45);
     let t = m.pintor.tamano();
-    let (w, h) = (880.0f32.min(t.x - 20.0), 520.0);
-    let o = v2((t.x - w) / 2.0, (t.y - h) / 2.0 + 14.0);
+    let tac = m.entrada.tactil;
+    let (w, h) = (880.0f32.min(t.x - 12.0), 520.0f32.min(t.y - 12.0));
+    let o = v2((t.x - w) / 2.0, (t.y - h) / 2.0 + if tac { 0.0 } else { 14.0 });
     m.ui().panel(rect(o.x, o.y, w, h));
     const L: f32 = 46.0;
     const E: f32 = 6.0;
@@ -201,7 +217,7 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
         let g = [None, Some(Grupo::Terreno), Some(Grupo::Madera), Some(Grupo::Construccion), Some(Grupo::Naturaleza)][a.form.grupo];
         let v: Vec<Bloque> = (1..DEFS.len() as u8).filter(|b| { let d = def(*b); d.grupo != Grupo::Oculto && g.is_none_or(|g| g == d.grupo) && sin(d.nombre).contains(&f) }).collect();
         let filas = v.len().div_ceil(7) as f32;
-        if zona.contiene(m.mouse()) { a.form.baja -= m.entrada.rueda * 52.0; }
+        a.form.baja -= desliza(m, zona);
         a.form.baja = a.form.baja.clamp(0.0, (filas * (L + E) - zona.h).max(0.0));
         m.pintor.recortar(Some(zona));
         for (i, b) in v.iter().enumerate() {
@@ -211,7 +227,9 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
             let (s, c) = if zona.contiene(u.mouse) { u.zona(&format!("cat{b}"), r) } else { (false, false) };
             casilla(a, u.p, r, Some((*b, 1)), s, false, false);
             if s { globo = Some(def(*b).nombre.into()); }
-            if c { if mayus { a.partida.bolsa.traer(*b, MAX); } else if a.partida.bolsa.cursor.is_some() { a.partida.bolsa.cursor = None; } else { a.partida.bolsa.cursor = Some((*b, MAX)); } }
+            // con el dedo, tocar un bloque lo deja directo en la mano
+            if c && tac { a.partida.bolsa.traer(*b, MAX); a.partida.cambio_mano = 0.0; a.avisar(format!("{}: listo en tu mano", def(*b).nombre)); }
+            else if c { if mayus { a.partida.bolsa.traer(*b, MAX); } else if a.partida.bolsa.cursor.is_some() { a.partida.bolsa.cursor = None; } else { a.partida.bolsa.cursor = Some((*b, MAX)); } }
         }
         m.pintor.recortar(None);
         if v.is_empty() { m.ui().etiqueta("Ningún bloque se llama así", zona.centro(), 10.0, Alinear::Centro); }
@@ -220,7 +238,7 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
     } else {
         m.ui().etiqueta("Transforma lo que juntaste", o + v2(22.0, 52.0), 9.0, Alinear::Izquierda);
         let zona = rect(zona.x, o.y + 78.0, zona.w, h - 98.0);
-        if zona.contiene(m.mouse()) { a.form.baja -= m.entrada.rueda * 52.0; }
+        a.form.baja -= desliza(m, zona);
         a.form.baja = a.form.baja.clamp(0.0, (RECETAS.len() as f32 * 52.0 - zona.h).max(0.0));
         m.pintor.recortar(Some(zona));
         for (i, (de, n, a_, k)) in RECETAS.iter().enumerate() {
@@ -246,8 +264,8 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
     // Derecha: bolsa
     let b = v2(o.x + w - 20.0 - 9.0 * L - 8.0 * (E - 2.0), o.y + 108.0);
     m.ui().titulo("Tu bolsa", v2(b.x, o.y + 22.0), 14.0, Alinear::Izquierda);
-    m.ui().etiqueta("Clic mueve la pila · clic derecho deja de a uno", v2(b.x, o.y + 52.0), 8.6, Alinear::Izquierda);
-    m.ui().etiqueta("Mayús + clic la cambia de lugar rápido", v2(b.x, o.y + 70.0), 8.6, Alinear::Izquierda);
+    m.ui().etiqueta(if tac { "Toca una pila y después dónde dejarla" } else { "Clic mueve la pila · clic derecho deja de a uno" }, v2(b.x, o.y + 52.0), 8.6, Alinear::Izquierda);
+    m.ui().etiqueta(if tac { "Toca una casilla de «A mano» para elegirla" } else { "Mayús + clic la cambia de lugar rápido" }, v2(b.x, o.y + 70.0), 8.6, Alinear::Izquierda);
     m.ui().etiqueta("A mano", v2(b.x, b.y + 182.0), 9.0, Alinear::Izquierda);
     for i in 0..36 {
         let (col, y) = if i < 9 { (i, b.y + 202.0) } else { ((i - 9) % 9, b.y + ((i - 9) / 9) as f32 * (L + E)) };
@@ -259,13 +277,20 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
             if let Some(q) = a.partida.bolsa.p[i] { globo = Some(def(q.0).nombre.into()); }
             let bo = &mut a.partida.bolsa;
             if c && mayus { if let Some(q) = bo.p[i].take() { let d = if i < 9 { 9..36 } else { 0..9 }; match d.clone().find(|k| bo.p[*k].is_none()) { Some(k) => bo.p[k] = Some(q), None => bo.p[i] = Some(q) } } }
-            else if c { bo.clic(i, false); } else if der { bo.clic(i, true); }
+            else if c { if tac && i < 9 { bo.mano = i; } bo.clic(i, a.form.una); } else if der { bo.clic(i, true); }
         }
     }
     if m.ui().boton("Vaciar el cursor", rect(b.x, o.y + h - 60.0, 190.0, 38.0), Estilo::Normal) { if let Some((q, n)) = a.partida.bolsa.cursor.take() { if !libre { let r = a.partida.bolsa.agregar(q, n); if r > 0 { a.partida.bolsa.cursor = Some((q, r)); a.avisar("No te queda espacio en la bolsa"); } } } }
-    let cerrar = m.ui().boton("Seguir jugando", rect(o.x + w - 210.0, o.y + h - 60.0, 190.0, 38.0), Estilo::Principal);
+    let cerrar = m.ui().boton("Seguir jugando", rect(o.x + w - 210.0, o.y + h - 60.0, 190.0, 38.0 + if tac { 6.0 } else { 0.0 }), Estilo::Principal);
+    if tac {
+        m.ui().interruptor("De a poco", rect(b.x + 250.0, b.y + 172.0, 142.0, 26.0), &mut a.form.una);
+        // lo que llevas "en el dedo" se muestra arriba, donde la mano no lo tapa
+        if let Some((q, n)) = a.partida.bolsa.cursor { let c = v2(o.x + w - 44.0, o.y + 34.0); m.pintor.circulo(c, 26.0, COBRE.alfa(0.35)); a.dib.icono(&mut m.pintor, q, c, 19.0, 1.0); if !libre { m.pintor.texto_peso(&n.to_string(), c + v2(22.0, 10.0), 9.0, 0.7, CREMA, Alinear::Derecha); } }
+        a.form.espera = 0;
+    }
     let mo = m.mouse();
-    if let Some((q, n)) = a.partida.bolsa.cursor { a.dib.icono(&mut m.pintor, q, mo, 19.0, 1.0); if !libre && n > 1 { m.pintor.texto_peso(&n.to_string(), mo + v2(20.0, 8.0), 9.0, 0.7, CREMA, Alinear::Derecha); } } else if let Some(g) = globo { m.ui().globo(&g); }
+    if tac { if let (Some(g), true) = (globo, a.partida.bolsa.cursor.is_none()) { m.ui().globo(&g); } }
+    else if let Some((q, n)) = a.partida.bolsa.cursor { a.dib.icono(&mut m.pintor, q, mo, 19.0, 1.0); if !libre && n > 1 { m.pintor.texto_peso(&n.to_string(), mo + v2(20.0, 8.0), 9.0, 0.7, CREMA, Alinear::Derecha); } } else if let Some(g) = globo { m.ui().globo(&g); }
     let escribe = m.interfaz.escribiendo();
     if cerrar || m.entrada.pulsada(Tecla::Escape) || (!escribe && (m.entrada.pulsada(Tecla::E) || m.entrada.pulsada(Tecla::I))) {
         if let Some((q, n)) = a.partida.bolsa.cursor.take() { if !libre { let r = a.partida.bolsa.agregar(q, n); if r > 0 { a.partida.bolsa.cursor = Some((q, r)); } } }
@@ -296,6 +321,8 @@ pub fn opciones(a: &mut App, m: &mut Motor) {
     let esc = m.entrada.pulsada(Tecla::Escape);
     let nivel = m.rendimiento.nivel;
     let mut o = a.op.clone();
+    let tac = m.entrada.tactil;
+    let dist = o.calidad(m).0 * 16;
     let mut u = m.ui();
     u.panel(r);
     u.titulo("Opciones", v2(r.x + 32.0, r.y + 28.0), 17.0, Alinear::Izquierda);
@@ -304,18 +331,18 @@ pub fn opciones(a: &mut App, m: &mut Motor) {
     let pc = |v: f32| format!("{:.0} %", v * 100.0);
     u.etiqueta("Imagen", v2(x1, r.y + 76.0), 9.0, Alinear::Izquierda);
     c |= u.interruptor("Calidad automática", rect(x1, r.y + 98.0, w, 28.0), &mut o.auto);
-    if o.auto { u.etiqueta(&format!("Ajustada a tu equipo: nivel {:.0} de 10,", nivel * 10.0), v2(x1, r.y + 142.0), 8.8, Alinear::Izquierda); u.etiqueta(&format!("distancia {} bloques", (6.0 + nivel * 14.0) as i32 * 16), v2(x1, r.y + 160.0), 8.8, Alinear::Izquierda); }
+    if o.auto { u.etiqueta(&format!("Ajustada a tu equipo: nivel {:.0} de 10,", nivel * 10.0), v2(x1, r.y + 142.0), 8.8, Alinear::Izquierda); u.etiqueta(&format!("distancia {dist} bloques"), v2(x1, r.y + 160.0), 8.8, Alinear::Izquierda); }
     else { c |= u.deslizador("Distancia de visión", rect(x1, r.y + 138.0, w, 36.0), &mut o.radio, 4.0, 24.0, 1.0, |v| format!("{:.0} bloques", v * 16.0)); }
     c |= u.deslizador("Campo de visión", rect(x1, r.y + 190.0, w, 36.0), &mut o.fov, 50.0, 110.0, 1.0, |v| format!("{v:.0}°"));
     c |= u.interruptor("Sombras del sol", rect(x1, r.y + 244.0, w, 28.0), &mut o.sombras);
     c |= u.interruptor("Suavizar bordes", rect(x1, r.y + 280.0, w, 28.0), &mut o.suavizar);
-    c |= u.interruptor("Pantalla completa (F11)", rect(x1, r.y + 316.0, w, 28.0), &mut o.completa);
+    if tac { c |= u.interruptor("Salto automático", rect(x1, r.y + 316.0, w, 28.0), &mut o.auto_salto); c |= u.interruptor("Gestos: tocar coloca, mantener rompe", rect(x1, r.y + 352.0, w, 28.0), &mut o.gestos); } else { c |= u.interruptor("Pantalla completa (F11)", rect(x1, r.y + 316.0, w, 28.0), &mut o.completa); }
     u.etiqueta("Sonido y control", v2(x2, r.y + 76.0), 9.0, Alinear::Izquierda);
     c |= u.deslizador("Volumen general", rect(x2, r.y + 98.0, w, 36.0), &mut o.general, 0.0, 1.0, 0.05, pc);
     c |= u.deslizador("Música", rect(x2, r.y + 146.0, w, 36.0), &mut o.musica, 0.0, 1.0, 0.05, pc);
     c |= u.deslizador("Efectos y ambiente", rect(x2, r.y + 194.0, w, 36.0), &mut o.efectos, 0.0, 1.0, 0.05, pc);
-    c |= u.deslizador("Sensibilidad del mouse", rect(x2, r.y + 242.0, w, 36.0), &mut o.sens, 0.1, 3.0, 0.05, pc);
-    c |= u.interruptor("Balanceo al caminar", rect(x2, r.y + 298.0, w, 28.0), &mut o.balanceo);
+    c |= u.deslizador(if tac { "Sensibilidad al mirar" } else { "Sensibilidad del mouse" }, rect(x2, r.y + 242.0, w, 36.0), &mut o.sens, 0.1, 3.0, 0.05, pc);
+    if tac { c |= u.deslizador("Tamaño de los botones", rect(x2, r.y + 290.0, w, 36.0), &mut o.botones, 0.8, 1.3, 0.05, pc); c |= u.interruptor("Modo zurdo", rect(x2, r.y + 352.0, w, 28.0), &mut o.zurdo); } else { c |= u.interruptor("Balanceo al caminar", rect(x2, r.y + 298.0, w, 28.0), &mut o.balanceo); }
     let listo = u.boton("Listo", rect(r.x + 32.0, r.abajo() - 74.0, 636.0, 46.0), Estilo::Principal) || esc;
     a.op = o;
     if c { let op = a.op.clone(); op.aplicar(m); }
@@ -336,6 +363,7 @@ pub fn aviso(a: &mut App, m: &mut Motor) {
     let t = m.pintor.tamano();
     let k = a.aviso.1.min(0.4) / 0.4;
     let w = m.pintor.fuente.medir(&a.aviso.0, 10.0) + 36.0;
-    m.pintor.caja_redonda(rect((t.x - w) / 2.0, 74.0, w, 34.0), 10.0, Color::hex(0x101d23).alfa(0.88 * k));
-    m.pintor.texto(&a.aviso.0, v2(t.x / 2.0, 86.0), 10.0, CREMA.alfa(k), Alinear::Centro);
+    let y = if m.entrada.tactil { 14.0 } else { 74.0 };
+    m.pintor.caja_redonda(rect((t.x - w) / 2.0, y, w, 34.0), 10.0, Color::hex(0x101d23).alfa(0.88 * k));
+    m.pintor.texto(&a.aviso.0, v2(t.x / 2.0, y + 12.0), 10.0, CREMA.alfa(k), Alinear::Centro);
 }

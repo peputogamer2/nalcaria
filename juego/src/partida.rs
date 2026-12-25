@@ -1,5 +1,5 @@
 //! Una partida en curso: mundo, jugador, bolsa, hora y lo que pasa al romper y colocar.
-use crate::{bloques::*, dibujo::*, genera::{Generador, MAR}, guardado::*, inventario::*, jugador::*, mundo::Mundo, sonidos::Sonidos, Opciones};
+use crate::{bloques::*, dibujo::*, genera::{Generador, MAR}, guardado::*, inventario::*, jugador::*, mundo::Mundo, sonidos::Sonidos, tactil::Mando, Opciones};
 use puelche::prelude::*;
 use std::path::PathBuf;
 
@@ -69,7 +69,7 @@ impl Partida {
             self.chispas.push(Chispa { p: v3(c[0] as f32, c[1] as f32, c[2] as f32) + r, v: (r - v3(0.5, 0.2, 0.5)) * 3.6 + v3(0.0, 1.4, 0.0), vida: z.entre(0.4, 0.9), tam: z.entre(0.03, 0.075), c: c0 });
         }
     }
-    pub fn actualizar(&mut self, m: &mut Motor, dib: &Dibujante, son: &mut Sonidos, op: &Opciones, control: bool, activa: bool) {
+    pub fn actualizar(&mut self, m: &mut Motor, dib: &Dibujante, son: &mut Sonidos, op: &Opciones, c: Mando, activa: bool) {
         let dt = m.dt;
         self.mundo.actualizar(self.jug.caja.pies, dt, &dib.ind);
         if self.menu { self.lista = true; self.jug.giro += dt * 0.035; self.jug.inc = -0.13; self.fov = 65.0; return; }
@@ -90,15 +90,14 @@ impl Partida {
         self.guardado += dt;
         if self.guardado > 60.0 { self.guardado = 0.0; self.guardar(); }
         let e = &m.entrada;
-        let mut o = Orden::default();
-        if control {
-            let s = 0.0022 * op.sens;
-            self.jug.giro = (self.jug.giro + e.mov.x * s).rem_euclid(std::f32::consts::TAU);
-            self.jug.inc = (self.jug.inc - e.mov.y * s).clamp(-1.55, 1.55);
-            o = Orden { lado: e.eje(Tecla::A, Tecla::D), frente: e.eje(Tecla::S, Tecla::W), salto: e.baja(Tecla::Espacio), salto_nuevo: e.pulsada(Tecla::Espacio), abajo: e.baja(Tecla::Mayus), correr: e.baja(Tecla::Control) || e.baja(Tecla::R), volar: e.pulsada(Tecla::F) };
+        self.jug.auto_salto = op.auto_salto;
+        let o = Orden { lado: c.lado, frente: c.frente, salto: c.salto, salto_nuevo: c.salto_nuevo, abajo: c.abajo, correr: c.correr, volar: c.volar };
+        {
+            self.jug.giro = (self.jug.giro + c.mira.x).rem_euclid(std::f32::consts::TAU);
+            self.jug.inc = (self.jug.inc - c.mira.y).clamp(-1.55, 1.55);
             let antes = self.bolsa.mano;
             if e.rueda != 0.0 { self.bolsa.mano = (self.bolsa.mano as i32 - e.rueda.signum() as i32).rem_euclid(9) as usize; }
-            for i in 0..9 { if e.pulsada(Tecla::TODAS[Tecla::N1 as usize + i]) { self.bolsa.mano = i; } }
+            if let Some(i) = c.casilla { self.bolsa.mano = i; }
             if self.bolsa.mano != antes { self.cambio_mano = 0.0; m.audio.tocar(&son.encima, Bus::Interfaz, 0.8, 1.0); }
         }
         let s = self.jug.mover(&self.mundo, o, dt);
@@ -110,7 +109,7 @@ impl Partida {
         self.fov += (meta - self.fov) * (1.0 - (-9.0 * dt).exp());
         self.golpe = (self.golpe - dt * 4.5).max(0.0);
         self.cambio_mano += dt;
-        self.apuntar(m, dib, son, control, dt);
+        self.apuntar(m, dib, son, c, dt);
         self.escuchar(m, son, dt);
     }
     fn escuchar(&mut self, m: &Motor, son: &mut Sonidos, dt: f32) {
@@ -135,18 +134,17 @@ impl Partida {
         }
         self.chispas.retain(|c| c.vida > 0.0);
     }
-    fn apuntar(&mut self, m: &mut Motor, dib: &Dibujante, son: &mut Sonidos, control: bool, dt: f32) {
+    fn apuntar(&mut self, m: &mut Motor, dib: &Dibujante, son: &mut Sonidos, c: Mando, dt: f32) {
         self.mira = rayo(self.jug.ojo(), self.jug.dir(), ALCANCE, |x, y, z| tocable(self.mundo.leer(x, y, z)));
         self.espera -= dt;
-        let e = &m.entrada;
-        let Some(i) = self.mira.filter(|_| control) else { self.progreso = 0.0; return };
+        let Some(i) = self.mira else { self.progreso = 0.0; return };
         let [x, y, z] = i.celda;
         let b = self.mundo.leer(x, y, z);
         let centro = v3(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5);
-        if e.boton_pulsado(Boton::Medio) { if self.libre { self.bolsa.traer(b, MAX); self.cambio_mano = 0.0; } else if let Some(k) = self.bolsa.p[..9].iter().position(|p| p.is_some_and(|q| q.0 == b)) { self.bolsa.mano = k; self.cambio_mano = 0.0; } }
-        if (e.boton(Boton::Izquierdo) || e.boton_pulsado(Boton::Izquierdo)) && def(b).dureza >= 0.0 {
+        if c.tomar { if self.libre { self.bolsa.traer(b, MAX); self.cambio_mano = 0.0; } else if let Some(k) = self.bolsa.p[..9].iter().position(|p| p.is_some_and(|q| q.0 == b)) { self.bolsa.mano = k; self.cambio_mano = 0.0; } }
+        if (c.romper || c.romper_nuevo) && def(b).dureza >= 0.0 {
             if self.picando != i.celda { self.picando = i.celda; self.progreso = 0.0; self.reloj_golpe = 0.0; }
-            let nuevo = e.boton_pulsado(Boton::Izquierdo);
+            let nuevo = c.romper_nuevo;
             let rompe = if self.libre { nuevo || self.espera <= 0.0 } else {
                 self.progreso += dt / (def(b).dureza * if self.jug.ojos_en_agua { 2.0 } else { 1.0 }).max(0.04);
                 self.reloj_golpe -= dt;
@@ -163,7 +161,8 @@ impl Partida {
                 self.progreso = 0.0; self.golpe = 1.0; self.espera = if nuevo { 0.32 } else { 0.14 };
             }
         } else { self.progreso = 0.0; }
-        if e.boton_pulsado(Boton::Derecho) || (e.boton(Boton::Derecho) && self.espera <= 0.0) {
+        if c.colocar_nuevo || (c.colocar && self.espera <= 0.0) {
+            let nuevo = c.colocar_nuevo;
             let Some(q) = self.bolsa.actual() else { return };
             let c = if reemplazable(b) { i.celda } else { [x + i.cara[0], y + i.cara[1], z + i.cara[2]] };
             let ahi = self.mundo.leer(c[0], c[1], c[2]);
@@ -173,7 +172,7 @@ impl Partida {
             self.mundo.poner(&[(c, q)]);
             son.tocar(&m.audio, def(q).mat, v3(c[0] as f32 + 0.5, c[1] as f32 + 0.5, c[2] as f32 + 0.5), 0.7);
             if !self.libre { self.bolsa.gastar(); }
-            self.golpe = 1.0; self.espera = if e.boton_pulsado(Boton::Derecho) { 0.32 } else { 0.16 };
+            self.golpe = 1.0; self.espera = if nuevo { 0.32 } else { 0.16 };
         }
     }
     pub fn dibujar(&mut self, m: &mut Motor, dib: &mut Dibujante, op: &Opciones, cal: Calidad) {

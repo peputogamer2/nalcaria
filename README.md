@@ -32,6 +32,18 @@ cargo build --release -p nalcaria   # deja el .exe en target/release
 
 **Libre** tiene todos los bloques sin límite. En **Exploración** se juntan materiales y se transforman en el taller.
 
+## Android
+
+`Nalcaria.apk` funciona en Android 8 o superior con OpenGL ES 3. Se arma con `android/compilar.sh` (en Linux, sin Android Studio ni NDK).
+
+- **Palanca izquierda:** caminar; empujarla a fondo hacia adelante, correr.
+- **Deslizar en cualquier otro lado:** mirar. También se puede apuntar arrastrando desde los botones Romper y Colocar.
+- **Opciones:** tamaño de botones, modo zurdo, salto automático y gestos (tocar coloca, mantener rompe).
+
+La llave de firma no está en el repo. Sin ella no se puede publicar una actualización que se instale encima.
+
+Para probar los controles táctiles en Linux: `PUELCHE_TACTIL=1 PUELCHE_GLES=1 cargo run --release -p nalcaria`.
+
 ## Dónde está cada cosa
 
 | Quiero cambiar… | Archivo en `juego/src` |
@@ -43,6 +55,7 @@ cargo build --release -p nalcaria   # deja el .exe en target/release
 | Luz, agua, cielo, sombras | `dibujo.rs` |
 | Sonidos y música | `sonidos.rs` |
 | Menús e inventario | `pantallas.rs` |
+| Controles táctiles | `tactil.rs` |
 
 Los bloques nuevos se agregan **al final** de la lista en `bloques.rs`: las partidas guardan su número de orden.
 

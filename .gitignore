@@ -1,4 +1,5 @@
 /target
 /partidas
 *.png
+!/android/res/**/*.png
 !/docs/*.png

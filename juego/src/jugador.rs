@@ -4,7 +4,7 @@ use puelche::prelude::*;
 
 pub const ALTO: f32 = 1.75;
 #[derive(Clone)]
-pub struct Jugador { pub caja: Caja, pub v: Vec3, pub giro: f32, pub inc: f32, pub vuela: bool, pub suelo: bool, pub en_agua: bool, pub ojos_en_agua: bool, pub agachado: bool, pub corre: bool, ojo: f32, pub paso: f32, ultimo_salto: f32, pub velocidad_vuelo: f32 }
+pub struct Jugador { pub caja: Caja, pub v: Vec3, pub giro: f32, pub inc: f32, pub vuela: bool, pub suelo: bool, pub en_agua: bool, pub ojos_en_agua: bool, pub agachado: bool, pub corre: bool, ojo: f32, pub paso: f32, ultimo_salto: f32, pub velocidad_vuelo: f32, pub auto_salto: bool }
 /// Teclas ya traducidas a intenciones; separarlo del teclado permite probarlo.
 #[derive(Default, Clone, Copy)]
 pub struct Orden { pub lado: f32, pub frente: f32, pub salto: bool, pub salto_nuevo: bool, pub abajo: bool, pub correr: bool, pub volar: bool }
@@ -12,7 +12,7 @@ pub struct Orden { pub lado: f32, pub frente: f32, pub salto: bool, pub salto_nu
 pub struct Suceso { pub paso: bool, pub aterriza: f32, pub entra_agua: bool }
 
 impl Jugador {
-    pub fn nuevo(p: Vec3) -> Jugador { Jugador { caja: Caja { pies: p, ancho: 0.6, alto: ALTO }, v: Vec3::CERO, giro: 0.0, inc: 0.0, vuela: false, suelo: false, en_agua: false, ojos_en_agua: false, agachado: false, corre: false, ojo: 1.6, paso: 0.0, ultimo_salto: 9.0, velocidad_vuelo: 11.0 } }
+    pub fn nuevo(p: Vec3) -> Jugador { Jugador { caja: Caja { pies: p, ancho: 0.6, alto: ALTO }, v: Vec3::CERO, giro: 0.0, inc: 0.0, vuela: false, suelo: false, en_agua: false, ojos_en_agua: false, agachado: false, corre: false, ojo: 1.6, paso: 0.0, ultimo_salto: 9.0, velocidad_vuelo: 11.0, auto_salto: false } }
     pub fn ojo(&self) -> Vec3 { self.caja.pies + v3(0.0, self.ojo, 0.0) }
     pub fn dir(&self) -> Vec3 { Vec3::desde_angulos(self.giro, self.inc) }
     pub fn mover(&mut self, m: &Mundo, o: Orden, dt: f32) -> Suceso {
@@ -62,6 +62,15 @@ impl Jugador {
         // salir del agua: un empujón al topar con la orilla
         if self.en_agua && c.pared && o.salto { self.v.y = self.v.y.max(7.0); }
         if c.suelo || c.techo { self.v.y = 0.0; }
+        // salto automático: solo si al frente hay exactamente un escalón con espacio arriba
+        if self.auto_salto && c.pared && c.suelo && !self.vuela && !self.en_agua && !self.agachado && d.largo() > 0.3 {
+            let u = d.unitario();
+            let mut arriba = self.caja;
+            arriba.pies.y = self.caja.pies.y.floor() + 1.05;
+            let recto = !arriba.choca(&sol);
+            arriba.pies += u * 0.45;
+            if recto && !arriba.choca(&sol) { self.v.y = 8.6; }
+        }
         if c.suelo && !self.suelo && caida < -7.0 { s.aterriza = -caida; }
         if c.suelo && self.vuela && o.abajo { self.vuela = false; }
         self.suelo = c.suelo;
@@ -102,6 +111,12 @@ mod pruebas {
         let alto = j.caja.pies.y;
         correr(&m, &mut j, Orden::default(), 3.0);
         assert!((j.caja.pies.y - alto).abs() < 2.0); // flota sin caerse
+    }
+    #[test]
+    fn salto_automatico_sube_cerros() {
+        let recorrido = |auto: bool| { let (m, mut j) = mundo(); j.auto_salto = auto; correr(&m, &mut j, Orden::default(), 1.0); let p = j.caja.pies; let mut max = 0f32; for k in 0..8 { j.caja.pies = p; j.giro = k as f32 * 0.7854; correr(&m, &mut j, Orden { frente: 1.0, ..Default::default() }, 4.0); max += v2(j.caja.pies.x - p.x, j.caja.pies.z - p.z).largo(); } max };
+        let (sin, con) = (recorrido(false), recorrido(true));
+        assert!(con > sin + 8.0, "con {con} sin {sin}");
     }
     #[test]
     fn nunca_queda_dentro_de_un_bloque() {
