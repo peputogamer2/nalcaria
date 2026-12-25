@@ -1,5 +1,32 @@
 [
  {
+  "tag_name": "v0.3.0",
+  "body": "- Más de 300 objetos con forma propia: puertas que se abren, portones, cercos, ventanas, escaleras, losas, tejados y muebles.\n- Los muebles sirven: duerme en la cama, siéntate, guarda en baúles, lee, prende la tele o la radio, toca guitarra.\n- Electrodomésticos y cocina: tostador de pan de lata, cocina a leña y a gas, horno de barro, hervidor, juguera, lavadora y refrigerador.\n- Cultivos que crecen, según la zona: choclo, papa, tomate, zapallo, porotos, ají, frutilla, quínoa y trigo.\n- Comida chilena: pastel de choclo, humitas, curanto, milcao, cazuela, porotos con riendas, completo, kuchen y más.\n- Animales de granja: dales trigo para que críen, esquila, ordeña, junta huevos o consigue carne.\n- Pueblos rehechos y amoblados: casonas con corredor en el centro, tejuela en el sur, adobe en el norte y lata de color en la Patagonia.\n- F3 cambia la vista: ahora te ves como huaso, con chupalla y manta. En el celular hay un botón.\n- Celular: círculo bajo el dedo que se llena al romper, botón de correr, tres modos de control e inventario a pantalla completa.\n- Lava de verdad en las cuevas, en vez de la roca ardiente.\n- Los mundos nuevos parten en la naturaleza. Si quieres, puedes empezar en un pueblo.",
+  "published_at": "2026-12-25T03:32:39Z",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "Nalcaria-Launcher.exe",
+    "size": 621568,
+    "digest": "sha256:61a9fd4efbc407db240dc279941b8f869d67732c99f9f1151534cb58e608d9e5",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.3.0/Nalcaria-Launcher.exe"
+   },
+   {
+    "name": "Nalcaria.apk",
+    "size": 1336085,
+    "digest": "sha256:8c720a83628f230ea365bec581cf72c9cf7c018577f7715fbe7233d78beea67e",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.3.0/Nalcaria.apk"
+   },
+   {
+    "name": "Nalcaria.exe",
+    "size": 1506816,
+    "digest": "sha256:0122374b18d4aa9886d2986296cddf49f77e7aedfcab29a3dbd8c2f83b12304a",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.3.0/Nalcaria.exe"
+   }
+  ]
+ },
+ {
   "tag_name": "v0.2.1",
   "body": "- El juego y el launcher ya encuentran las versiones publicadas y se actualizan desde GitHub.",
   "published_at": "2026-12-25T02:25:16Z",
