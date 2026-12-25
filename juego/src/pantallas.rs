@@ -54,6 +54,7 @@ pub fn inicio(a: &mut App, m: &mut Motor) {
             m.pintor.texto(concat!("Versión ", env!("CARGO_PKG_VERSION"), " · motor Puelche"), v2(58.0, t.y - 36.0), 8.0, CREMA.alfa(0.45), Alinear::Izquierda);
         }
     }
+    if a.pantalla == Pantalla::Inicio { actualizacion(a, m); }
     if esc && a.pantalla != Pantalla::Jugando { a.pantalla = Pantalla::Inicio; a.form.borrar = None; }
 }
 fn mundos(a: &mut App, m: &mut Motor) {
@@ -134,6 +135,18 @@ fn nuevo(a: &mut App, m: &mut Motor) {
         a.pantalla = Pantalla::Jugando;
     }
 }
+/// Tarjeta con la versión nueva, abajo a la derecha del menú.
+fn actualizacion(a: &mut App, m: &mut Motor) {
+    let Some(v) = a.act.nuevas.first() else { return };
+    let (n, t, tactil) = (v.numero().to_string(), m.pintor.tamano(), m.entrada.tactil);
+    let r = rect(t.x - 390.0, t.y - 142.0, 362.0, 114.0);
+    m.ui().panel(r);
+    m.pintor.texto_peso(&format!("Hay una versión nueva: {n}"), v2(r.x + 20.0, r.y + 20.0), 11.5, 0.6, CREMA, Alinear::Izquierda);
+    if !tactil { m.pintor.texto("Abre el launcher para actualizar", v2(r.x + 20.0, r.y + 48.0), 9.0, CREMA.alfa(0.7), Alinear::Izquierda); }
+    else if let Some(k) = a.act.avance() { let b = rect(r.x + 20.0, r.y + 62.0, r.w - 40.0, 10.0); m.pintor.caja_redonda(b, 5.0, CREMA.alfa(0.15)); m.pintor.caja_redonda(rect(b.x, b.y, (b.w * k).max(10.0), b.h), 5.0, COBRE); m.pintor.texto(&format!("Descargando {:.0} %", k * 100.0), v2(b.x, b.y + 18.0), 8.4, CREMA.alfa(0.7), Alinear::Izquierda); }
+    else { let y = if a.act.aviso.is_empty() { 50.0 } else { m.pintor.texto(&a.act.aviso, v2(r.x + 20.0, r.y + 40.0), 8.2, COBRE, Alinear::Izquierda); 60.0 }; if m.ui().boton("Actualizar", rect(r.x + 20.0, r.y + y, 158.0, 44.0), Estilo::Principal) { a.act.instalar(); } }
+    if (!tactil || a.act.avance().is_none()) && m.ui().boton("Ver novedades", if tactil { rect(r.x + 188.0, r.y + if a.act.aviso.is_empty() { 50.0 } else { 60.0 }, 154.0, 44.0) } else { rect(r.x + 20.0, r.y + 68.0, 160.0, 34.0) }, Estilo::Normal) { a.form.baja = 0.0; a.pantalla = Pantalla::Novedades; }
+}
 /// Novedades de cada versión, tomadas de `NOVEDADES.md`.
 fn novedades(a: &mut App, m: &mut Motor) {
     let t = m.pintor.tamano();
@@ -144,7 +157,8 @@ fn novedades(a: &mut App, m: &mut Motor) {
     a.form.baja -= desliza(m, z);
     m.pintor.recortar(Some(z));
     let (mut y, w) = (z.y + 4.0 - a.form.baja, z.w - 34.0);
-    for l in include_str!("../../NOVEDADES.md").lines() {
+    let nuevas: String = a.act.nuevas.iter().map(|v| format!("# {} · disponible\n{}\n\n", v.numero(), v.notas)).collect();
+    for l in nuevas.lines().chain(include_str!("../../NOVEDADES.md").lines()) {
         if let Some(v) = l.strip_prefix("# ") { m.pintor.texto_peso(&format!("Versión {v}"), v2(z.x + 8.0, y + 6.0), 12.5, 0.6, COBRE, Alinear::Izquierda); y += 32.0; }
         else if let Some(x) = l.strip_prefix("- ") { m.pintor.circulo(v2(z.x + 13.0, y + 5.0), 2.4, COBRE); y += m.pintor.parrafo(x, v2(z.x + 26.0, y), 9.4, w, CREMA) + 7.0; }
         else { y += 12.0; }

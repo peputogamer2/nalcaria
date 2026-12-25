@@ -1,0 +1,12 @@
+[package]
+name = "lanzador"
+version = "0.2.0"
+edition = "2021"
+description = "Launcher de Nalcaria: descarga, actualiza y abre cualquier versión"
+
+[[bin]]
+name = "Nalcaria-Launcher"
+path = "src/main.rs"
+
+[dependencies]
+puelche = { path = "../../puelche/motor" }

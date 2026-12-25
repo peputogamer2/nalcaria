@@ -1,14 +1,22 @@
-# Puelche y Nalcaria
+# Nalcaria
 
-- **`motor/`** es Puelche: un motor de juegos 2D y 3D en Rust, hecho desde cero y sin dependencias. Se puede usar en otros proyectos: ver [motor/README.md](motor/README.md).
-- **`juego/`** es Nalcaria: un sandbox de cubos original, con bloques, arte, biomas y música propios, inspirado en los paisajes de Chile.
+Un sandbox de cubos original, con bloques, arte, biomas, pueblos y música propios, inspirado en los paisajes de Chile. Está hecho en Rust con **Puelche**, un motor propio sin dependencias externas.
 
 ![Araucanía](docs/araucania.png)
 ![Atardecer en la playa](docs/atardecer.png)
 
+## Descargar
+
+En [Releases](../../releases) están todas las versiones:
+
+- **PC:** baja `Nalcaria-Launcher.exe`. Mantiene el juego al día y permite jugar cualquier versión.
+- **Android 8 o superior:** baja `Nalcaria.apk`. Después se actualiza desde el mismo juego.
+
+Los cambios de cada versión están en [NOVEDADES.md](NOVEDADES.md).
+
 ## Jugar y compilar
 
-Necesitas [Rust](https://rustup.rs). En esta carpeta:
+Necesitas [Rust](https://rustup.rs) y el motor Puelche en la carpeta de al lado (`../puelche`); el motor no está en este repositorio. En esta carpeta:
 
 ```
 cargo run --release -p nalcaria     # jugar
@@ -30,7 +38,13 @@ cargo build --release -p nalcaria   # deja el .exe en target/release
 | E | Inventario |
 | F2 / F3 / F11 | Captura / rendimiento / pantalla completa |
 
-**Libre** tiene todos los bloques sin límite. En **Exploración** se juntan materiales y se transforman en el taller.
+| Modo | Cómo es |
+|---|---|
+| **Libre** | Todos los bloques sin límite, y se puede volar |
+| **Exploración** | Se juntan materiales y se fabrica en el taller. Sin volar y sin daño |
+| **Supervivencia** | Como Exploración, con vida, hambre, aire, caídas y lava que quema |
+
+Para comer en Supervivencia: elige la comida y usa clic derecho (o toca, en el celular). Con trigo se hace pan, sopaipillas y empanadas.
 
 ## Android
 
@@ -56,9 +70,18 @@ Para probar los controles táctiles en Linux: `PUELCHE_TACTIL=1 PUELCHE_GLES=1 c
 | Sonidos y música | `sonidos.rs` |
 | Menús e inventario | `pantallas.rs` |
 | Controles táctiles | `tactil.rs` |
+| Pueblos y edificios | `aldeas.rs` |
+| Animales y vecinos | `fauna.rs` |
+| Vida y hambre | `vida.rs` |
+| Actualizaciones | `actualiza.rs` y `lanzador/` |
 
 Los bloques nuevos se agregan **al final** de la lista en `bloques.rs`: las partidas guardan su número de orden.
 
 Las partidas quedan en `%APPDATA%\Nalcaria\partidas` (Windows) o `~/.local/share/Nalcaria` (Linux).
 
 `nalcaria --medir 12` mide los fps volando con esa distancia de visión.
+
+## Publicar una versión
+
+1. Sube el número en `juego/Cargo.toml` y agrega sus novedades arriba en `NOVEDADES.md`.
+2. Ejecuta `./publicar.sh` (en Linux). Compila todo, crea la etiqueta y publica el release; los juegos y launchers instalados lo encuentran solos.

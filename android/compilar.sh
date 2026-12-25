@@ -1,10 +1,10 @@
 #!/bin/bash
 # Arma Nalcaria.apk sin Android Studio ni NDK. Uso: android/compilar.sh [salida.apk]
-# Requiere: rustc 1.97 con su código fuente, lld-18, aarch64-linux-gnu-gcc, aapt, zipalign, apksigner, keytool.
+# Requiere: rustc 1.97 con su código fuente, lld-18, aarch64-linux-gnu-gcc, aapt, zipalign, apksigner, keytool, javac y dalvik-exchange (dx).
 # La llave de firma vive fuera del repo; hay que conservarla para poder publicar actualizaciones.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-RAIZ=$PWD; SALIDA=${1:-$RAIZ/target/Nalcaria.apk}; T=$RAIZ/target/apk; LLAVE=${NALCARIA_LLAVE:-$HOME/.nalcaria/llave.jks}; CLAVE_ARCHIVO=${NALCARIA_CLAVE:-$HOME/.nalcaria/clave}
+RAIZ=$PWD; MOTOR=${PUELCHE:-$RAIZ/../puelche/motor}; SALIDA=${1:-$RAIZ/target/Nalcaria.apk}; T=$RAIZ/target/apk; LLAVE=${NALCARIA_LLAVE:-$HOME/.nalcaria/llave.jks}; CLAVE_ARCHIVO=${NALCARIA_CLAVE:-$HOME/.nalcaria/clave}
 export PATH=/usr/lib/rust-1.97/bin:$PATH RUSTC_BOOTSTRAP=1
 rm -rf "$T"; mkdir -p "$T"
 stubs() { # librerías vacías con los símbolos que ofrece Android; las de verdad están en el celular
@@ -25,8 +25,12 @@ for a in $ABIS; do case $a in
   x86_64) stubs "$T/stubs-$a" gcc; compilar x86_64-linux-android X86_64_LINUX_ANDROID $a;;
 esac; done
 [ -n "${SOLO_LIB:-}" ] && exit 0
-aapt package -f -M android/AndroidManifest.xml -S android/res -I ${ANDROID_JAR:-/usr/lib/android-sdk/platforms/android-23/android.jar} -F "$T/base.apk"
-(cd "$T/raiz" && zip -q -9 -r "$T/base.apk" lib)
+JAR=${ANDROID_JAR:-/usr/lib/android-sdk/platforms/android-23/android.jar}
+VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' juego/Cargo.toml | head -1); IFS=. read -r A B C <<< "$VERSION"; CODIGO=$((A * 10000 + B * 100 + C))
+mkdir -p "$T/java"; javac -nowarn -encoding UTF-8 -source 8 -target 8 -bootclasspath "$JAR" -d "$T/java" "$MOTOR"/android/puelche/*.java 2> "$T/javac.txt" || { cat "$T/javac.txt"; exit 1; }
+dalvik-exchange --dex --output="$T/raiz/classes.dex" "$T/java" 2> "$T/dex.txt" || { cat "$T/dex.txt"; exit 1; }
+aapt package -f -M android/AndroidManifest.xml --version-code $CODIGO --version-name "$VERSION" -S android/res -I "$JAR" -F "$T/base.apk"
+(cd "$T/raiz" && zip -q -9 -r "$T/base.apk" lib classes.dex)
 zipalign -f 4 "$T/base.apk" "$T/alineado.apk"
 if [ ! -f "$LLAVE" ]; then
   mkdir -p "$(dirname "$LLAVE")"; head -c 24 /dev/urandom | base64 | tr -d '/+=' > "$CLAVE_ARCHIVO"; chmod 600 "$CLAVE_ARCHIVO"

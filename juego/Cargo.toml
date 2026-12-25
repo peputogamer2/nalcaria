@@ -13,4 +13,4 @@ name = "nalcaria"
 path = "src/main.rs"
 
 [dependencies]
-puelche = { path = "../motor" }
+puelche = { path = "../../puelche/motor" }

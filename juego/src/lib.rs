@@ -1,6 +1,6 @@
 //! Nalcaria: un mundo de cubos original inspirado en los paisajes de Chile, sobre el motor Puelche.
 #![allow(clippy::too_many_arguments)]
-mod aldeas; mod bloques; mod dibujo; mod fauna; mod genera; mod guardado; mod inventario; mod jugador; mod malla; mod mundo; mod partida; mod pantallas; mod sonidos; mod tactil; mod texturas; mod vida;
+mod aldeas; mod bloques; mod dibujo; mod fauna; mod genera; mod guardado; mod inventario; mod jugador; mod malla; mod mundo; mod partida; mod pantallas; mod sonidos; mod tactil; mod texturas; mod actualiza; mod vida;
 
 use dibujo::*;
 use guardado::Ficha;
@@ -58,7 +58,7 @@ impl Opciones {
 pub enum Pantalla { Muerte, Novedades, Inicio, Mundos, Nuevo, Opciones, Jugando, Pausa, Inventario }
 
 pub struct Vista { semilla: u64, x: f32, z: f32, hora: f32, giro: f32, inc: f32, alto: f32, archivo: String }
-pub struct App { pub dib: Dibujante, pub son: sonidos::Sonidos, pub op: Opciones, pub pantalla: Pantalla, pub vuelve: Pantalla, pub partida: Partida, pub form: pantallas::Formulario, pub info: bool, pub aviso: (String, f32), vista: Option<Vista>, pub medir: Option<(f32, u32)>, pub tactil: tactil::Tactil, reloj: Option<std::time::Instant> }
+pub struct App { pub dib: Dibujante, pub son: sonidos::Sonidos, pub op: Opciones, pub pantalla: Pantalla, pub vuelve: Pantalla, pub partida: Partida, pub form: pantallas::Formulario, pub info: bool, pub aviso: (String, f32), vista: Option<Vista>, pub medir: Option<(f32, u32)>, pub tactil: tactil::Tactil, reloj: Option<std::time::Instant>, pub act: actualiza::Actualizador }
 
 impl App {
     pub fn avisar(&mut self, s: impl Into<String>) { self.aviso = (s.into(), 2.6); }
@@ -84,6 +84,7 @@ impl App {
 impl Juego for App {
     fn cuadro(&mut self, m: &mut Motor) {
         self.atajos(m);
+        self.act.actualizar(m.entrada.tactil, m.entrada.foco);
         let jugando = self.pantalla == Pantalla::Jugando;
         // perder el foco pausa el juego, para no volver con el personaje en el fondo del mar
         if jugando && !m.entrada.foco && self.vista.is_none() && self.medir.is_none() { self.pantalla = Pantalla::Pausa; }
@@ -153,7 +154,8 @@ pub fn iniciar() {
         m.audio.musica(Some(son.musica()));
         m.rendimiento.nivel = op.nivel;
         op.aplicar(m);
-        let mut app = App { dib: Dibujante::nuevo()?, son, op, pantalla: Pantalla::Inicio, vuelve: Pantalla::Inicio, partida: Partida::de_menu(), form: Default::default(), info: false, aviso: (String::new(), 0.0), vista, medir: medir.then_some((0.0, 0)), tactil: Default::default(), reloj: None };
+        let mut app = App { dib: Dibujante::nuevo()?, son, op, pantalla: Pantalla::Inicio, vuelve: Pantalla::Inicio, partida: Partida::de_menu(), form: Default::default(), info: false, aviso: (String::new(), 0.0), vista, medir: medir.then_some((0.0, 0)), tactil: Default::default(), reloj: None, act: Default::default() };
+        if app.vista.is_none() && !medir { app.act.revisar(); }
         if let Some(v) = &app.vista { app.partida = Partida::nueva(None, "Vista".into(), v.semilla, partida::Modo::Libre); app.partida.jug.caja.pies = v3(v.x, 100.0, v.z); app.pantalla = Pantalla::Jugando; }
         if medir { app.partida = Partida::nueva(None, "Medir".into(), 11, partida::Modo::Libre); app.partida.jug.caja.pies.y += 25.0; app.partida.jug.vuela = true; app.pantalla = Pantalla::Jugando; }
         Ok(app)

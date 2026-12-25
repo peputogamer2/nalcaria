@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["motor", "juego"]
+members = ["juego", "lanzador"]
 
 [profile.release]
 opt-level = 3
