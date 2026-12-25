@@ -7,12 +7,12 @@ Un sandbox de cubos original, con bloques, arte, biomas, pueblos y música propi
 
 ## Descargar
 
-En [Releases](../../releases) están todas las versiones:
+Siempre la última versión:
 
-- **PC:** baja `Nalcaria-Launcher.exe`. Mantiene el juego al día y permite jugar cualquier versión.
-- **Android 8 o superior:** baja `Nalcaria.apk`. Después se actualiza desde el mismo juego.
+- **PC:** [Nalcaria-Launcher.exe](../../raw/versiones/ultima/Nalcaria-Launcher.exe). Mantiene el juego al día y permite jugar cualquier versión.
+- **Android 8 o superior:** [Nalcaria.apk](../../raw/versiones/ultima/Nalcaria.apk). Después se actualiza desde el mismo juego.
 
-Los cambios de cada versión están en [NOVEDADES.md](NOVEDADES.md).
+Todas las versiones están en la rama [`versiones`](../../tree/versiones), y desde el launcher se puede jugar cualquiera. Los cambios de cada una están en [NOVEDADES.md](NOVEDADES.md).
 
 ## Jugar y compilar
 
@@ -84,4 +84,4 @@ Las partidas quedan en `%APPDATA%\Nalcaria\partidas` (Windows) o `~/.local/share
 ## Publicar una versión
 
 1. Sube el número en `juego/Cargo.toml` y agrega sus novedades arriba en `NOVEDADES.md`.
-2. Ejecuta `./publicar.sh` (en Linux). Compila todo, crea la etiqueta y publica el release; los juegos y launchers instalados lo encuentran solos.
+2. Ejecuta `./publicar.sh` (en Linux). Compila todo y lo sube a la rama `versiones`; los juegos y launchers instalados lo encuentran solos.

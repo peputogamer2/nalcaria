@@ -11,5 +11,8 @@ cp $W/nalcaria.exe $S/Nalcaria.exe; cp $W/Nalcaria-Launcher.exe $S/
 android/compilar.sh $S/Nalcaria.apk
 [ "${1:-}" = --solo-compilar ] && exit 0
 [ -z "$(git status --porcelain)" ] || { echo "Hay cambios sin guardar en git"; exit 1; }
-git tag -f "v$V"; git push origin HEAD "v$V"
-gh release create "v$V" $S/Nalcaria.exe $S/Nalcaria-Launcher.exe $S/Nalcaria.apk --title "Nalcaria $V" --notes-file $S/notas.md
+git push origin HEAD
+R=$(mktemp -d); trap 'git worktree remove --force "$R/v"; rm -rf "$R"' EXIT
+git fetch -q origin versiones && git worktree add -q -B versiones "$R/v" origin/versiones
+python3 android/agregar_version.py "$R/v" "$V" $S
+cd "$R/v"; git add -A; git commit -qm "Nalcaria $V"; git push origin versiones

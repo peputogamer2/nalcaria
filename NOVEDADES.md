@@ -1,3 +1,6 @@
+# 0.2.1
+- El juego y el launcher ya encuentran las versiones publicadas y se actualizan desde GitHub.
+
 # 0.2.0
 - Pueblos en las cuatro zonas de Chile, con iglesia, municipalidad, carabineros, bomberos, liceo y posta. El del centro se inspira en Chiguayante.
 - Vecinos aymara, lickanantay, mapuche y aónikenk, cada uno con su oficio.
