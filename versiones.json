@@ -1,5 +1,56 @@
 [
  {
+  "tag_name": "v0.7.0",
+  "body": "- Llegó el choripán: marraqueta, longaniza asada y pebre. Es la mejor comida del juego\n- Todas las texturas rehechas: baldosa hidráulica, maderas, piedras, hojas, techos, comidas, herramientas y plantas\n- Animales y personas con pelaje, plumas, lana y ropa\n- Al matar un animal o enemigo, lo que suelta queda girando en el suelo y lo recoges al pasar\n- Suelta lo que llevas con Q (Ctrl+Q la pila entera), arrastrándolo fuera de la bolsa o manteniendo el dedo sobre la casilla\n- Mano y objetos en primera persona, con animaciones al pegar, cambiar, colocar y comer\n- Hambre y vida con las reglas de Minecraft: la comida dura harto más y la vida se recupera sola si estás satisfecho\n- Dificultades: Pacífico, Fácil, Normal, Difícil y Hardcore, con una sola vida\n- Nado, escalas, hielo y telarañas con velocidades de Minecraft\n- Pueblos tan separados como las aldeas de Minecraft, solo en mundos nuevos\n- Baúles, barriles y roperos con cosas según la zona, y pirquenes abandonados bajo tierra\n- Semillas y tierra arada con la echona: cosecha y vuelve a plantar\n- Sonidos grabados de verdad para pasos, golpes, animales, puertas, lluvia, truenos, mar, fuego y cuevas\n- Música nueva: once temas propios de piano, cuerdas y cajita de música, y ocho grabados que regalaron sus autores\n- Cielo nocturno sin líneas ni cuadrados\n- Opciones para apagar las indicaciones de supervivencia y para conservar la bolsa al morir\n- La app de servidores permite elegir la dificultad",
+  "published_at": "2026-12-25T07:46:32Z",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "Nalcaria-Launcher.exe",
+    "size": 665600,
+    "digest": "sha256:7f3d87d4300edb7c6a15fca5421dc08b86cae08489956815b4c84cb1d62bf699",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.0/Nalcaria-Launcher.exe"
+   },
+   {
+    "name": "Nalcaria-Servidor-linux",
+    "size": 2732000,
+    "digest": "sha256:93bbeb24cfa843df8c93ed423c9dabd441197fce49001ec5a2b8f21e95c3d099",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.0/Nalcaria-Servidor-linux"
+   },
+   {
+    "name": "Nalcaria-Servidor.exe",
+    "size": 1586176,
+    "digest": "sha256:ed6263fa0e3bd0f5606022fb0d366cd6be1e9f28af928f05fa0353f53a51f408",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.0/Nalcaria-Servidor.exe"
+   },
+   {
+    "name": "Nalcaria.apk",
+    "size": 15807451,
+    "digest": "sha256:dcd0b1d2f6fc3a4cd416467b242ae8748afb623cceb88d7202b0e556bc4e89f4",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.0/Nalcaria.apk"
+   },
+   {
+    "name": "Nalcaria.exe",
+    "size": 9957376,
+    "digest": "sha256:6c44d3fe93babbc57cbb26892c457f6156c05c791a9c96a9fd61594cb4f8747e",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.0/Nalcaria.exe"
+   },
+   {
+    "name": "juego-arm64-b1.so",
+    "size": 9284672,
+    "digest": "sha256:a2b353d03d07acd2b7cf70556c91a423775584d2ab0f6eacfb690a6f6c5903ae",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.0/juego-arm64-b1.so"
+   },
+   {
+    "name": "juego-armv7-b1.so",
+    "size": 8888552,
+    "digest": "sha256:020c956a950f9d56a3585e3214713df277e8c307c19bbb72dead4ff921cfb697",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.7.0/juego-armv7-b1.so"
+   }
+  ]
+ },
+ {
   "tag_name": "v0.6.0",
   "body": "- Multijugador: juega en la red de tu casa con «Abrir a la red» en la pausa, o entra a cualquier servidor por su dirección.\n- App para hostear: se abre desde el launcher, con ajustes, clave, lista de jugadores y órdenes. También hay versión sin ventana para un servidor Linux arrendado.\n- Nombres de jugador, chat con la T, lista de conectados con Tab y peleas entre jugadores.\n- Agua y lava como en Minecraft: fuentes y corrientes que bajan, se secan si cortas la fuente y hacen piedra u obsidiana al juntarse. Llévalas en un balde.\n- La arena y el ripio caen, y las hojas se pudren si talas el árbol.\n- El bloque se va agrietando mientras lo rompes.\n- Tronadura, tronadura de Chuqui y la Furia del Cherufe, que deja un cráter enorme y casi no se puede conseguir. Se encienden con el chispero.\n- Barrio alto en más pueblos, con dos a cuatro casas y cuatro estilos: moderna, georgiana, casona patronal y refugio de montaña.\n- Los vecinos entran caminando a su casa. Si les rompes la cama, se levantan y buscan otra.\n- De noche los vecinos se ven mejor: ahora les llega la luz de los faroles.\n- La mayoría de los vecinos es del pueblo originario de cada zona.\n- Las sillas recuperaron su respaldo: tenían mal puesta la textura.",
   "published_at": "2026-12-25T06:22:42Z",
