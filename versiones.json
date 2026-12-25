@@ -1,5 +1,44 @@
 [
  {
+  "tag_name": "v0.4.0",
+  "body": "- Llueve y nieva de verdad según la zona: Chiloé pasa mojado, Atacama casi nunca. Hay truenos, y bajo techo no te mojas.\n- La nieve cae en capas que se juntan en el suelo y se derriten donde hace calor.\n- Vecinos nuevos: venezolanos, haitianos, peruanos, colombianos y chilenos, además de los pueblos originarios. Háblales con clic derecho.\n- Barrio alto: algunos pueblos tienen un condominio cerrado con mansiones, piscina y cuicos.\n- Puertas despejadas: las casas del centro ahora miran a la calle.\n- Mandos de Xbox, PlayStation y Switch, en PC y celular, también en los menús y el inventario.\n- Cambia todos los controles en Opciones, e invierte los clics si quieres.\n- F5 cambia la vista y F3 muestra rendimiento, posición, clima y un gráfico de cuadros.\n- Celular: desde esta versión el juego se actualiza solo y se reinicia, sin instalar otro APK. El botón de correr va sobre la palanca, como en Bedrock.\n- El launcher también se actualiza solo.",
+  "published_at": "2026-12-25T04:55:31Z",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "Nalcaria-Launcher.exe",
+    "size": 651264,
+    "digest": "sha256:2837f7e28149d3f19660da14a14011f5d7dcf46d65b4df44c3da09f33460f86e",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.4.0/Nalcaria-Launcher.exe"
+   },
+   {
+    "name": "Nalcaria.apk",
+    "size": 1430491,
+    "digest": "sha256:3df3f6ef5ad46f8cdffbbf308d3875fe1723972087fe0bde6207f69b9b9e7cd4",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.4.0/Nalcaria.apk"
+   },
+   {
+    "name": "Nalcaria.exe",
+    "size": 1614336,
+    "digest": "sha256:da817e237d2bb7239863c7c50fbc08f7b53aac6d7b3652ff14312843e6b337fa",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.4.0/Nalcaria.exe"
+   },
+   {
+    "name": "juego-arm64-b1.so",
+    "size": 1377544,
+    "digest": "sha256:d8a57b73667d436849623dd49200091e3b92e5f46fb26b27ac101d5396e3ffe5",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.4.0/juego-arm64-b1.so"
+   },
+   {
+    "name": "juego-armv7-b1.so",
+    "size": 1060668,
+    "digest": "sha256:6d1ace4a93681e1223c7428390f11c478589aca1994604982de28506950e6dd5",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.4.0/juego-armv7-b1.so"
+   }
+  ]
+ },
+ {
   "tag_name": "v0.3.0",
   "body": "- Más de 300 objetos con forma propia: puertas que se abren, portones, cercos, ventanas, escaleras, losas, tejados y muebles.\n- Los muebles sirven: duerme en la cama, siéntate, guarda en baúles, lee, prende la tele o la radio, toca guitarra.\n- Electrodomésticos y cocina: tostador de pan de lata, cocina a leña y a gas, horno de barro, hervidor, juguera, lavadora y refrigerador.\n- Cultivos que crecen, según la zona: choclo, papa, tomate, zapallo, porotos, ají, frutilla, quínoa y trigo.\n- Comida chilena: pastel de choclo, humitas, curanto, milcao, cazuela, porotos con riendas, completo, kuchen y más.\n- Animales de granja: dales trigo para que críen, esquila, ordeña, junta huevos o consigue carne.\n- Pueblos rehechos y amoblados: casonas con corredor en el centro, tejuela en el sur, adobe en el norte y lata de color en la Patagonia.\n- F3 cambia la vista: ahora te ves como huaso, con chupalla y manta. En el celular hay un botón.\n- Celular: círculo bajo el dedo que se llena al romper, botón de correr, tres modos de control e inventario a pantalla completa.\n- Lava de verdad en las cuevas, en vez de la roca ardiente.\n- Los mundos nuevos parten en la naturaleza. Si quieres, puedes empezar en un pueblo.",
   "published_at": "2026-12-25T03:32:39Z",
