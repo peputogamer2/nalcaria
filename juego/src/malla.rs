@@ -65,6 +65,7 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
     // para la luz también tapan los tejados y las losas, aunque no llenen su celda
     static SOMBRA: std::sync::LazyLock<[bool; TIPOS]> = std::sync::LazyLock::new(|| std::array::from_fn(|i| opaco(i as Bloque) || muebles::de_obra(i as Bloque)));
     let (tapa, sombra): (&[bool; TIPOS], &[bool; TIPOS]) = (&TAPA, &SOMBRA);
+    let fichas = fichas();
     // solo se trabaja hasta la altura ocupada
     let tope = v.b.iter().map(|b| (b.len() / 256).max(1) - 1).max().unwrap(); // cada columna llega solo hasta su último bloque
     let alto = (tope + 2).min(ALTO);
@@ -85,7 +86,7 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
             let i = (y - 1) * CAPA + c;
             let q = m.b[i];
             if q != AIRE && sombra[tipo(q) as usize] { break; }
-            if q != AIRE && (q == AGUA || def(q).forma == Figura::Hoja) { n = n.saturating_sub(1); }
+            if q != AIRE && (q == AGUA || fichas[tipo(q) as usize].forma == Figura::Hoja) { n = n.saturating_sub(1); }
             if n == 0 { break; }
             m.cielo[i] = n;
             y -= 1;
@@ -105,9 +106,19 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
     } }
     propagar(&m.b, &mut m.cielo, &mut m.cola, &mut m.cola2, alto, sombra);
     m.cola.clear();
-    for (i, q) in m.b.iter().enumerate() { if *q == AIRE { continue; } let n = luz(*q); if n > 0 { m.luz[i] = n; m.cola.push(i as u32); } }
+    let mut hay_obra = false;
+    for (i, q) in m.b.iter().enumerate() { if *q == AIRE { continue; } let k = tipo(*q) as usize; hay_obra |= sombra[k] && !tapa[k]; if fichas[k].luz == 0 { continue; } let n = luz(*q); if n > 0 { m.luz[i] = n; m.cola.push(i as u32); } }
     propagar(&m.b, &mut m.luz, &mut m.cola, &mut m.cola2, alto, sombra);
 
+    // un tejado o una losa no llena su celda: lo que la toca se ilumina con la luz de alrededor, no en negro
+    let mut prestada: Vec<(usize, u8, u8)> = vec![];
+    if hay_obra { for (i, q) in m.b.iter().enumerate() {
+        if *q == AIRE || tapa[tipo(*q) as usize] || !sombra[tipo(*q) as usize] { continue; }
+        let (mut a, mut b) = (0, 0);
+        for d in [1isize, -1, L as isize, -(L as isize), CAPA as isize, -(CAPA as isize)] { let j = i as isize + d; if j < 0 { continue; } match m.cielo.get(j as usize) { Some(c) => { a = a.max(*c); b = b.max(m.luz[j as usize]); } None => a = 15 } }
+        prestada.push((i, a, b));
+    } }
+    for (i, a, b) in prestada { m.cielo[i] = a; m.luz[i] = b; }
     let mut s = Triangulos { solido: Vec::with_capacity(8192), ..Default::default() };
     let (b, cielo, brillo) = (&m.b, &m.cielo, &m.luz);
     // fuera por arriba hay cielo abierto; por abajo, nada
@@ -131,7 +142,9 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
             let i = (y * CAPA + (z + 16) * L + x + 16) as isize;
             let q = b[i as usize];
             if q == AIRE { continue; }
-            let d = def(q);
+            let d = &fichas[tipo(q) as usize];
+            // enterrado por los seis lados: no hay nada que dibujar
+            if d.forma == Figura::Cubo && y > 0 && y + 1 < alto { let i = i as usize; if [i + 1, i - 1, i + L, i - L, i + CAPA, i - CAPA].iter().all(|j| tapa[tipo(b[*j]) as usize]) { continue; } }
             let tinte = if d.tinte { v.tinte[z * 16 + x] } else { 0xffff } as u32;
             let vert = |p: [i32; 3], n: u32, ao: u32, uv: u32, f: u32, t: u32, c: u32, l: u32| -> Vertice {
                 [p[0] as u32 | (p[1] as u32) << 5 | (p[2] as u32) << 13 | n << 18 | ao << 21 | uv << 23 | f << 25 | (t & 15) << 27, t >> 4 | c << 4 | l << 10 | tinte << 16]
@@ -149,9 +162,8 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
                 continue;
             }
             if d.forma == Figura::Mueble {
-                let (_, mut cl, mut l) = leer(i);
+                let (_, cl, l) = leer(i);
                 let obra = sombra[tipo(q) as usize];
-                if obra { for (d, _) in CARAS { let v = leer(i + paso(d)); cl = cl.max(v.1); l = l.max(v.2); } }
                 max_cielo = max_cielo.max(cl);
                 let (ps, g) = muebles::piezas(muebles::visto(q, |dx, dz| b[(i + dx as isize + dz as isize * L as isize) as usize]));
                 for p in ps { for (n, qs, uv) in muebles::caras(p) {
@@ -186,7 +198,7 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
                 let (r, c, l) = leer(j);
                 // caras tapadas o entre bloques iguales transparentes no se dibujan
                 if tapa[tipo(r) as usize] || (r == q && d.forma != Figura::Cubo) { continue; }
-                if q == AGUA && (r == HUIRO || (r != AIRE && n != 2 && def(r).forma != Figura::Planta)) { continue; }
+                if q == AGUA && (r == HUIRO || (r != AIRE && n != 2 && fichas[tipo(r) as usize].forma != Figura::Planta)) { continue; }
                 max_cielo = max_cielo.max(c);
                 let t = [d.lado, d.lado, d.arriba, d.abajo, d.lado, d.lado][n] as u32;
                 let mut vs = [[0u32; 2]; 4];

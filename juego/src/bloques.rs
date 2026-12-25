@@ -136,6 +136,39 @@ bloques! {
     LECHE "Leche" Leche Leche Leche Planta 0 0.0 Hojas Comida false;
     LANA "Lana" Lana Lana Lana Planta 0 0.0 Hojas Naturaleza false;
     CUERO "Cuero" Cuerito Cuerito Cuerito Planta 0 0.0 Hojas Naturaleza false;
+    ESTUCO_BLANCO "Estuco blanco" EstucoBlanco EstucoBlanco EstucoBlanco Cubo 0 0.9 Tierra Construccion false;
+    ESTUCO_CREMA "Estuco crema" EstucoCrema EstucoCrema EstucoCrema Cubo 0 0.9 Tierra Construccion false;
+    ESTUCO_AMARILLO "Estuco colonial" EstucoAmarillo EstucoAmarillo EstucoAmarillo Cubo 0 0.9 Tierra Construccion false;
+    ESTUCO_ROSADO "Estuco rosado" EstucoRosado EstucoRosado EstucoRosado Cubo 0 0.9 Tierra Construccion false;
+    ESTUCO_CELESTE "Estuco celeste" EstucoCeleste EstucoCeleste EstucoCeleste Cubo 0 0.9 Tierra Construccion false;
+    ESTUCO_VERDE "Estuco verde agua" EstucoVerde EstucoVerde EstucoVerde Cubo 0 0.9 Tierra Construccion false;
+    TINGLADO_BLANCO "Tinglado blanco" TingladoBlanco TingladoBlanco TingladoBlanco Cubo 0 0.8 Madera Construccion false;
+    TINGLADO_ROJO "Tinglado rojo" TingladoRojo TingladoRojo TingladoRojo Cubo 0 0.8 Madera Construccion false;
+    TINGLADO_AMARILLO "Tinglado amarillo" TingladoAmarillo TingladoAmarillo TingladoAmarillo Cubo 0 0.8 Madera Construccion false;
+    TINGLADO_CELESTE "Tinglado celeste" TingladoCeleste TingladoCeleste TingladoCeleste Cubo 0 0.8 Madera Construccion false;
+    TINGLADO_VERDE "Tinglado verde" TingladoVerde TingladoVerde TingladoVerde Cubo 0 0.8 Madera Construccion false;
+    TINGLADO_NATURAL "Tinglado de alerce" TingladoNatural TingladoNatural TingladoNatural Cubo 0 0.8 Madera Construccion false;
+    LAJA "Piedra laja" Laja Laja Laja Cubo 0 1.3 Piedra Construccion false;
+    PILAR "Pilar de alerce" Pilar Pilar Pilar Cubo 0 0.8 Madera Construccion false;
+    MAIZ "Choclo" Maiz Maiz Maiz Planta 0 0.0 Hojas Comida false;
+    PAPA "Papa" Papa Papa Papa Planta 0 0.0 Hojas Comida false;
+    TOMATE "Tomate" Tomate Tomate Tomate Planta 0 0.0 Hojas Comida false;
+    ZAPALLO "Zapallo" Zapallo Zapallo Zapallo Planta 0 0.0 Hojas Comida false;
+    POROTO "Porotos" Poroto Poroto Poroto Planta 0 0.0 Hojas Comida false;
+    AJI "Ají" Aji Aji Aji Planta 0 0.0 Hojas Comida false;
+    FRUTILLA "Frutilla" Frutilla Frutilla Frutilla Planta 0 0.0 Hojas Comida false;
+    QUINOA "Quínoa" Quinoa Quinoa Quinoa Planta 0 0.0 Hojas Comida false;
+    HUMITA "Humitas" Humita Humita Humita Planta 0 0.0 Hojas Comida false;
+    PASTEL_CHOCLO "Pastel de choclo" PastelChoclo PastelChoclo PastelChoclo Planta 0 0.0 Hojas Comida false;
+    PAPAS_FRITAS "Papas fritas" PapasFritas PapasFritas PapasFritas Planta 0 0.0 Hojas Comida false;
+    MILCAO "Milcao" Milcao Milcao Milcao Planta 0 0.0 Hojas Comida false;
+    CURANTO "Curanto" Curanto Curanto Curanto Planta 0 0.0 Hojas Comida false;
+    POROTOS_RIENDAS "Porotos con riendas" PorotosRiendas PorotosRiendas PorotosRiendas Planta 0 0.0 Hojas Comida false;
+    GUISO_QUINOA "Guiso de quínoa" GuisoQuinoa GuisoQuinoa GuisoQuinoa Planta 0 0.0 Hojas Comida false;
+    PEBRE "Pebre" Pebre Pebre Pebre Planta 0 0.0 Hojas Comida false;
+    KUCHEN "Kuchen de frutilla" Kuchen Kuchen Kuchen Planta 0 0.0 Hojas Comida false;
+    COMPLETO "Completo" Completo Completo Completo Planta 0 0.0 Hojas Comida false;
+    MERKEN "Merkén" Merken Merken Merken Planta 0 0.0 Hojas Comida false;
 }
 /// Una ficha por tipo: primero los bloques comunes y luego cada familia de muebles con sus materiales.
 static DEFS: LazyLock<Vec<Def>> = LazyLock::new(|| (0..TIPOS as Bloque).map(|b| {
@@ -146,8 +179,10 @@ static DEFS: LazyLock<Vec<Def>> = LazyLock::new(|| (0..TIPOS as Bloque).map(|b| 
     let (fin, t, _, _) = q.mats[m as usize];
     let nombre: &'static str = if fin.is_empty() { q.nombre } else { Box::leak(format!("{} {fin}", q.nombre).into_boxed_str()) };
     let mat = match t { T::Roca | T::Bolones | T::Ladrillo | T::Sillar | T::Baldosa | T::Teja | T::BasaltoArriba | T::Encalado | T::Adobe => Material::Piedra, T::Cobre | T::CobreVerde | T::Fierro | T::Negro => Material::Metal, T::TablasAraucaria | T::TablasLenga | T::TablasUlmo | T::TablasAlerce | T::Tejuela | T::TejuelaRoja | T::TejuelaAzul => Material::Madera, T::Calamina | T::ZincRojo | T::ZincVerde if matches!(f, F::Tejado | F::Cumbrera) => Material::Metal, T::Paja => Material::Hojas, _ => q.mat };
-    Def { nombre, arriba: t, lado: t, abajo: t, forma: Figura::Mueble, luz: q.luz, dureza: q.dureza, mat, grupo: if matches!(f, F::Losa | F::Peldano | F::Tejado | F::Cumbrera) { Grupo::Construccion } else { Grupo::Muebles }, tinte: false }
+    Def { nombre, arriba: t, lado: t, abajo: t, forma: Figura::Mueble, luz: q.luz, dureza: q.dureza, mat, grupo: if matches!(f, F::Losa | F::Peldano | F::Tejado | F::Cumbrera) { Grupo::Construccion } else if f == F::Mata { Grupo::Oculto } else { Grupo::Muebles }, tinte: false }
 }).collect());
+/// La tabla completa, para los recorridos que miran miles de bloques.
+pub fn fichas() -> &'static [Def; TIPOS] { (&DEFS[..]).try_into().unwrap() }
 #[inline]
 pub fn def(b: Bloque) -> &'static Def { &DEFS[tipo(b) as usize] }
 /// Todo lo que se puede tener en la bolsa, en el orden del catálogo.
@@ -164,6 +199,8 @@ pub fn reemplazable(b: Bloque) -> bool { matches!(def(b).forma, Figura::Nada | F
 
 /// Taller del modo Exploración: qué se entrega y qué se obtiene.
 const RECETAS_BASE: &[(Bloque, u16, Bloque, u16)] = &[
+    (ENCALADO, 1, ESTUCO_BLANCO, 1), (ENCALADO, 1, ESTUCO_CREMA, 1), (ENCALADO, 1, ESTUCO_AMARILLO, 1), (ENCALADO, 1, ESTUCO_ROSADO, 1), (ENCALADO, 1, ESTUCO_CELESTE, 1), (ENCALADO, 1, ESTUCO_VERDE, 1), (TABLAS_LENGA, 1, TINGLADO_BLANCO, 1), (TABLAS_LENGA, 1, TINGLADO_ROJO, 1), (TABLAS_LENGA, 1, TINGLADO_AMARILLO, 1), (TABLAS_LENGA, 1, TINGLADO_CELESTE, 1), (TABLAS_LENGA, 1, TINGLADO_VERDE, 1), (TABLAS_ALERCE, 1, TINGLADO_NATURAL, 1), (ROCA, 1, LAJA, 1), (TRONCO_ALERCE, 1, PILAR, 1),
+    (TOMATE, 2, PEBRE, 1), (AJI, 3, MERKEN, 1), (ZAPALLO, 1, SOPAIPILLA, 3),
     (LANA, 2, TELAR_GRIS, 1), (LANA, 3, TELAR_ROJO, 1),
     (TRIGO, 2, PAN, 1), (TRIGO, 3, SOPAIPILLA, 2), (TRIGO, 4, EMPANADA, 1),
     (TRONCO_ARAUCARIA, 1, TABLAS_ARAUCARIA, 4), (TRONCO_LENGA, 1, TABLAS_LENGA, 4), (TRONCO_ULMO, 1, TABLAS_ULMO, 4), (TRONCO_ALERCE, 1, TABLAS_ALERCE, 4),

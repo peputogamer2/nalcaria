@@ -83,7 +83,8 @@ impl Vecino {
 
 pub struct Ser { /// Animal propio: lo alimentaste o nació de los tuyos. Se guarda con la partida.
     pub propio: bool, pub amor: f32, pub cria: f32, /// Descanso entre crías, y entre esquilas u ordeñas.
-    pub descanso: f32, pub da: f32, vida: i32, pub dolor: f32, semilla: u64, pub e: Especie, pub p: Vec3, v: Vec3, giro: f32, meta: f32, reloj: f32, anda: bool, fase: f32, paso: f32, corre: f32, pub vecino: Option<Vecino>, casa: Option<Vec3>, come: f32, pub voz: f32, modelo: Modelo, alto: f32, /// Edificio del pueblo que lo trajo.
+    pub descanso: f32, pub da: f32, vida: i32, pub dolor: f32, /// Para el jugador: inclinación de la cabeza y si está sentado.
+    mira: f32, sentado: bool, semilla: u64, pub e: Especie, pub p: Vec3, v: Vec3, giro: f32, meta: f32, reloj: f32, anda: bool, fase: f32, paso: f32, corre: f32, pub vecino: Option<Vecino>, casa: Option<Vec3>, come: f32, pub voz: f32, modelo: Modelo, alto: f32, /// Edificio del pueblo que lo trajo.
     obra: usize }
 
 fn pz(c: [f32; 3], t: [f32; 3], color: u32) -> Pieza3 { Pieza3 { c: v3(c[0], c[1], c[2]), t: v3(t[0], t[1], t[2]), color, piv: Vec3::CERO, a: Anim::Fijo } }
@@ -134,6 +135,36 @@ fn ave(pata: f32, cuerpo: [f32; 3], cuello: [f32; 2], cab: f32, pico: f32, cola:
     let t = b[1] + cuello[1] + cab * 0.3;
     q(pz([0.0, t, b[2] - cab * 0.12], [cab * 0.85, cab, cab * 1.15], c[3])); q(pz([0.0, t - cab * 0.1, b[2] - cab * 0.65 - pico / 2.0], [cab * 0.34, cab * 0.3, pico], c[4]));
     for s in [-1.0, 1.0] { q(pz([s * cab * 0.43, t + cab * 0.14, b[2] - cab * 0.34], [0.02, cab * 0.2, cab * 0.2], 0x120e0d)); }
+    m
+}
+/// El jugador: huaso con chupalla, chaqueta corta, manta de franjas, faja y botas con espuelas.
+fn huaso() -> Modelo {
+    let (piel, negro, gris, paja) = (0xb9805a, 0x1f1c1d, 0x5d5a5c, 0xdcc07a);
+    let mut m = vec![];
+    for s in [-1.0f32, 1.0] {
+        let f = if s > 0.0 { PI } else { 0.0 };
+        let (cad, hom) = ([s * 0.105, 0.76, 0.0], [s * 0.28, 1.26, 0.0]);
+        let mut pata = |p: Pieza3| m.push(an(p, cad, Anim::Pata(f)));
+        pata(pz([s * 0.105, 0.56, 0.0], [0.18, 0.42, 0.20], gris)); for x in [-0.05, 0.0, 0.05] { pata(pz([s * 0.105 + x, 0.56, -0.102], [0.014, 0.42, 0.006], 0x35333a)); } // pantalón a rayas
+        pata(pz([s * 0.105, 0.21, 0.0], [0.20, 0.32, 0.215], 0x2c1c14)); pata(pz([s * 0.105, 0.05, -0.05], [0.19, 0.10, 0.31], 0x20140e)); // botas corraleras
+        pata(pz([s * 0.105, 0.10, 0.14], [0.03, 0.03, 0.10], 0xcfd4d8)); pata(pz([s * 0.105, 0.10, 0.20], [0.02, 0.11, 0.09], 0xe3e6e8)); // espuelas
+        let mut brazo = |p: Pieza3| m.push(an(p, hom, Anim::Brazo(f + PI)));
+        brazo(pz([s * 0.295, 1.05, 0.0], [0.13, 0.42, 0.16], negro)); brazo(pz([s * 0.295, 0.83, 0.0], [0.135, 0.05, 0.165], 0xf3efe6)); brazo(pz([s * 0.295, 0.76, 0.0], [0.11, 0.10, 0.12], piel));
+    }
+    let mut c = |c0, t, k| m.push(pz(c0, t, k));
+    c([0.0, 1.08, 0.0], [0.45, 0.44, 0.27], negro); c([0.0, 1.10, -0.138], [0.15, 0.40, 0.012], 0xf6f2ea); // chaquetilla y camisa
+    c([0.0, 1.24, -0.148], [0.06, 0.05, 0.012], 0xb3202a); for y in [1.12, 1.02] { c([0.0, y, -0.147], [0.022, 0.022, 0.01], 0x6b6660); }
+    c([0.0, 0.83, 0.0], [0.455, 0.10, 0.28], 0xb3202a); c([0.20, 0.70, -0.11], [0.06, 0.22, 0.03], 0xb3202a); c([0.20, 0.585, -0.11], [0.065, 0.04, 0.035], 0xf0c04a); // faja con flecos
+    // manta de huaso doblada al hombro izquierdo, con sus franjas
+    for (i, k) in [0x7a1420u32, 0xf0ead8, 0x1d4a36, 0xf0c04a, 0x7a1420, 0x1d2a55, 0xf0ead8].into_iter().enumerate() { let x = -0.225 + i as f32 * 0.027; for z in [-0.158f32, 0.158] { c([x, 1.10, z], [0.027, 0.46, 0.022], k); } c([x, 1.325, 0.0], [0.027, 0.022, 0.338], k); }
+    c([0.0, 1.32, 0.0], [0.15, 0.07, 0.15], piel);
+    let b = [0.0, 1.34, 0.0];
+    let mut c = |c0, t, k| m.push(an(pz(c0, t, k), b, Anim::Cabeza));
+    c([0.0, 1.49, 0.0], [0.28, 0.28, 0.28], piel); c([0.0, 1.55, 0.02], [0.295, 0.17, 0.27], 0x1c1310);
+    for s in [-1.0, 1.0] { c([s * 0.068, 1.50, -0.143], [0.045, 0.04, 0.01], 0x1c1411); c([s * 0.068, 1.54, -0.145], [0.07, 0.018, 0.012], 0x1c1310); }
+    c([0.0, 1.45, -0.155], [0.045, 0.06, 0.04], 0xa9714c); c([0.0, 1.415, -0.147], [0.13, 0.028, 0.02], 0x1c1310); // nariz y bigote
+    c([0.0, 1.655, 0.0], [0.74, 0.028, 0.74], paja); c([0.0, 1.655, 0.0], [0.66, 0.032, 0.66], 0xe8d08e); c([0.0, 1.72, 0.0], [0.32, 0.11, 0.32], paja); c([0.0, 1.69, 0.0], [0.33, 0.045, 0.33], negro); // chupalla
+    for s in [-1.0, 1.0] { c([s * 0.143, 1.46, -0.02], [0.012, 0.34, 0.02], 0x2a201c); } // barbiquejo
     m
 }
 fn persona(v: &Vecino) -> Modelo {
@@ -219,7 +250,7 @@ impl Ser {
     fn con(e: Especie, p: Vec3, vecino: Option<Vecino>, casa: Option<Vec3>, z: &mut Azar, s: u64) -> Ser {
         let (modelo, alto) = modelo(e, vecino.as_ref(), s);
         let giro = z.entre(0.0, TAU);
-        Ser { propio: false, amor: 0.0, cria: 0.0, descanso: 0.0, da: 0.0, vida: e.aguante(), dolor: 0.0, semilla: s, e, p, v: Vec3::CERO, giro, meta: giro, reloj: z.entre(0.0, 3.0), anda: false, fase: z.entre(0.0, 9.0), paso: 0.0, corre: 0.0, vecino, casa, come: 0.0, voz: z.entre(2.0, 20.0), modelo, alto, obra: 0 }
+        Ser { propio: false, amor: 0.0, cria: 0.0, descanso: 0.0, da: 0.0, vida: e.aguante(), dolor: 0.0, mira: 0.0, sentado: false, semilla: s, e, p, v: Vec3::CERO, giro, meta: giro, reloj: z.entre(0.0, 3.0), anda: false, fase: z.entre(0.0, 9.0), paso: 0.0, corre: 0.0, vecino, casa, come: 0.0, voz: z.entre(2.0, 20.0), modelo, alto, obra: 0 }
     }
     fn mover(&mut self, m: &Mundo, jug: Vec3, dt: f32, z: &mut Azar) {
         let (x, y, zz) = (self.p.x.floor() as i32, self.p.y.floor() as i32, self.p.z.floor() as i32);
@@ -282,9 +313,10 @@ impl Ser {
             let (mut rx, mut ry, mut rz) = (0.0f32, 0.0f32, 0.0f32);
             match q.a {
                 Anim::Fijo => {}
+                Anim::Pata(_) if self.sentado => rx = 1.45,
                 Anim::Pata(f) => rx = (self.paso * 2.0 + f).sin() * 0.65 * (anda * 1.6).min(1.0),
                 Anim::Brazo(f) => { rx = (self.paso * 2.0 + f).sin() * 0.55 * (anda * 1.6).min(1.0); }
-                Anim::Cabeza => { let c = self.come * if self.vecino.is_some() { 0.0 } else { 0.9 + 0.1 * (tiempo * 5.0 + self.fase).sin() }; rx = -c + (self.fase * 0.7).sin() * 0.05; ry = (self.fase * 0.37).sin() * 0.35 * (1.0 - self.come); }
+                Anim::Cabeza => { let c = self.come * if self.vecino.is_some() { 0.0 } else { 0.9 + 0.1 * (tiempo * 5.0 + self.fase).sin() }; rx = -c + self.mira + (self.fase * 0.7).sin() * 0.05; ry = (self.fase * 0.37).sin() * 0.35 * (1.0 - self.come); }
                 Anim::Cola => ry = (tiempo * if self.e == Especie::Quiltro { 14.0 } else { 2.2 } + self.fase).sin() * 0.4,
                 Anim::Ala(l) => rz = l * (0.12 + (self.paso * 2.2).sin() * 0.28),
             }
@@ -306,13 +338,20 @@ impl Ser {
     }
 }
 
-pub struct Fauna { pub seres: Vec<Ser>, z: Azar, reloj: f32, pub v: Vec<VSer>, voces: Vec<Sonido>, pueblo: Option<(i32, i32)>, turno: u32, puestas: Vec<bool>, pub huevos: Vec<[i32; 3]>, pub nacidos: Vec<Vec3> }
+pub struct Fauna { pub seres: Vec<Ser>, z: Azar, reloj: f32, pub v: Vec<VSer>, voces: Vec<Sonido>, pueblo: Option<(i32, i32)>, turno: u32, puestas: Vec<bool>, pub huevos: Vec<[i32; 3]>, pub nacidos: Vec<Vec3>, yo: Option<Ser> }
 impl Fauna {
+    /// Pone al jugador en escena para verlo desde afuera; `None` en primera persona.
+    pub fn verme(&mut self, como: Option<(Vec3, f32, f32, Vec3, f32, bool, f32)>) {
+        let Some((p, giro, inc, v, paso, sentado, dolor)) = como else { self.yo = None; return };
+        if self.yo.is_none() { let mut s = Ser::con(Especie::Oveja, p, None, None, &mut Azar::nuevo(1), 0); s.e = Especie::Persona; s.modelo = huaso(); s.alto = 1.78; s.fase = 0.0; self.yo = Some(s); }
+        let s = self.yo.as_mut().unwrap();
+        (s.p, s.giro, s.mira, s.v, s.paso, s.sentado, s.dolor) = (p, giro, inc * 0.7, v, paso, sentado, dolor);
+    }
     pub fn nueva(s: u64) -> Fauna {
         let voces = TODAS.iter().map(|e| { let (hz, fin, largo, ruido) = e.voz(); if hz == 0.0 { return std::sync::Arc::new(vec![0.0; 2]); }
             let r = |t: f32, k: f32| (t, Receta { onda: if hz > 900.0 { Onda::Seno } else { Onda::Sierra }, hz: hz * k, hz_final: fin * k, largo, ruido, corte: (hz * 4.5).min(9000.0), corte_final: (fin * 3.0).min(7000.0), resonancia: 0.35, vibrato: 0.03, volumen: 0.45, env: Envolvente { ataque: 0.02, caida: largo, sosten: 0.5, soltar: largo * 0.4 }, semilla: hz as u64 }.muestras());
             match e { Especie::Chucao => capas(&[r(0.0, 0.8), r(0.3, 1.0), r(0.5, 1.25), r(0.72, 0.9), r(0.95, 0.8)]), Especie::Queltehue | Especie::Quiltro | Especie::Gallina | Especie::Degu => capas(&[r(0.0, 1.0), r(largo + 0.08, 1.06), r(largo * 2.0 + 0.18, 0.97)]), Especie::Loica => capas(&[r(0.0, 1.0), r(0.25, 1.2)]), _ => capas(&[r(0.0, 1.0)]) } }).collect();
-        Fauna { seres: vec![], z: Azar::nuevo(s ^ 0xFA), reloj: 0.0, v: vec![], voces, pueblo: None, turno: 0, puestas: vec![], huevos: vec![], nacidos: vec![] }
+        Fauna { seres: vec![], z: Azar::nuevo(s ^ 0xFA), reloj: 0.0, v: vec![], voces, pueblo: None, turno: 0, puestas: vec![], huevos: vec![], nacidos: vec![], yo: None }
     }
     pub fn actualizar(&mut self, m: &Mundo, audio: &Audio, jug: Vec3, dt: f32, max: usize) {
         let mut z = self.z.clone();
@@ -447,7 +486,7 @@ impl Fauna {
     pub fn armar(&mut self, m: &Mundo, cam: &Camara, aspecto: f32, tiempo: f32) {
         self.v.clear();
         let fr = Frustum::de(&cam.matriz_local(aspecto));
-        for s in &self.seres {
+        for s in self.seres.iter().chain(&self.yo) {
             let o = s.p - cam.ojo;
             let r = if s.e == Especie::Condor { 2.0 } else { s.alto * 0.8 };
             if o.largo() > 85.0 || !fr.toca_caja(o - v3(r, 0.2, r), o + v3(r, s.alto + 0.3, r)) { continue; }

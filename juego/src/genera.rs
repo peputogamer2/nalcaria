@@ -374,12 +374,16 @@ impl Generador {
             v.sort_by_key(|a| (a.x.pow(2) + a.z.pow(2)) as i64 + if a.zona == Zona::Centro && a.costa { 0 } else { 900_000 });
             if let Some(a) = v.first() { let (x, z) = if a.zona == Zona::Centro { (a.x - 25, a.z + 30) } else { (a.x - 21, a.z - 35) }; return v3(x as f32 + 0.5, a.y as f32 + 1.0, z as f32 + 0.5); }
         }
+        self.inicio_libre()
+    }
+    /// Un lugar bonito en plena naturaleza, lejos de los pueblos.
+    pub fn inicio_libre(&self) -> Vec3 {
         let mut mejor = (f32::MIN, (8, 8));
         for r in 0..60i32 { for k in 0..(r * 2).max(1) {
             let a = k as f32 / (r * 2).max(1) as f32 * std::f32::consts::TAU;
             let (x, z) = ((a.cos() * r as f32 * 24.0) as i32, (a.sin() * r as f32 * 24.0) as i32);
             let p = self.punto(x, z);
-            let s = match p.bioma { Bioma::Pradera | Bioma::Araucania => 3.0, Bioma::BosqueDeLengas | Bioma::DesiertoFlorido => 1.5, Bioma::Oceano | Bioma::Volcan => -9.0, _ => 0.0 } - r as f32 * 0.03 - ((p.alto - MAR - 8).abs() as f32) * 0.03 - (self.boca(x, z) > 0.2) as i32 as f32 * 3.0;
+            let s = match p.bioma { Bioma::Pradera | Bioma::Araucania => 3.0, Bioma::BosqueDeLengas | Bioma::DesiertoFlorido => 1.5, Bioma::Oceano | Bioma::Volcan => -9.0, _ => 0.0 } - r as f32 * 0.03 - ((p.alto - MAR - 8).abs() as f32) * 0.03 - (self.boca(x, z) > 0.2) as i32 as f32 * 3.0 - (self.version > 1 && self.aldea_cercana(x, z, 1).is_some_and(|a| (a.x - x).abs() < 130 && (a.z - z).abs() < 140)) as i32 as f32 * 20.0;
             if s > mejor.0 { mejor = (s, (x, z)); }
         } }
         let (x, z) = mejor.1;
@@ -430,6 +434,7 @@ mod pruebas {
                 // en la calle principal se puede caminar
                 for k in 0..20 { let (x, z) = if a.zona == Zona::Centro { (a.x - 25, a.z - 50 + k * 5) } else { (a.x - 21, a.z - 50 + k * 5) }; let c = g.columna(x >> 4, z >> 4); for y in 1..4 { assert!(!solido(c.b[indice((x & 15) as usize, (a.y + y) as usize, (z & 15) as usize)]), "tapado {:?} {k} {y}", a.zona); } assert!(opaco(c.b[indice((x & 15) as usize, a.y as usize, (z & 15) as usize)])); }
             } } }
+            let q = g.inicio_libre(); assert!(q.y > MAR as f32 && !g.aldea_cercana(q.x as i32, q.z as i32, 1).is_some_and(|a| a.contiene(q.x as i32, q.z as i32)));
             let p = g.inicio(); assert!(g.aldea_cercana(p.x as i32, p.z as i32, 1).is_some_and(|a| a.contiene(p.x as i32, p.z as i32)));
         }
         println!("PUEBLOS {n:?}");

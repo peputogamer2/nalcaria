@@ -36,7 +36,8 @@ cargo build --release -p nalcaria   # deja el .exe en target/release
 | Clic del medio | Tomar el bloque que miras |
 | Rueda o 1 a 9 | Elegir bloque |
 | E | Inventario |
-| F2 / F3 / F11 | Captura / rendimiento / pantalla completa |
+| F3 | Cambiar la vista: primera persona, tercera y de frente |
+| F2 / F4 / F11 | Captura / rendimiento / pantalla completa |
 
 | Modo | Cómo es |
 |---|---|
@@ -44,7 +45,9 @@ cargo build --release -p nalcaria   # deja el .exe en target/release
 | **Exploración** | Se juntan materiales y se fabrica en el taller. Sin volar y sin daño |
 | **Supervivencia** | Como Exploración, con vida, hambre, aire, caídas y lava que quema |
 
-Para comer en Supervivencia: elige la comida y usa clic derecho (o toca, en el celular). Con trigo se hace pan, sopaipillas y empanadas.
+Para comer en Supervivencia: elige la comida y usa clic derecho (o toca, en el celular). Los ingredientes se cocinan usándolos sobre una cocina, un horno, una parrilla o un tostador.
+
+**Muebles y animales:** clic derecho (o tocar) usa lo que miras; agachado, construyes encima. Siembra choclo, papas o trigo sobre tierra o pasto. Dale trigo a dos animales iguales para que críen.
 
 ## Android
 
@@ -73,6 +76,8 @@ Para probar los controles táctiles en Linux: `PUELCHE_TACTIL=1 PUELCHE_GLES=1 c
 | Pueblos y edificios | `aldeas.rs` |
 | Animales y vecinos | `fauna.rs` |
 | Vida y hambre | `vida.rs` |
+| Puertas, muebles, tejados y cultivos | `muebles.rs` |
+| Qué pasa al usarlos | `usar.rs` |
 | Actualizaciones | `actualiza.rs` y `lanzador/` |
 
 Los bloques nuevos se agregan **al final** de la lista en `bloques.rs`: las partidas guardan su número de orden.

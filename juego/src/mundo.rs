@@ -19,6 +19,8 @@ struct Grupo { faltan: usize, partes: Vec<(Col, u32, Box<Triangulos>)> }
 pub struct Mundo {
     pub gen: Arc<Generador>, pub dir: Option<PathBuf>, cols: HashMap<Col, Columnas>, en_camino: HashSet<Col>, tx: Sender<Listo>, rx: Receiver<Listo>, tareas: Tareas,
     pub radio: i32, espiral: Vec<Col>, grupos: HashMap<u32, Grupo>, sig_grupo: u32, mallas_en_camino: usize, flujo: VecDeque<([i32; 3], u8)>, lava: VecDeque<([i32; 3], u8)>, reloj_lava: f32,
+    /// Siembras que todavía crecen.
+    pub matas: HashSet<[i32; 3]>, reloj_matas: f32,
     /// Lo guardado en baúles, roperos y demás.
     pub cofres: HashMap<[i32; 3], [Pila; COFRE]>,
     /// Lugares donde la lava tocó agua: vapor y chirrido.
@@ -29,7 +31,7 @@ fn partir(x: i32, z: i32) -> (Col, usize, usize) { ((x >> 4, z >> 4), (x & 15) a
 impl Mundo {
     pub fn nuevo(semilla: u64, version: u32, dir: Option<PathBuf>, radio: i32) -> Mundo {
         let (tx, rx) = channel();
-        let mut m = Mundo { gen: Arc::new(Generador::con_version(semilla, version)), dir, cols: HashMap::new(), en_camino: HashSet::new(), tx, rx, tareas: Tareas::nuevas(0), radio: 0, espiral: vec![], grupos: HashMap::new(), sig_grupo: 1, mallas_en_camino: 0, flujo: VecDeque::new(), lava: VecDeque::new(), reloj_lava: 0.0, vapor: vec![], reloj_flujo: 0.0, tiempo: 0.0, cofres: HashMap::new() };
+        let mut m = Mundo { gen: Arc::new(Generador::con_version(semilla, version)), dir, cols: HashMap::new(), en_camino: HashSet::new(), tx, rx, tareas: Tareas::nuevas(0), radio: 0, espiral: vec![], grupos: HashMap::new(), sig_grupo: 1, mallas_en_camino: 0, flujo: VecDeque::new(), lava: VecDeque::new(), reloj_lava: 0.0, vapor: vec![], reloj_flujo: 0.0, tiempo: 0.0, cofres: HashMap::new(), matas: HashSet::new(), reloj_matas: 0.0 };
         m.cambiar_radio(radio);
         m
     }
@@ -71,13 +73,14 @@ impl Mundo {
             if v.len() < i + 512 { v.resize((i / 256 + 2) * 256, AIRE); }
             v[i] = b;
             // una planta no queda flotando
-            if !muebles::sostiene(b) && def(v[i + 256]).forma == Figura::Planta && v[i + 256] != HUIRO { v[i + 256] = AIRE; }
+            if !muebles::sostiene(b) && (def(v[i + 256]).forma == Figura::Planta || muebles::es(v[i + 256], muebles::F::Mata)) && v[i + 256] != HUIRO { v[i + 256] = AIRE; }
             q.modificada = true;
             for dz in -1..=1 { for dx in -1..=1 {
                 let borde = |d: i32, l: usize| d == 0 || (d < 0 && l == 0) || (d > 0 && l == 15);
                 if borde(dx, lx) && borde(dz, lz) { juntas.insert((c.0 + dx, c.1 + dz)); }
                 cerca.insert((c.0 + dx, c.1 + dz)); // la luz llega hasta 15 bloques: siempre dentro de las vecinas
             } }
+            if muebles::etapa(b).is_some_and(|e| e < 3) { self.matas.insert([x, y, z]); }
             if b == LAVA { self.lava.push_back(([x, y, z], 4)); }
             for d in [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]] { let p = [x + d[0], y + d[1], z + d[2]]; if b == AIRE || b == AGUA { if self.leer(p[0], p[1], p[2]) == LAVA { self.lava.push_back((p, 3)); } } }
             if y <= MAR { for d in [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]] { let p = [x + d[0], y + d[1], z + d[2]]; if self.leer(p[0], p[1], p[2]) == AGUA { self.flujo.push_back((p, 7)); } } }
@@ -109,6 +112,23 @@ impl Mundo {
         self.poner(&v);
         self.flujo = previo;
         if self.flujo.len() < 600 { self.flujo.extend(nuevos); }
+    }
+    /// Los cultivos crecen solos; cerca del agua, el doble de rápido.
+    pub fn crecer(&mut self, dt: f32, z: &mut Azar) {
+        self.reloj_matas += dt;
+        if self.reloj_matas < 2.0 || self.matas.is_empty() { return; }
+        self.reloj_matas = 0.0;
+        let (mut v, mut fuera) = (vec![], vec![]);
+        for p in &self.matas {
+            if !self.cargada(p[0], p[2]) { fuera.push(*p); continue; }
+            let b = self.leer(p[0], p[1], p[2]);
+            let Some(e) = muebles::etapa(b).filter(|e| *e < 3) else { fuera.push(*p); continue };
+            if v.len() >= 12 || !z.suerte(0.08) { continue; }
+            let agua = (-4..=4).step_by(2).any(|x| (-4..=4).step_by(2).any(|k| self.leer(p[0] + x, p[1] - 1, p[2] + k) == AGUA));
+            if agua || z.suerte(0.5) { v.push((*p, muebles::en_etapa(b, e + 1))); }
+        }
+        for p in fuera { self.matas.remove(&p); }
+        if !v.is_empty() { self.poner(&v); }
     }
     /// La lava avanza lenta, se cansa a los pocos bloques y se vuelve piedra al tocar agua.
     fn fluir_lava(&mut self, dt: f32) {
@@ -167,6 +187,7 @@ impl Mundo {
                 Listo::Columna(c, k, modificada) => {
                     self.en_camino.remove(&c);
                     let k = *k;
+                    if modificada { for (i, q) in k.b.iter().enumerate() { if muebles::etapa(*q).is_some_and(|e| e < 3) { self.matas.insert([c.0 * 16 + (i % 16) as i32, (i / 256) as i32, c.1 * 16 + (i / 16 % 16) as i32]); } } }
                     self.cols.insert(c, Columnas { b: Arc::new(k.b), tinte: Arc::new(k.tinte), bioma: k.bioma, modificada, version: 1, pedida: 0, lista: 0, malla: None, nacio: 0.0 });
                 }
                 Listo::Malla(c, v, g, t) => {
@@ -248,6 +269,19 @@ mod pruebas {
         let n = (-9..=9).flat_map(|z| (-9..=9).map(move |x| (x, z))).filter(|(x, z)| m.leer(c[0] + x, 120, c[2] + z) == LAVA).count();
         assert_eq!(n, 41, "rombo de alcance 4"); // 1+4+8+12+16
         assert!(m.lava.is_empty());
+    }
+    #[test]
+    fn los_cultivos_crecen_y_se_caen_sin_suelo() {
+        use crate::muebles::*;
+        let (mut m, c) = listo();
+        let mut z = Azar::nuevo(5);
+        m.poner(&[(c, semilla(PAPA).unwrap())]);
+        assert_eq!((etapa(m.leer(c[0], c[1], c[2])), m.matas.len()), (Some(0), 1));
+        for _ in 0..3000 { m.crecer(2.0, &mut z); }
+        assert_eq!((etapa(m.leer(c[0], c[1], c[2])), cosecha(m.leer(c[0], c[1], c[2]))), (Some(3), Some(PAPA)));
+        m.crecer(2.0, &mut z); assert!(m.matas.is_empty());
+        m.poner(&[([c[0], c[1] - 1, c[2]], AIRE)]);
+        assert_eq!(m.leer(c[0], c[1], c[2]), AIRE);
     }
     #[test]
     fn lava_con_agua_hace_piedra() {

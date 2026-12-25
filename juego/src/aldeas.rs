@@ -76,6 +76,14 @@ impl Aldea {
     pub fn lugar(&self, x: i32, z: i32) -> Option<Tipo> { let (dx, dz) = (x - self.x, z - self.z); self.obras.iter().find(|o| o.tipo != Tipo::Casa && dx >= o.x - 3 && dx < o.x + o.w + 3 && dz >= o.z - 3 && dz < o.z + o.d + 3).map(|o| o.tipo) }
 }
 
+/// Dónde van las ventanas de un muro para que quede simétrico respecto de la puerta (o del centro si no hay).
+fn vanos(a: i32, b: i32, puerta: i32) -> Vec<i32> {
+    let (mut v, i, d) = if puerta > 0 { let i = (a + b - puerta + 1) / 2; (vec![], i, i + puerta - 1) } else { let m = (a + b) / 2; if (b - a) % 2 == 0 { (vec![m], m, m) } else { (vec![m, m + 1], m, m + 1) } };
+    let corre = if puerta > 0 && (i - a).min(b - d) < 4 { 2 } else { 3 };
+    let mut k = corre;
+    while i - k > a || d + k < b { if i - k > a { v.push(i - k); } if d + k < b { v.push(d + k); } k += 3; }
+    v
+}
 /// Escribe en coordenadas del pueblo y recorta a la columna que se está generando. `y` 0 es el suelo.
 struct Pon<'a> { b: &'a mut Bloques, x: i32, z: i32, y: i32 }
 impl Pon<'_> {
@@ -95,17 +103,28 @@ impl Pon<'_> {
         for y in a[1]..=c[1] { for z in z0..=z1 { for x in x0..=x1 { self.p(x, y, z, q); } } }
     }
     /// Techo a dos aguas con alero; la cumbrera corre a lo largo de z (`eje` falso) o de x.
+    ///
+    /// La teja y los techos anchos van con poca pendiente (medio bloque por paso), como en la zona central;
+    /// la tejuela y la lata angosta van a 45 grados, para botar lluvia y nieve.
     fn dos_aguas(&mut self, o: &Obra, y: i32, muro: Bloque, techo: Bloque, eje: bool) {
         let (an, la) = if eje { (o.d, o.w) } else { (o.w, o.d) };
+        let m = muebles::techo_de(techo);
+        let suave = m.is_some() && (techo == TEJA || an > 8);
         for i in -1..=an { let h = i.min(an - 1 - i) + 1; for j in -1..=la {
             let (x, z) = if eje { (o.x + j, o.z + i) } else { (o.x + i, o.z + j) };
-            // faldón inclinado hacia afuera; la cumbrera cierra al medio cuando el ancho es impar
-            match muebles::techo_de(techo) {
-                Some(m) if 2 * i == an - 1 => self.m(x, y + h, z, F::Cumbrera, m, 0),
-                Some(m) => { let baja = 2 * i < an - 1; self.m(x, y + h, z, F::Tejado, m, match (eje, baja) { (false, true) => 3, (false, false) => 1, (true, true) => 0, (true, false) => 2 }); }
-                None => self.p(x, y + h, z, techo),
+            let fronton = (j == 0 || j == la - 1) && (0..an).contains(&i);
+            let Some(m) = m else { self.p(x, y + h, z, techo); if fronton { for k in 0..h { self.p(x, y + k, z, muro); } } continue };
+            if suave {
+                if fronton { for k in 0..h / 2 { self.p(x, y + k, z, muro); } }
+                let b = muebles::nuevo(mueble(F::Cumbrera, m), 0);
+                self.p(x, y + h / 2, z, if h % 2 == 0 { b } else if fronton { techo } else { con_estado(b, muebles::OTRA) });
+                continue;
             }
-            if (j == 0 || j == la - 1) && (0..an).contains(&i) { for k in 0..h { self.p(x, y + k, z, muro); } }
+            if (i == 0 || i == an - 1) && (0..la).contains(&j) { self.p(x, y, z, muro); } // solera: cierra el muro bajo el alero
+            if fronton { for k in 0..h { self.p(x, y + k, z, muro); } }
+            // faldón inclinado hacia afuera; la cumbrera cierra al medio cuando el ancho es impar
+            if 2 * i == an - 1 { self.m(x, y + h, z, F::Cumbrera, m, 0); }
+            else { let baja = 2 * i < an - 1; self.m(x, y + h, z, F::Tejado, m, match (eje, baja) { (false, true) => 3, (false, false) => 1, (true, true) => 0, (true, false) => 2 }); }
         } }
     }
     /// Muros, piso, ventanas, puerta al frente (z menor, o x mayor si `lado`) y luz interior.
@@ -114,18 +133,36 @@ impl Pon<'_> {
         self.caja([x0, 0, z0], [x1, 0, z1], piso);
         self.caja([x0, 1, z0], [x1, alto, z1], muro);
         self.caja([x0 + 1, 1, z0 + 1], [x1 - 1, alto, z1 - 1], AIRE);
-        let mut y = 2;
-        while y < alto { let v = match muro { ADOBE | PIRCA => 2, LADRILLO => 3, ZINC_BLANCO | ZINC_CELESTE | TEJUELA_AZUL => 7, ZINC_ROJO | TEJUELA_ROJA | ZINC_ROSA => 6, ZINC_VERDE | TEJUELA_VERDE => 8, _ => 1 }; for x in (x0 + 2..x1 - 1).step_by(3) { self.m(x, y, z0, F::Ventanal, v, 0); self.m(x, y, z1, F::Ventanal, v, 2); } for z in (z0 + 2..z1 - 1).step_by(3) { self.m(x0, y, z, F::Ventanal, v, 3); self.m(x1, y, z, F::Ventanal, v, 1); } y += 4; }
+        // zócalo de piedra contra la humedad y pilares en las esquinas
+        if muro != PIRCA {
+            let z = if muro == LADRILLO { SILLAR } else { LAJA };
+            for x in x0..=x1 { self.p(x, 1, z0, z); self.p(x, 1, z1, z); } for k in z0..=z1 { self.p(x0, 1, k, z); self.p(x1, 1, k, z); }
+            let e = match muro { LADRILLO => SILLAR, ESTUCO_AMARILLO | ESTUCO_ROSADO | ESTUCO_CELESTE | ESTUCO_VERDE | TINGLADO_ROJO | TINGLADO_CELESTE | TINGLADO_VERDE | TINGLADO_AMARILLO => ESTUCO_BLANCO, _ => PILAR };
+            for (x, k) in [(x0, z0), (x1, z0), (x0, z1), (x1, z1)] { self.caja([x, 2, k], [x, alto, k], e); }
+        }
+        let v = match muro { ADOBE | ENCALADO => 2, PIRCA => 1, LADRILLO => 3, ESTUCO_CELESTE | TEJUELA_AZUL | ESTUCO_BLANCO => 7, TEJUELA_ROJA | ESTUCO_ROSADO | TINGLADO_BLANCO => 6, TEJUELA_VERDE | ESTUCO_CREMA | TINGLADO_VERDE => 8, TEJUELA_AMARILLA => 0, _ => 1 };
+        for y in [2, 6] { if y < alto { for y in y..=if y + 1 < alto && muro != ADOBE && muro != PIRCA { y + 1 } else { y } {
+            for x in vanos(x0, x1, if lado { 0 } else { ancho_puerta }) { self.m(x, y, z0, F::Ventanal, v, 0); } for x in vanos(x0, x1, 0) { self.m(x, y, z1, F::Ventanal, v, 2); }
+            for z in vanos(z0, z1, 0) { self.m(x0, y, z, F::Ventanal, v, 3); } for z in vanos(z0, z1, if lado { ancho_puerta } else { 0 }) { self.m(x1, y, z, F::Ventanal, v, 1); }
+        } } }
         let m = ancho_puerta - 1;
         if lado { let z = (z0 + z1 - m) / 2; self.caja([x1, 1, z], [x1, 2 + (m > 1) as i32, z + m], AIRE); if m < 2 { for k in 0..=m { self.puerta(x1, z + k, 1, muro, k == 1); } } } else { let x = (x0 + x1 - m) / 2; self.caja([x, 1, z0], [x + m, 2 + (m > 1) as i32, z0], AIRE); if m < 2 { for k in 0..=m { self.puerta(x + k, z0, 0, muro, k == 1); } } }
         for z in (z0 + 3..z1 - 1).step_by(6) { for x in (x0 + 3..x1 - 1).step_by(6) { for k in x0 + 1..x1 { self.m(k, alto + 1, z, F::Losa, 3, 0); } self.m(x, alto, z, F::LamparaTecho, 0, 0); } }
     }
     /// Puerta de madera a tono con el muro; `par` es la segunda hoja de una doble.
     fn puerta(&mut self, x: i32, z: i32, g: u16, muro: Bloque, par: bool) {
-        let mat = match muro { ZINC_ROJO | ZINC_ROSA | TEJUELA_ROJA => 6, ZINC_CELESTE | TEJUELA_AZUL => 7, ZINC_VERDE | TEJUELA_VERDE | ZINC_AMARILLO | TEJUELA_AMARILLA => 8, ADOBE | PIRCA => 2, LADRILLO => 3, _ => 1 };
+        let mat = match muro { TINGLADO_ROJO | TEJUELA_ROJA | ESTUCO_ROSADO | TINGLADO_BLANCO => 6, ESTUCO_CELESTE | TINGLADO_CELESTE | TEJUELA_AZUL | ESTUCO_BLANCO => 7, ESTUCO_VERDE | TINGLADO_VERDE | TEJUELA_VERDE | ESTUCO_CREMA | TINGLADO_AMARILLO => 8, ADOBE | PIRCA | ENCALADO => 2, LADRILLO | ESTUCO_AMARILLO => 3, _ => 1 };
         let b = muebles::nuevo(mueble(F::Puerta, mat), g);
         self.q(x, 1, z, if par { con_estado(b, estado(b) | muebles::ESPEJO) } else { b });
     }
+    /// Chapitel de base cuadrada, con sus faldones hacia los cuatro lados.
+    fn chapitel(&mut self, x: i32, y: i32, z: i32, r0: i32, te: Bloque) {
+        let m = muebles::techo_de(te).unwrap_or(0);
+        for k in 0..=r0 { let r = r0 - k; let y = y + k * 2; self.caja([x - r, y, z - r], [x + r, y, z + r], te);
+            for d in -r..=r { self.m(x + d, y + 1, z - r, F::Tejado, m, 0); self.m(x + d, y + 1, z + r, F::Tejado, m, 2); if d.abs() < r { self.m(x - r, y + 1, z + d, F::Tejado, m, 3); self.m(x + r, y + 1, z + d, F::Tejado, m, 1); } } }
+    }
+    /// Alerito sobre la puerta, con faroles a los lados.
+fn alero(&mut self, x: i32, n: i32, z: i32, te: Bloque) { if let Some(m) = muebles::techo_de(te) { for d in -1..=n { self.m(x + d, 3, z - 1, F::Tejado, m, 0); } } for d in [-1, n] { self.m(x + d, 2, z - 1, F::Aplique, 1, 0); } }
     fn arbol(&mut self, x: i32, z: i32, t: i32, r: i32, tronco: Bloque, hoja: Bloque) {
         for dy in -r..=r { for dz in -r..=r { for dx in -r..=r { if dx * dx + dz * dz + dy * dy * 2 <= r * r + 1 { self.p(x + dx, t + dy + 1, z + dz, hoja); } } } }
         for y in 1..=t { self.p(x, y, z, tronco); }
@@ -177,17 +214,69 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
     // los edificios públicos no llenan la manzana: dejan antejardín
     let achicar = |w: i32, d: i32| if zona == Zona::Centro { *o } else { Obra { x: x0 + (o.w - w) / 2, z: z0 + 2, w, d, ..*o } };
     let colores = [TEJUELA_ROJA, TEJUELA_AMARILLA, TEJUELA_AZUL, TEJUELA_VERDE, TEJUELA];
-    let zincs = [ZINC_ROJO, ZINC_AMARILLO, ZINC_CELESTE, ZINC_VERDE, ZINC_ROSA, ZINC_BLANCO];
+    let tinglados = [TINGLADO_ROJO, TINGLADO_AMARILLO, TINGLADO_CELESTE, TINGLADO_VERDE, TINGLADO_BLANCO, TINGLADO_NATURAL];
+    let latas = [ZINC_ROJO, CALAMINA, ZINC_VERDE];
     let techo = match zona { Zona::Norte => PAJA, Zona::Centro => TEJA, Zona::Sur => TEJUELA, Zona::Patagonia => CALAMINA };
-    let publico = match zona { Zona::Norte => ENCALADO, Zona::Centro => ENCALADO, Zona::Sur => TEJUELA, Zona::Patagonia => ZINC_BLANCO };
+    let publico = match zona { Zona::Norte => ENCALADO, Zona::Centro => ESTUCO_CREMA, Zona::Sur => TINGLADO_NATURAL, Zona::Patagonia => TINGLADO_BLANCO };
     match o.tipo {
         Tipo::Casa => {
-            let (muro, alto) = match zona { Zona::Norte => (if a.altiplano { PIRCA } else { ADOBE }, 3), Zona::Centro => ([ENCALADO, LADRILLO, ZINC_AMARILLO, ZINC_CELESTE, ZINC_ROSA, ZINC_VERDE][e(6) as usize], 3), Zona::Sur => (colores[e(5) as usize], 4), Zona::Patagonia => (zincs[e(6) as usize], 3) };
-            p.cuerpo(o, alto, muro, piso, 1, false);
-            if zona == Zona::Norte && !a.altiplano { p.caja([x0, alto + 1, z0], [x1, alto + 1, z1], PAJA); for x in (x0 + 1..x1).step_by(2) { p.p(x, alto, z0 - 1, TRONCO_ESPINO_); } }
-            else { p.dos_aguas(o, alto + 1, muro, if zona == Zona::Centro && e(3) == 0 { CALAMINA } else { techo }, o.w > o.d); }
+            // en frentes pares la puerta es doble, para que la fachada quede simétrica
+            let doble = 1 + (o.w % 2 == 0) as i32;
+            let puerta = (x0 + x1 - doble + 1) / 2;
+            let flor = (o.s >> 21) as u16;
+            let alto = match zona {
+                // Norte: adobe grueso, techo plano de paja con barro y vigas a la vista. En el altiplano, pirca y paja brava.
+                Zona::Norte => {
+                    let muro = if a.altiplano { PIRCA } else if e(4) == 0 { ENCALADO } else { ADOBE };
+                    p.cuerpo(o, 4, muro, piso, doble, false);
+                    if a.altiplano { p.dos_aguas(o, 5, PIRCA, PAJA, o.w > o.d); }
+                    else {
+                        p.caja([x0, 5, z0], [x1, 5, z1], PAJA);
+                        for x in x0..=x1 { p.m(x, 6, z0, F::Losa, 7, 0); p.m(x, 6, z1, F::Losa, 7, 0); } for z in z0..=z1 { p.m(x0, 6, z, F::Losa, 7, 0); p.m(x1, 6, z, F::Losa, 7, 0); }
+                        for x in (x0 + 1..x1).step_by(2) { p.p(x, 5, z0 - 1, TRONCO_QUILLAY); }
+                        // ramada de sombra junto a la entrada
+                        for x in [x0, x1] { p.caja([x, 1, z0 - 2], [x, 3, z0 - 2], CERCO); } for x in x0..=x1 { p.m(x, 4, z0 - 2, F::Cumbrera, 2, 0); p.m(x, 4, z0 - 1, F::Cumbrera, 2, 0); }
+                        for x in [puerta - 1, puerta + doble] { p.caja([x, 1, z0], [x, 3, z0], ENCALADO); } for d in 0..doble { p.p(puerta + d, 3, z0, ENCALADO); }
+                    }
+                    p.m(x0 + 1, 1, z0 - 1, F::Banca, 2, 0); p.p(x1 + 1, 1, z0 + 1, COPAO); p.p(x1 + 1, 2, z0 + 1, COPAO);
+                    4
+                }
+                // Centro: casona colonial estucada, tejas y corredor con pilares; algunas de ladrillo.
+                Zona::Centro => {
+                    let muro = [ESTUCO_BLANCO, ESTUCO_AMARILLO, ESTUCO_ROSADO, ESTUCO_CELESTE, LADRILLO, ESTUCO_CREMA][e(6) as usize];
+                    p.cuerpo(o, 4, muro, piso, doble, false);
+                    p.dos_aguas(o, 5, muro, TEJA, true);
+                    p.caja([x0 - 1, 0, z0 - 1], [x1 + 1, 0, z0 - 1], BALDOSA);
+                    for x in [x0 - 1, puerta - 2, puerta + 2, x1 + 1] { for y in 1..=3 { p.m(x, y, z0 - 1, F::Cerco, 3, 0); } }
+                    for x in x0 - 1..=x1 + 1 { let b = muebles::nuevo(mueble(F::Losa, 3), 0); p.p(x, 4, z0 - 1, con_estado(b, muebles::OTRA)); }
+                    for x in [x0 - 1, puerta - 2, puerta + 2, x1 + 1] { p.m(x, 4, z0 - 1, F::Cerco, 3, 0); }
+                    for x in vanos(x0, x1, 1) { p.m(x, 1, z0 - 1, F::Macetero, flor % 6, 0); } p.m(puerta + 1, 3, z0 - 1, F::Aplique, 0, 0);
+                    4
+                }
+                // Sur: tejuela de alerce, frontón a la calle, altillo y alerito sobre la puerta, como en Chiloé.
+                Zona::Sur => {
+                    let muro = colores[e(5) as usize];
+                    p.cuerpo(o, 4, muro, piso, doble, false);
+                    p.dos_aguas(o, 5, muro, if e(3) == 0 { TEJUELA_ROJA } else { TEJUELA }, false);
+                    p.alero(puerta, doble, z0, TEJUELA);
+                    for x in [puerta, puerta + 1] { for y in [6, 7] { p.m(x, y, z0, F::Ventanal, 1, 0); p.m(x, y, z1, F::Ventanal, 1, 2); } }
+                    for d in 0..doble { p.p(puerta + d, 0, z0 - 1, LAJA); } p.p(x0, 1, z0 - 1, CHILCO); p.p(x1, 1, z0 - 1, CHILCO); for x in vanos(x0, x1, doble) { p.m(x, 1, z0 - 1, F::Macetero, flor % 6, 0); }
+                    4
+                }
+                // Patagonia: tinglado pintado, techo de lata de color, ventanas con postigos y altillo.
+                Zona::Patagonia => {
+                    let muro = tinglados[e(6) as usize];
+                    p.cuerpo(o, 4, muro, piso, doble, false);
+                    p.dos_aguas(o, 5, muro, latas[if muro == TINGLADO_ROJO { 1 } else { e(3) as usize }], false);
+                    p.alero(puerta, doble, z0, CALAMINA);
+                    for x in [puerta, puerta + 1] { p.m(x, 6, z0, F::Ventanal, 6, 0); p.m(x, 6, z1, F::Ventanal, 6, 2); }
+                    let mat = if muro == TINGLADO_CELESTE { 6 } else { 7 };
+                    for x in vanos(x0, x1, doble) { p.m(x, 1, z0 - 1, F::Macetero, flor % 6, 0); for y in [2, 3] { let b = muebles::nuevo(mueble(F::Trampilla, mat), 0); let x = if x < puerta { x - 1 } else { x + 1 }; p.q(x, y, z0 - 1, con_estado(b, estado(b) | muebles::ACTIVO)); } }
+                    4
+                }
+            };
             casa(p, a, o, alto);
-            if zona != Zona::Norte { for y in alto + 1..alto + 6 { p.p(x1 - 1, y, z0 + 2, LADRILLO); } }
+            if zona != Zona::Norte { let tope = if zona == Zona::Centro { 8 } else { 10 }; for y in 4..tope { p.p(x1 - 1, y, z0 + 2, LADRILLO); } p.m(x1 - 1, tope, z0 + 2, F::Losa, 4, 0); }
         }
         Tipo::Palafito => {
             let muro = colores[e(5) as usize];
@@ -199,7 +288,7 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
         }
         Tipo::Iglesia => {
             let c = if zona == Zona::Centro { *o } else { Obra { x: x0 + 4, z: z0 + 4, w: 9, d: 14, ..*o } };
-            let (muro, te) = match zona { Zona::Norte => (ENCALADO, PAJA), Zona::Centro => (ENCALADO, TEJA), Zona::Sur => ([TEJUELA_AMARILLA, TEJUELA_AZUL][e(2) as usize], TEJUELA), Zona::Patagonia => (ZINC_CELESTE, CALAMINA) };
+            let (muro, te) = match zona { Zona::Norte => (ENCALADO, PAJA), Zona::Centro => (ESTUCO_AMARILLO, TEJA), Zona::Sur => ([TEJUELA_AMARILLA, TEJUELA_AZUL][e(2) as usize], TEJUELA), Zona::Patagonia => (TINGLADO_BLANCO, ZINC_ROJO) };
             p.cuerpo(&c, 6, muro, piso, 3, false);
             p.dos_aguas(&c, 7, muro, te, false);
             // altar, bancas y torre
@@ -222,7 +311,7 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
                 p.caja([m - 2, 6, c.z - 2], [m + 2, h - 2, c.z + 2], muro); p.caja([m - 1, h - 5, c.z - 1], [m + 1, h - 3, c.z + 1], AIRE);
                 for d in [-2, 2] { p.caja([m - 1, h - 5, c.z + d], [m + 1, h - 3, c.z + d], AIRE); p.caja([m + d, h - 5, c.z - 1], [m + d, h - 3, c.z + 1], AIRE); }
                 p.m(m, h - 3, c.z, F::Campana, 0, 0);
-                for k in 0..4 { let r = 3 - k; p.caja([m - r, h - 1 + k * 2, c.z - r], [m + r, h + k * 2, c.z + r], te); }
+                p.chapitel(m, h - 1, c.z, 3, te);
                 cruz(p, m, h + 7, c.z);
             }
         }
@@ -242,24 +331,24 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
         }
         Tipo::Carabineros => {
             let c = achicar(12, 9);
-            p.cuerpo(&c, 4, ZINC_BLANCO, piso, 1, false);
+            p.cuerpo(&c, 4, ESTUCO_BLANCO, piso, 1, false);
             // franja verde y garita
-            for y in [1, 4] { for x in c.x..c.x + c.w { for z in [c.z, c.z + c.d - 1] { if !(y == 1 && z == c.z && (x - c.x - 5).abs() < 2) { p.p(x, y, z, ZINC_VERDE); } } } for z in c.z..c.z + c.d { p.p(c.x, y, z, ZINC_VERDE); p.p(c.x + c.w - 1, y, z, ZINC_VERDE); } }
-            p.dos_aguas(&c, 5, ZINC_BLANCO, CALAMINA, true);
+            for y in [1, 4] { for x in c.x..c.x + c.w { for z in [c.z, c.z + c.d - 1] { if !(y == 1 && z == c.z && (x - c.x - 5).abs() < 2) { p.p(x, y, z, TINGLADO_VERDE); } } } for z in c.z..c.z + c.d { p.p(c.x, y, z, TINGLADO_VERDE); p.p(c.x + c.w - 1, y, z, TINGLADO_VERDE); } }
+            p.dos_aguas(&c, 5, ESTUCO_BLANCO, CALAMINA, true);
             for x in [c.x + 3, c.x + 4] { p.m(x, 1, c.z + 4, F::Meson, 1, 0); } p.m(c.x + 3, 2, c.z + 4, F::Radio, 1, 0); p.m(c.x + 4, 1, c.z + 5, F::Silla, 1, 0); p.m(c.x + 1, 1, c.z + 1, F::Banca, 1, 2); p.m(c.x + 2, 1, c.z + 1, F::Banca, 1, 2);
             p.m(c.x + c.w - 2, 1, c.z + c.d - 3, F::Cama, 3, 0); p.m(c.x + c.w - 4, 1, c.z + c.d - 3, F::Cama, 3, 0); p.m(c.x + c.w - 3, 1, c.z + c.d - 2, F::Velador, 1, 0); p.m(c.x + 1, 1, c.z + c.d - 2, F::Ropero, 1, 0); p.m(c.x + 2, 1, c.z + c.d - 2, F::Estante, 1, 0); p.m(c.x + c.w - 2, 1, c.z + 1, F::Bosca, 1, 2); p.m(c.x + c.w - 3, 1, c.z + 1, F::Hervidor, 0, 2);
             p.bandera(c.x + c.w - 1, c.z - 2);
         }
         Tipo::Bomberos => {
             let c = achicar(12, 11);
-            p.cuerpo(&c, 6, ZINC_ROJO, VEREDA, 1, false);
+            p.cuerpo(&c, 6, TINGLADO_ROJO, VEREDA, 1, false);
             for x in [c.x + 1, c.x + 6] { p.caja([x, 1, c.z], [x + 4, 4, c.z], AIRE); }
             p.caja([c.x, 5, c.z], [c.x + c.w - 1, 5, c.z], ZINC_BLANCO); p.caja([c.x, 7, c.z], [c.x + c.w - 1, 7, c.z + c.d - 1], CALAMINA);
             // carro bomba
             p.caja([c.x + 2, 1, c.z + 2], [c.x + 4, 1, c.z + 7], ASFALTO); p.caja([c.x + 2, 2, c.z + 2], [c.x + 4, 3, c.z + 7], ZINC_ROJO); p.caja([c.x + 2, 3, c.z + 2], [c.x + 4, 3, c.z + 2], VENTANA); p.p(c.x + 3, 4, c.z + 3, FAROL); for z in c.z + 4..=c.z + 7 { p.m(c.x + 3, 4, z, F::Repisa, 1, 1); } for y in 7..14 { p.m(c.x + c.w - 2, y, c.z + c.d - 4, F::Escala, 1, 0); }
             for z in [c.z + 3, c.z + 5] { p.m(c.x + c.w - 2, 1, z, F::Ropero, 0, 3); } p.m(c.x + c.w - 2, 1, c.z + 7, F::Banca, 0, 3); p.m(c.x + 7, 1, c.z + c.d - 3, F::Cama, 0, 0); p.m(c.x + 9, 1, c.z + c.d - 3, F::Cama, 0, 0); p.m(c.x + 1, 1, c.z + c.d - 2, F::CocinaGas, 2, 0); p.m(c.x + 2, 1, c.z + c.d - 2, F::Meson, 0, 0); p.m(c.x + 2, 2, c.z + c.d - 2, F::Hervidor, 2, 0); p.m(c.x + 3, 1, c.z + c.d - 2, F::Refrigerador, 2, 0);
             // torre para secar mangueras, con la sirena
-            p.caja([c.x + c.w - 3, 7, c.z + c.d - 3], [c.x + c.w - 1, 13, c.z + c.d - 1], ZINC_ROJO); p.p(c.x + c.w - 2, 14, c.z + c.d - 2, COBRE);
+            p.caja([c.x + c.w - 3, 7, c.z + c.d - 3], [c.x + c.w - 1, 13, c.z + c.d - 1], TINGLADO_ROJO); p.chapitel(c.x + c.w - 2, 14, c.z + c.d - 2, 1, CALAMINA);
         }
         Tipo::Liceo => {
             // pabellón en L de dos pisos alrededor del patio
@@ -276,16 +365,16 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
         }
         Tipo::Posta => {
             let c = achicar(12, 9);
-            p.cuerpo(&c, 4, ZINC_BLANCO, BALDOSA, 1, false); p.caja([c.x, 5, c.z], [c.x + c.w - 1, 5, c.z + c.d - 1], CALAMINA);
+            p.cuerpo(&c, 4, ESTUCO_BLANCO, BALDOSA, 1, false); p.dos_aguas(&c, 5, ESTUCO_BLANCO, if zona == Zona::Centro { TEJA } else { CALAMINA }, true); p.alero((c.x * 2 + c.w - 1) / 2, 1, c.z, CALAMINA); for y in 1..3 { p.m(c.x + 1, y, c.z - 2, F::Cerco, 5, 0); }
             for x in [2, 5, 8] { p.m(c.x + x, 1, c.z + c.d - 3, F::Cama, 5, 0); p.m(c.x + x + 1, 1, c.z + c.d - 2, F::Velador, 0, 0); p.m(c.x + x + 1, 2, c.z + c.d - 2, F::LamparaMesa, 0, 0); p.m(c.x + x + 1, 1, c.z + c.d - 3, F::Cortina, 5, 1); }
             p.m(c.x + 2, 1, c.z + 2, F::Escritorio, 0, 0); p.prendido(c.x + 2, 2, c.z + 2, F::Computador, 0, 0); p.m(c.x + 2, 1, c.z + 3, F::Silla, 0, 0); p.m(c.x + c.w - 2, 1, c.z + 2, F::Lavamanos, 0, 3); p.m(c.x + c.w - 2, 2, c.z + 3, F::Espejo, 0, 3); p.m(c.x + c.w - 2, 1, c.z + 4, F::Ropero, 0, 3); for x in [c.x + 7, c.x + 8] { p.m(x, 1, c.z + 1, F::Banca, 0, 2); }
-            for (x, y) in [(5, 6), (5, 7), (5, 8), (4, 7), (6, 7)] { p.p(c.x + x, y, c.z, ZINC_CELESTE); }
+            for (x, y) in [(1, 3), (1, 4), (1, 5), (0, 4), (2, 4)] { p.p(c.x + x, y, c.z - 2, ESTUCO_CELESTE); }
         }
         Tipo::Almacen => {
             let c = achicar(10, 8);
-            let muro = if zona == Zona::Norte { ADOBE } else { ZINC_AMARILLO };
-            p.cuerpo(&c, 4, muro, piso, 2, false); p.caja([c.x, 5, c.z], [c.x + c.w - 1, 5, c.z + c.d - 1], techo);
-            for x in c.x..c.x + c.w { p.p(x, 3, c.z - 1, if x % 2 == 0 { TELAR_ROJO } else { ZINC_BLANCO }); }
+            let muro = if zona == Zona::Norte { ADOBE } else { TINGLADO_AMARILLO };
+            p.cuerpo(&c, 4, muro, piso, 2, false); if zona == Zona::Norte { p.caja([c.x, 5, c.z], [c.x + c.w - 1, 5, c.z + c.d - 1], PAJA); } else { p.dos_aguas(&c, 5, muro, techo, true); }
+            for x in c.x..c.x + c.w { p.m(x, 4, c.z - 1, F::Tejado, if x % 2 == 0 { 6 } else { 3 }, 0); }
             for i in 0..5 { p.m(c.x + 1 + i, 1, c.z + c.d - 2, if i % 2 == 0 { F::Barril } else { F::Baul }, i as u16 % 4, 0); p.m(c.x + 1 + i, 2, c.z + c.d - 2, F::Repisa, 1, 0); }
             for i in 0..3 { p.m(c.x + 1 + i, 1, c.z + 3, F::Meson, 1, 0); } p.m(c.x + 1, 2, c.z + 3, F::Frutera, 1, 0); p.prendido(c.x + 2, 2, c.z + 3, F::Radio, 1, 0); p.p(c.x + 3, 2, c.z + 3, PAN); p.m(c.x + c.w - 2, 1, c.z + c.d - 2, F::Refrigerador, 0, 0); p.m(c.x + c.w - 3, 1, c.z + c.d - 2, F::Refrigerador, 2, 0); p.m(c.x + c.w - 2, 1, c.z + 2, F::Barril, 0, 0);
         }
@@ -314,21 +403,23 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
             for z in (z0 - 5..=z1 + 5).step_by(4) { p.p(x0 - 1, 1, z, ZINC_AMARILLO); p.m(x0 + 1, 2, z + 1, F::Banca, 3, 3); p.m(x0 + 1, 2, z + 2, F::Banca, 3, 3); p.caja([x0 + 1, 2, z], [x0 + 1, 4, z], CERCO); }
             p.caja([x0 - 1, 5, z0 - 6], [x0 + 2, 5, z1 + 6], CALAMINA);
             let c = Obra { x: x0 + 2, w: o.w - 1, ..*o };
-            p.cuerpo(&c, 5, ZINC_CELESTE, TABLAS_ULMO, 1, true); p.dos_aguas(&c, 6, ZINC_CELESTE, techo, false); p.caja([c.x, 2, mz], [c.x, 3, mz + 1], AIRE);
+            p.cuerpo(&c, 5, TINGLADO_CELESTE, TABLAS_ULMO, 1, true); p.dos_aguas(&c, 6, TINGLADO_CELESTE, techo, false); p.caja([c.x, 2, mz], [c.x, 3, mz + 1], AIRE);
             // tren detenido en el andén
             for t in 0..2 { let z = z0 - 8 + t * 14; p.caja([2, 2, z], [4, 2, z + 12], ASFALTO); p.caja([2, 3, z], [4, 3, z + 12], LAPIS); p.caja([2, 4, z], [4, 4, z + 12], VENTANA); p.caja([2, 5, z], [4, 5, z + 12], ZINC_BLANCO); p.caja([3, 3, z + 1], [3, 4, z + 11], AIRE); p.caja([4, 3, z + 5], [4, 4, z + 6], AIRE); }
         }
         Tipo::Huerta => {
-            let cult = match zona { Zona::Centro => PARRA, Zona::Norte | Zona::Patagonia => TRIGO, Zona::Sur => if e(2) == 0 { TRIGO } else { NALCA } };
+            // lo que se siembra en cada zona: (trigo, choclo, papa, tomate, zapallo, poroto, ají, frutilla, quínoa)
+            let cult: &[u16] = match zona { Zona::Norte => if a.altiplano { &[8, 2] } else { &[3, 1, 6] }, Zona::Centro => &[1, 3, 4, 5, 0], Zona::Sur => &[2, 0, 7, 2], Zona::Patagonia => &[2, 7] };
+            let parra = zona == Zona::Centro && o.d <= 4;
             if o.d > 4 { let m = if zona == Zona::Norte { PIRCA } else { CERCO }; for (a, c) in [([x0, 1, z0], [x1, 1, z0]), ([x0, 1, z1], [x1, 1, z1]), ([x0, 1, z0], [x0, 1, z1]), ([x1, 1, z0], [x1, 1, z1])] { p.caja(a, c, m); } for x in [mx, mx + 1] { p.m(x, 1, z0, F::Porton, 1, 0); } }
-            for z in z0 + 1..z1.max(z0 + 2) { for x in x0 + 1..x1 { p.p(x, 0, z, TIERRA); if (x - x0) % 3 != 0 { p.p(x, 1, z, cult); } } }
+            for z in z0 + 1..z1.max(z0 + 2) { for x in x0 + 1..x1 { p.p(x, 0, z, TIERRA); if (x - x0) % 3 != 0 { if parra { p.p(x, 1, z, PARRA); } else { let m = cult[((z - z0) / 3) as usize % cult.len()]; p.p(x, 1, z, muebles::en_etapa(mueble(F::Mata, m), if (x * 5 + z * 7).rem_euclid(6) == 0 { 2 } else { 3 })); } } else if (z - z0) % 6 == 3 && !parra { p.p(x, 0, z, AGUA); } } }
         }
         Tipo::Corral => {
             let m = if zona == Zona::Norte { PIRCA } else { CERCO };
             for (a, c) in [([x0, 1, z0], [x1, 1, z0]), ([x0, 1, z1], [x1, 1, z1]), ([x0, 1, z0], [x0, 1, z1]), ([x1, 1, z0], [x1, 1, z1])] { p.caja(a, c, m); } for x in [mx, mx + 1] { p.m(x, 1, z0, F::Porton, 1, 0); }
             for x in [x1 - 4, x1 - 3] { p.m(x, 1, z0 + 4, F::Comedero, 1, 0); } p.m(x1 - 2, 1, z1 - 2, F::Nido, 1, 0); p.m(x1 - 4, 1, z1 - 2, F::Nido, 1, 0); p.m(x0 + 1, 1, z0 + 1, F::Barril, 1, 0);
             let c = Obra { x: x0 + 2, z: z1 - 6, w: 9, d: 6, ..*o };
-            p.cuerpo(&c, 3, if zona == Zona::Norte { ADOBE } else { TABLAS_LENGA }, PAJA, 2, false); p.caja([c.x, 4, c.z], [c.x + 8, 4, c.z + 5], techo);
+            p.cuerpo(&c, 3, if zona == Zona::Norte { ADOBE } else { TABLAS_LENGA }, PAJA, 2, false); if zona == Zona::Norte { p.caja([c.x, 4, c.z], [c.x + 8, 4, c.z + 5], techo); } else { p.dos_aguas(&c, 4, TABLAS_LENGA, techo, true); }
         }
         Tipo::Cancha => {
             p.caja([x0, 0, z0], [x1, 0, z1], if zona == Zona::Norte { TIERRA } else { PASTO }); p.caja([x0, 0, mz], [x1, 0, mz], SAL);
@@ -374,7 +465,6 @@ fn casa(p: &mut Pon, a: &Aldea, o: &Obra, alto: i32) {
     p.m(x0 + 3, 2, z1, F::Cuadro, e(6) as u16, 0);
     let _ = alto;
 }
-const TRONCO_ESPINO_: Bloque = TRONCO_QUILLAY;
 #[cfg(test)]
 mod lugares {
     #[test] #[ignore]

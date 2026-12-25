@@ -1,3 +1,16 @@
+# 0.3.0
+- Más de 300 objetos con forma propia: puertas que se abren, portones, cercos, ventanas, escaleras, losas, tejados y muebles.
+- Los muebles sirven: duerme en la cama, siéntate, guarda en baúles, lee, prende la tele o la radio, toca guitarra.
+- Electrodomésticos y cocina: tostador de pan de lata, cocina a leña y a gas, horno de barro, hervidor, juguera, lavadora y refrigerador.
+- Cultivos que crecen, según la zona: choclo, papa, tomate, zapallo, porotos, ají, frutilla, quínoa y trigo.
+- Comida chilena: pastel de choclo, humitas, curanto, milcao, cazuela, porotos con riendas, completo, kuchen y más.
+- Animales de granja: dales trigo para que críen, esquila, ordeña, junta huevos o consigue carne.
+- Pueblos rehechos y amoblados: casonas con corredor en el centro, tejuela en el sur, adobe en el norte y lata de color en la Patagonia.
+- F3 cambia la vista: ahora te ves como huaso, con chupalla y manta. En el celular hay un botón.
+- Celular: círculo bajo el dedo que se llena al romper, botón de correr, tres modos de control e inventario a pantalla completa.
+- Lava de verdad en las cuevas, en vez de la roca ardiente.
+- Los mundos nuevos parten en la naturaleza. Si quieres, puedes empezar en un pueblo.
+
 # 0.2.1
 - El juego y el launcher ya encuentran las versiones publicadas y se actualizan desde GitHub.
 

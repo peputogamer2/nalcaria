@@ -19,15 +19,15 @@ pub const PRIMERO: u16 = 256;
 
 /// Qué pasa al usarlo.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Uso { Nada, Abrir, Sentarse(f32), Dormir, Guardar, Prender, Leer, Hora, Radio, Agua, Tocar(f32), Mirar(&'static str), Espejo, Basurero }
+pub enum Uso { Nada, Abrir, Sentarse(f32), Dormir, Guardar, Prender, Leer, Hora, Radio, Agua, Tocar(f32), Mirar(&'static str), Espejo, Basurero, Cosechar }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Modo { Fijo, Gira, Conecta, Alto, Largo }
 
 /// (cómo termina el nombre, textura principal, textura de apoyo, con qué se fabrica)
 type Mat = (&'static str, T, T, Bloque);
 const MADERAS: &[Mat] = &[("de araucaria", T::TablasAraucaria, T::TroncoAraucaria, TABLAS_ARAUCARIA), ("de lenga", T::TablasLenga, T::TroncoLenga, TABLAS_LENGA), ("de ulmo", T::TablasUlmo, T::TroncoUlmo, TABLAS_ULMO), ("de alerce", T::TablasAlerce, T::TroncoAlerce, TABLAS_ALERCE)];
-const MADERAS_Y_METAL: &[Mat] = &[MADERAS[0], MADERAS[1], MADERAS[2], MADERAS[3], ("de fierro", T::Fierro, T::Negro, COBRE), ("de cobre", T::Cobre, T::CobreVerde, COBRE), ("pintada roja", T::ZincRojo, T::ZincBlanco, TABLAS_LENGA), ("pintada celeste", T::ZincCeleste, T::ZincBlanco, TABLAS_LENGA), ("pintada verde", T::ZincVerde, T::ZincBlanco, TABLAS_LENGA)];
-const CERCOS: &[Mat] = &[MADERAS[0], MADERAS[1], MADERAS[2], MADERAS[3], ("de fierro", T::Negro, T::Fierro, COBRE), ("blanco", T::ZincBlanco, T::ZincBlanco, TABLAS_LENGA)];
+const MADERAS_Y_METAL: &[Mat] = &[MADERAS[0], MADERAS[1], MADERAS[2], MADERAS[3], ("de fierro", T::Fierro, T::Negro, COBRE), ("de cobre", T::Cobre, T::CobreVerde, COBRE), ("pintada roja", T::TingladoRojo, T::EstucoBlanco, TABLAS_LENGA), ("pintada celeste", T::TingladoCeleste, T::EstucoBlanco, TABLAS_LENGA), ("pintada verde", T::TingladoVerde, T::EstucoBlanco, TABLAS_LENGA)];
+const CERCOS: &[Mat] = &[MADERAS[0], MADERAS[1], MADERAS[2], MADERAS[3], ("de fierro", T::Negro, T::Fierro, COBRE), ("blanco", T::EstucoBlanco, T::EstucoBlanco, TABLAS_LENGA)];
 const TELAS: &[Mat] = &[("roja", T::TelarRojo, T::TablasAlerce, TELAR_ROJO), ("gris", T::TelarGris, T::TablasLenga, TELAR_GRIS), ("azul", T::TelaAzul, T::TablasUlmo, LANA), ("verde", T::TelaVerde, T::TablasLenga, LANA), ("amarilla", T::TelaAmarilla, T::TablasAlerce, LANA), ("blanca", T::TelaBlanca, T::TablasAraucaria, LANA)];
 const TELAS_O: &[Mat] = &[("rojo", T::TelarRojo, T::TablasAlerce, TELAR_ROJO), ("gris", T::TelarGris, T::TablasLenga, TELAR_GRIS), ("azul", T::TelaAzul, T::TablasUlmo, LANA), ("verde", T::TelaVerde, T::TablasLenga, LANA), ("amarillo", T::TelaAmarilla, T::TablasAlerce, LANA), ("de cuero", T::Cuero, T::TablasUlmo, CUERO)];
 const OBRA: &[Mat] = &[MADERAS[0], MADERAS[1], MADERAS[2], MADERAS[3], ("de roca", T::Roca, T::Roca, ROCA), ("de bolones", T::Bolones, T::Bolones, BOLONES), ("de ladrillo", T::Ladrillo, T::Ladrillo, LADRILLO), ("de adobe", T::Adobe, T::Adobe, ADOBE), ("encalada", T::Encalado, T::Encalado, ENCALADO), ("de piedra labrada", T::Sillar, T::Sillar, SILLAR), ("de baldosa", T::Baldosa, T::Baldosa, BALDOSA), ("de teja", T::Teja, T::Teja, TEJA), ("de tejuela", T::Tejuela, T::Tejuela, TEJUELA), ("de cobre", T::Cobre, T::Cobre, COBRE), ("de cobre envejecido", T::CobreVerde, T::CobreVerde, COBRE_VERDE), ("de basalto", T::BasaltoArriba, T::BasaltoArriba, BASALTO)];
@@ -36,11 +36,19 @@ const TECHOS: &[Mat] = &[("de teja", T::Teja, T::Teja, TEJA), ("de tejuela", T::
 pub fn techo_de(b: Bloque) -> Option<u16> { TECHOS.iter().position(|t| t.3 == b).map(|i| i as u16) }
 /// Formas de construcción: se ven desde lejos y no dejan pasar la luz del cielo.
 pub fn de_obra(b: Bloque) -> bool { matches!(familia(b), Some((F::Losa | F::Peldano | F::Tejado | F::Cumbrera, _))) }
+/// Cultivos: (planta madura, con qué se siembra y qué da).
+const CULTIVOS: &[Mat] = &[("trigo", T::MataTrigo, T::MataTrigo, TRIGO), ("choclo", T::MataMaiz, T::MataMaiz, MAIZ), ("papa", T::MataPapa, T::MataPapa, PAPA), ("tomate", T::MataTomate, T::MataTomate, TOMATE), ("zapallo", T::MataZapallo, T::MataZapallo, ZAPALLO), ("poroto", T::MataPoroto, T::MataPoroto, POROTO), ("ají", T::MataAji, T::MataAji, AJI), ("frutilla", T::MataFrutilla, T::MataFrutilla, FRUTILLA), ("quínoa", T::MataQuinoa, T::MataQuinoa, QUINOA)];
+/// Mata que nace al sembrar algo.
+pub fn semilla(b: Bloque) -> Option<Bloque> { CULTIVOS.iter().position(|c| c.3 == b).map(|i| mueble(F::Mata, i as u16)) }
+/// Etapa de una mata, de 0 (recién sembrada) a 3 (lista).
+pub fn etapa(b: Bloque) -> Option<u16> { es(b, F::Mata).then(|| estado(b) >> 2 & 3) }
+pub fn en_etapa(b: Bloque, n: u16) -> Bloque { con_estado(b, n << 2) }
+pub fn cosecha(b: Bloque) -> Option<Bloque> { match familia(b) { Some((F::Mata, m)) => Some(CULTIVOS[m as usize].3), _ => None } }
 /// Bloque entero que se forma al juntar dos losas iguales.
 pub fn losa_entera(m: u16) -> Bloque { OBRA[m as usize].3 }
 const LOZA: &[Mat] = &[("", T::Loza, T::Fierro, SILLAR), ("de cobre", T::Cobre, T::CobreVerde, COBRE)];
 const UNO: &[Mat] = &[("", T::Loza, T::Fierro, COBRE)];
-const APARATO: &[Mat] = &[("", T::Loza, T::Fierro, COBRE), ("de fierro", T::Fierro, T::Negro, COBRE), ("rojo", T::ZincRojo, T::Fierro, COBRE), ("celeste", T::ZincCeleste, T::Fierro, COBRE)];
+const APARATO: &[Mat] = &[("", T::Loza, T::Fierro, COBRE), ("de fierro", T::Fierro, T::Negro, COBRE), ("rojo", T::Rojo, T::Fierro, COBRE), ("celeste", T::EstucoCeleste, T::Fierro, COBRE)];
 const LUCES: &[Mat] = &[("de cobre", T::Cobre, T::TelaBlanca, COBRE), ("de fierro", T::Negro, T::TelaAmarilla, COBRE), ("de madera", T::TablasAlerce, T::TelaBlanca, TABLAS_ALERCE), ("roja", T::Fierro, T::TelarRojo, TELAR_ROJO)];
 const PLANTAS: &[Mat] = &[("con copihue", T::Greda, T::Copihue, GREDA), ("con chilco", T::Greda, T::Chilco, GREDA), ("con añañuca", T::Greda, T::Ananuca, GREDA), ("con suspiro", T::Greda, T::Suspiro, GREDA), ("con helecho", T::Greda, T::Helecho, GREDA), ("con nalca", T::Greda, T::Nalca, GREDA)];
 const CUADROS: &[Mat] = &[("del volcán", T::CuadroVolcan, T::TablasUlmo, TABLAS_ULMO), ("del copihue", T::CuadroCopihue, T::TablasUlmo, TABLAS_ULMO), ("del puerto", T::CuadroMar, T::TablasUlmo, TABLAS_ULMO), ("de la araucaria", T::CuadroAraucaria, T::TablasUlmo, TABLAS_ULMO), ("de la ballena", T::CuadroBallena, T::TablasUlmo, TABLAS_ULMO), ("de la noche", T::CuadroNoche, T::TablasUlmo, TABLAS_ULMO)];
@@ -126,6 +134,7 @@ familias! {
     Comedero "Comedero" MADERAS Gira Uso::Mirar("Los animales se acercan a comer"), 0 0.5 Madera 2 1;
     Nido "Nido de gallina" MADERAS Fijo Uso::Mirar("Las gallinas ponen huevos aquí cerca"), 0 0.3 Madera 1 1;
     Tejado "Tejado" TECHOS Gira Uso::Nada, 0 0.8 Piedra 1 1;
+    Mata "Mata de" CULTIVOS Fijo Uso::Cosechar, 0 0.0 Hojas 1 1;
     Cumbrera "Cumbrera" TECHOS Fijo Uso::Nada, 0 0.8 Piedra 1 2;
 }
 pub fn existe(b: Bloque) -> bool { let t = tipo(b); if t < PRIMERO { (t as usize) < SIMPLES.len() } else { let (f, m) = ((t - PRIMERO) as usize / 16, (t % 16) as usize); f < FAMILIAS.len() && m < FAMILIAS[f].mats.len() && !(TODAS[f] == F::Cerco && m == 1) } }
@@ -186,8 +195,9 @@ fn figura(f: F, m: u16, e: u16) -> Vec<Pieza> {
             for x in [1i8, 8] { let mut h = vec![c(x, 1, 7, x + 1, 15, 9, t), c(x + 6, 1, 7, x + 7, 15, 9, t), c(x + 1, 1, 7, x + 6, 2, 9, t), c(x + 1, 14, 7, x + 6, 15, 9, t), c(x + 1, 7, 7, x + 6, 8, 9, t), c(x + 1, 2, 8, x + 6, 14, 8, T::Vidrio)]; if on { for q in &mut h { let (a, b) = if x == 1 { (q.a[0] - 1, q.b[0] - 1) } else { (15 - q.b[0], 15 - q.a[0]) }; let (z0, z1) = (q.a[2] - 7, q.b[2] - 7); let b0 = if x == 1 { 1 } else { 13 }; (q.a[0], q.b[0]) = (b0 + z0, b0 + z1); (q.a[2], q.b[2]) = (6 - b.min(6), 6 - a.min(6)); q.choca = false; } } v.extend(h); }
         }
         F::Panel => { v.push(c(7, 0, 7, 9, 16, 9, T::Fierro)); for k in 0..4 { if e >> k & 1 > 0 { for mut q in [c(8, 1, 0, 8, 15, 7, T::Vidrio), c(7, 0, 0, 9, 1, 7, T::Fierro), c(7, 15, 0, 9, 16, 7, T::Fierro)] { (q.a, q.b) = lado(q, k); v.push(q); } } } }
+        F::Mata => { let n = [5, 9, 13, 16][(e >> 2 & 3) as usize]; for x in [4, 12] { v.push(c(x, 0, 0, x, n, 16, t).aire()); v.push(c(0, 0, x, 16, n, x, t).aire()); } }
         F::Tejado => v.extend([c(0, 0, 0, 16, 8, 16, t), c(0, 8, 8, 16, 16, 16, t)]),
-        F::Cumbrera => v.push(c(0, 0, 0, 16, 8, 16, t)),
+        F::Cumbrera => v.push(if otra { c(0, 8, 0, 16, 16, 16, t) } else { c(0, 0, 0, 16, 8, 16, t) }),
         F::Losa => v.push(if otra { c(0, 8, 0, 16, 16, 16, t) } else { c(0, 0, 0, 16, 8, 16, t) }),
         F::Peldano => v.extend(if otra { [c(0, 8, 0, 16, 16, 16, t), c(0, 0, 8, 16, 8, 16, t)] } else { [c(0, 0, 0, 16, 8, 16, t), c(0, 8, 8, 16, 16, 16, t)] }),
         F::Escala => { v.extend([c(1, 0, 14, 3, 16, 16, u), c(13, 0, 14, 15, 16, 16, u)]); for y in [2, 6, 10, 14] { v.push(c(3, y, 14, 13, y + 1, 15, t)); } for q in &mut v { q.choca = false; } }
@@ -196,7 +206,7 @@ fn figura(f: F, m: u16, e: u16) -> Vec<Pieza> {
             if otra { v.extend([c(0, 0, 13, 3, 3, 16, u), c(13, 0, 13, 16, 3, 16, u), c(0, 3, 0, 16, 5, 14, u), c(0, 3, 14, 16, 15, 16, u), c(1, 5, 0, 15, 8, 14, bl), c(0, 6, 0, 16, 9, 5, t), c(2, 8, 7, 14, 10, 13, bl)]); }
             else { v.extend([c(0, 0, 0, 3, 3, 3, u), c(13, 0, 0, 16, 3, 3, u), c(0, 3, 0, 16, 5, 16, u), c(0, 5, 0, 16, 10, 1, u), c(1, 5, 1, 15, 6, 16, bl), c(0, 6, 1, 16, 9, 16, t)]); }
         }
-        F::Silla => { v.extend([c(2, 0, 2, 4, 7, 4, u), c(12, 0, 2, 14, 7, 4, u), c(2, 0, 12, 4, 7, 14, u), c(12, 0, 12, 14, 7, 14, u), c(2, 7, 2, 14, 9, 14, t), c(2, 9, 12, 4, 16, 14, u), c(12, 9, 12, 14, 16, 14, u), c(4, 13, 12, 12, 16, 13, t), c(4, 10, 12, 12, 11, 13, t)]); }
+        F::Silla => { v.extend([c(2, 0, 2, 4, 7, 4, u), c(12, 0, 2, 14, 7, 4, u), c(2, 0, 12, 4, 7, 14, u), c(12, 0, 12, 14, 7, 14, u), c(2, 7, 2, 14, 9, 14, t), c(2, 9, 12, 4, 22, 14, u), c(12, 9, 12, 14, 22, 14, u), c(4, 18, 12, 12, 22, 13, t), c(4, 14, 12, 12, 16, 13, t), c(4, 11, 12, 12, 12, 13, t)]); }
         F::Sillon => v.extend([c(1, 0, 2, 15, 3, 15, u), c(3, 3, 1, 13, 8, 13, t), c(0, 3, 1, 3, 11, 15, t), c(13, 3, 1, 16, 11, 15, t), c(3, 3, 12, 13, 16, 16, t), c(4, 9, 11, 12, 14, 12, t)]),
         F::Sofa => v.extend([c(0, 0, 2, 16, 3, 15, u), c(0, 3, 1, 16, 8, 13, t), c(0, 8, 12, 16, 16, 16, t), c(1, 9, 11, 8, 14, 12, t), c(8, 9, 11, 15, 14, 12, t)]),
         F::Banca => v.extend([c(1, 0, 3, 3, 7, 13, u), c(13, 0, 3, 15, 7, 13, u), c(0, 7, 2, 16, 8, 5, t), c(0, 7, 6, 16, 8, 9, t), c(0, 7, 10, 16, 8, 13, t), c(1, 8, 13, 3, 16, 14, u), c(13, 8, 13, 15, 16, 14, u), c(0, 10, 12, 16, 12, 13, t), c(0, 13, 12, 16, 15, 13, t)]),
@@ -338,7 +348,7 @@ pub const PROCESOS: &[(F, Bloque, u16, Bloque, u16)] = &[
     (F::Tostador, PAN, 1, PAN_TOSTADO, 1),
     (F::CocinaLena, CARNE_CRUDA, 1, CARNE_ASADA, 1), (F::CocinaLena, POLLO_CRUDO, 1, POLLO_ASADO, 1), (F::CocinaLena, HUEVO, 1, HUEVO_FRITO, 1), (F::CocinaLena, TRIGO, 1, PAN, 1), (F::CocinaLena, PAN, 1, PAN_TOSTADO, 1),
     (F::CocinaGas, CARNE_CRUDA, 1, CARNE_ASADA, 1), (F::CocinaGas, POLLO_CRUDO, 1, CAZUELA, 1), (F::CocinaGas, HUEVO, 1, HUEVO_FRITO, 1), (F::CocinaGas, TRIGO, 2, SOPAIPILLA, 2),
-    (F::Horno, TRIGO, 1, PAN, 1), (F::Horno, CARNE_CRUDA, 1, EMPANADA, 1), (F::Horno, POLLO_CRUDO, 1, POLLO_ASADO, 1),
+    (F::Horno, TRIGO, 1, PAN, 1), (F::Horno, MAIZ, 2, PASTEL_CHOCLO, 1), (F::Horno, PAPA, 2, MILCAO, 1), (F::Horno, FRUTILLA, 3, KUCHEN, 1), (F::CocinaLena, MAIZ, 1, HUMITA, 1), (F::CocinaLena, PAPA, 1, PAPAS_FRITAS, 1), (F::CocinaLena, QUINOA, 2, GUISO_QUINOA, 1), (F::CocinaLena, POROTO, 2, POROTOS_RIENDAS, 1), (F::CocinaLena, ZAPALLO, 1, SOPAIPILLA, 3), (F::CocinaGas, MAIZ, 1, HUMITA, 1), (F::CocinaGas, PAPA, 1, PAPAS_FRITAS, 1), (F::CocinaGas, QUINOA, 2, GUISO_QUINOA, 1), (F::CocinaGas, POROTO, 2, POROTOS_RIENDAS, 1), (F::CocinaGas, PAN, 1, COMPLETO, 1), (F::CocinaGas, ZAPALLO, 1, SOPAIPILLA, 3), (F::Fogon, PAPA, 3, CURANTO, 1), (F::Fogon, MAIZ, 1, HUMITA, 1), (F::Juguera, FRUTILLA, 1, JUGO, 1), (F::Juguera, TOMATE, 1, PEBRE, 1), (F::Juguera, AJI, 2, MERKEN, 1), (F::Parrilla, PAN, 1, COMPLETO, 1), (F::Horno, CARNE_CRUDA, 1, EMPANADA, 1), (F::Horno, POLLO_CRUDO, 1, POLLO_ASADO, 1),
     (F::Parrilla, CARNE_CRUDA, 1, CARNE_ASADA, 1), (F::Parrilla, POLLO_CRUDO, 1, POLLO_ASADO, 1), (F::Fogon, CARNE_CRUDA, 1, CARNE_ASADA, 1), (F::Fogon, POLLO_CRUDO, 1, POLLO_ASADO, 1),
     (F::Microondas, TRIGO, 1, PAN, 1), (F::Microondas, HUEVO, 1, HUEVO_FRITO, 1), (F::Hervidor, HIERBA, 1, MATE, 1), (F::Hervidor, MUSGO, 1, MATE, 1), (F::Tetera, HIERBA, 1, MATE, 1),
     (F::Juguera, PARRA, 1, JUGO, 1), (F::Juguera, NALCA, 1, JUGO, 1), (F::Juguera, COPIHUE, 1, JUGO, 1), (F::Bosca, PAN, 1, PAN_TOSTADO, 1),
@@ -353,8 +363,8 @@ mod pruebas {
         let mut n = 0;
         for f in TODAS { for m in 0..FAMILIAS[*f as usize].mats.len() as u16 { n += 1; for e in 0..32 {
             let q = figura(*f, m, e);
-            assert!(!q.is_empty() && q.len() < 24, "{f:?}");
-            for p in &q { for i in 0..3 { assert!(p.a[i] >= 0 && p.b[i] <= 16 && p.a[i] <= p.b[i], "{f:?} {e} {p:?}"); } assert!((0..3).filter(|i| p.a[*i] == p.b[*i]).count() <= 1, "{f:?} {p:?}"); }
+            assert!(!q.is_empty() && q.len() < 26, "{f:?}");
+            for p in &q { for i in 0..3 { assert!(p.a[i] >= 0 && p.b[i] <= if i == 1 { 22 } else { 16 } && p.a[i] <= p.b[i], "{f:?} {e} {p:?}"); } assert!((0..3).filter(|i| p.a[*i] == p.b[*i]).count() <= 1, "{f:?} {p:?}"); }
             for p in &q { for (n, q, _) in caras(p) { for g in 0..4 { let v = q.map(|p| { let p = girar_punto(p, g); v3(p[0] as f32, p[1] as f32, p[2] as f32) }); let n = girar_normal(n, g); assert!((v[1] - v[0]).cruz(v[2] - v[0]).punto(v3(n[0] as f32, n[1] as f32, n[2] as f32)) >= 0.0); } } }
         } } }
         println!("{} familias, {n} objetos", TODAS.len());

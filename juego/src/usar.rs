@@ -67,6 +67,14 @@ impl Partida {
                 match k as i32 { 1 => sonar(&son.cuerda, 0.9, t), 2 => sonar(&son.bombo, 1.0, if self.nota % 3 == 0 { 1.0 } else { 1.25 }), 3 => sonar(&son.tecla, 0.9, t), _ => { m.audio.tocar_en(&son.campana, Bus::Efectos, 1.0, 1.0, q, 90.0); } }
             }
             Uso::Mirar(t) => self.decir(t),
+            Uso::Cosechar => {
+                let (Some(n), Some(da)) = (etapa(b), cosecha(b)) else { return false };
+                if n < 3 { self.decir(["Recién sembrado", "Va creciendo", "Le falta poco"][n as usize]); return true; }
+                let k = self.azar.entero(2, 4) as u16;
+                if self.bolsa.agregar(da, k) > 0 { self.decir("No te queda espacio en la bolsa"); return true; }
+                self.mundo.poner(&[(c, en_etapa(b, 0))]); // queda sembrado de nuevo
+                sonar(&son.tomar, 0.6, 1.0); let t = format!("+{k} {}", def(da).nombre); self.decir(t);
+            }
             Uso::Espejo => { let t = if self.modo == partida::Modo::Supervivencia && self.vida.salud < 8.0 { "Te ves cansado: come algo y descansa" } else { "Te ves bien" }; self.decir(t); }
         }
         self.golpe = 1.0;
@@ -74,6 +82,7 @@ impl Partida {
     }
     /// Cosas que avanzan solas: aparatos que terminan, la radio, dormir y los huevos.
     pub fn muebles(&mut self, m: &Motor, son: &Sonidos, dt: f32) {
+        self.mundo.crecer(dt, &mut self.azar);
         for a in &mut self.apagar { a.1 -= dt; }
         for (c, _) in self.apagar.extract_if(.., |a| a.1 <= 0.0).collect::<Vec<_>>() {
             let b = self.b(c);
@@ -136,13 +145,15 @@ impl Partida {
         let dentro = |y: i32| (1..crate::genera::ALTO as i32 - 1).contains(&y);
         if let (Some((F::Losa, m)), true) = (familia(q), tipo(ahi) == q) { return Some(vec![(c, losa_entera(m))]); }
         if !reemplazable(ahi) || q == ahi || !dentro(c[1]) { return None; }
+        // sembrar: lo comestible de la huerta, puesto sobre tierra o pasto
+        if let (Some(s), true) = (semilla(q), matches!(en([0, -1, 0]), TIERRA | PASTO)) { return Some(vec![(c, s), ([c[0], c[1] - 1, c[2]], TIERRA)]); }
         if def(q).forma == Figura::Planta && !(sostiene(en([0, -1, 0])) || (q == HUIRO && en([0, -1, 0]) == HUIRO)) { return None; }
         if def(q).forma != Figura::Mueble { return Some(vec![(c, q)]); }
         let mira = ((self.jug.giro / std::f32::consts::FRAC_PI_2).round() as i32 + 2).rem_euclid(4) as u16; // el frente queda hacia el jugador
         let g = if de_pared(q) && i.cara[1] == 0 { (0..4).find(|g| frente(*g) == i.cara).unwrap_or(mira) } else { mira };
         let mut n = nuevo(q, g);
         let f = familia(q)?.0;
-        if matches!(f, F::Losa | F::Peldano | F::Trampilla) && (i.cara[1] < 0 || (i.cara[1] == 0 && alto > 0.5)) { n = con_estado(n, estado(n) | OTRA); }
+        if matches!(f, F::Losa | F::Cumbrera | F::Peldano | F::Trampilla) && (i.cara[1] < 0 || (i.cara[1] == 0 && alto > 0.5)) { n = con_estado(n, estado(n) | OTRA); }
         let mut v = vec![];
         if f == F::Puerta { // al lado de otra puerta igual, se arma una doble
             let d = frente(g + 1);

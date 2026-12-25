@@ -11,7 +11,10 @@ lista! { PastoArriba PastoLado Tierra Roca Bolones Arena Ripio Nieve Hielo Agua 
     Ventana Cerco Asfalto Vereda Riel RielCruzado Parra Trigo Copihue Chilco Pan Sopaipilla Empanada
     TelaAzul TelaVerde TelaAmarilla TelaBlanca Loza Fierro Negro Cuero Espejo Libros Reloj PantallaApagada PantallaTele PantallaPc Fuego FuegoAzul Llama Ambar LataHoyos PanCorteza Fruta Aspas Teclas Pizarra
     CuadroVolcan CuadroCopihue CuadroMar CuadroAraucaria CuadroBallena CuadroNoche
-    CarneCruda CarneAsada PolloCrudo PolloAsado Huevo HuevoFrito PanTostado Cazuela Mate Jugo Leche Lana Cuerito }
+    CarneCruda CarneAsada PolloCrudo PolloAsado Huevo HuevoFrito PanTostado Cazuela Mate Jugo Leche Lana Cuerito
+    EstucoBlanco EstucoCrema EstucoAmarillo EstucoRosado EstucoCeleste EstucoVerde TingladoBlanco TingladoRojo TingladoAmarillo TingladoCeleste TingladoVerde TingladoNatural Laja Pilar
+    Maiz Papa Tomate Zapallo Poroto Aji Frutilla Quinoa MataMaiz MataPapa MataTomate MataZapallo MataPoroto MataAji MataFrutilla MataQuinoa MataTrigo
+    Humita PastelChoclo PapasFritas Milcao Curanto PorotosRiendas GuisoQuinoa Pebre Kuchen Completo Merken Rojo }
 
 pub const LADO: usize = 32;
 const N: i32 = LADO as i32;
@@ -99,18 +102,45 @@ fn tablas(s: u64, a: u32, b: u32) -> Tela {
         if x % 8 == 0 { v * 0.62 } else if clavo { v * 0.5 } else { v }
     })
 }
+/// Tejuela de alerce con punta redondeada: cada hilera monta sobre la de abajo.
 fn tejuela(s: u64, a: u32, b: u32) -> Tela {
     Tela::nueva(s, |t, x, y| {
-        let f = y / 8; let xx = x + (f % 2) * 4;
-        let (i, u, w) = (xx.div_euclid(8) % 4, xx % 8, y % 8);
-        let tono = (hash2(s, i, f) & 255) as f32 / 255.0;
-        let punta = w as f32 > 7.4 - ((u as f32 - 3.5).abs() - 1.2).max(0.0) * 1.3;
-        let v = c(a).mezcla(c(b), tono * 0.7 + t.r(x, y / 2, 2, 1) * 0.3);
-        if punta { v * 0.42 } else if u == 0 { v * 0.6 } else { v * (0.8 + w as f32 * 0.035) }
+        let pieza = |f: i32| { let xx = x + f.rem_euclid(2) * 4; (xx.div_euclid(8).rem_euclid(4), xx.rem_euclid(8), y - f * 8) };
+        // la hilera de arriba asoma su punta sobre esta
+        let f = y / 8;
+        let (mut i, mut u, mut w) = pieza(f);
+        let mut fila = f;
+        if w < 3 { let (i2, u2, w2) = pieza(f - 1); let d = (u2 as f32 - 3.5).abs(); if (w2 - 8) as f32 <= 2.6 - d * d * 0.24 { (i, u, w, fila) = (i2, u2, w2, f - 1); } }
+        let tono = (hash2(s, i, fila.rem_euclid(4)) & 255) as f32 / 255.0;
+        let v = c(a).mezcla(c(b), tono * 0.55 + t.r(x, y / 3, 2, 1) * 0.35 + 0.1);
+        let d = (u as f32 - 3.5).abs();
+        let borde = 8.0 + 2.6 - d * d * 0.24 - w as f32;
+        v * if u == 0 { 0.80 } else { 1.0 } * if borde < 1.0 { 1.10 } else if w < 4 && fila == f { 0.80 + w as f32 * 0.05 } else { 0.98 }
     })
 }
+/// Muro estucado y pintado: casi liso, con el paso de la llana y algo de sol.
+fn estuco(s: u64, a: u32) -> Tela { Tela::nueva(s, |t, x, y| c(a) * (0.945 + 0.06 * t.r(x, y, 16, 1) + 0.035 * t.r(x, y / 2, 4, 2) + 0.02 * t.r(x, y, 1, 3))) }
+/// Tablas horizontales traslapadas, como en las casas del sur.
+fn tinglado(s: u64, a: u32) -> Tela {
+    Tela::nueva(s, |t, x, y| { let w = y % 8; let k = (y / 8) as u64; let v = c(a) * (0.93 + 0.07 * t.r(x / 4, y, 1, 4 + k) + 0.05 * t.r(x, y, 8, 2)); let junta = x == [5, 21, 13, 29][k as usize % 4]; v * match w { 0 => 0.66, 1 => 0.86, 7 => 1.07, _ => 1.0 } * if junta { 0.84 } else { 1.0 } })
+}
+fn plato(borde: u32, a: u32, b: u32, motas: &[(u32, i32)]) -> Tela {
+    let mut t = Tela::vacia(170 + a as u64 % 97);
+    ovalo(&mut t, 16.0, 21.0, 13.5, 8.0, borde, borde); ovalo(&mut t, 16.0, 16.5, 13.5, 6.0, borde, borde); ovalo(&mut t, 16.0, 16.5, 11.5, 4.6, a, b);
+    let mut z = Azar::nuevo(a as u64 + 5);
+    for (q, n) in motas { for _ in 0..*n { let (an, r) = (z.entre(0.0, 6.28), z.f32().sqrt()); let (x, y) = (16.0 + an.cos() * r * 9.5, 16.0 + an.sin() * r * 3.4); for (i, j) in [(0, 0), (1, 0), (0, 1), (1, 1)] { t.punto(x as i32 + i, y as i32 + j, c(*q) * (1.0 - 0.12 * j as f32)); } } }
+    t
+}
+/// Mata con hojas y frutos colgando.
+fn mata(s: u64, a: u32, b: u32, alto: f32, fruto: u32, n: i32, r: f32) -> Tela {
+    let mut t = hierba(s, a, b, 15, alto * 0.7, alto, 1.7);
+    let mut z = Azar::nuevo(s + 9);
+    for _ in 0..22 { let (x, y) = (z.entre(3.0, 29.0), z.entre(31.0 - alto, 28.0)); ovalo(&mut t, x, y, 2.8, 1.9, b, a); }
+    for _ in 0..n { let (x, y) = (z.entre(5.0, 27.0), z.entre(33.0 - alto, 27.0)); ovalo(&mut t, x, y, r, r, fruto, fruto); }
+    t
+}
 fn zinc(a: u32) -> Tela {
-    Tela::nueva(a as u64, |t, x, y| { let o = (x as f32 * std::f32::consts::TAU / 8.0).sin(); let oxido = suave(0.62, 0.85, t.r(x, y, 8, 5) * 0.7 + t.r(x, y, 2, 6) * 0.3); let v = c(a) * (0.86 + o * 0.16 + 0.06 * t.nube(x, y)); (if y % 16 == 0 { v * 0.75 } else { v }).mezcla(c(0x8a5a3c), oxido * 0.45) })
+    Tela::nueva(a as u64, |t, x, y| { let o = (x as f32 * std::f32::consts::TAU / 8.0).sin(); let oxido = suave(0.72, 0.95, t.r(x, y, 8, 5) * 0.7 + t.r(x, y, 2, 6) * 0.3); let v = c(a) * (0.86 + o * 0.16 + 0.06 * t.nube(x, y)); (if y % 16 == 0 { v * 0.75 } else { v }).mezcla(c(0x8a5a3c), oxido * 0.28) })
 }
 fn telar(f: u32, a: u32, b: u32) -> Tela {
     Tela::nueva(f as u64, |_, x, y| {
@@ -240,7 +270,8 @@ fn pintar(q: T) -> Tela {
         T::Encalado => Tela::nueva(83, |t, x, y| c(0xe4dccd).mezcla(c(0xfbf7ee), t.nube(x, y) * 0.8 + 0.2).mezcla(c(0xbd9468), suave(0.8, 0.95, t.r(x, y, 8, 5)) * 0.6)),
         T::Pirca => piedras(84, 5, 0x6d5c4a, 0x9a7f63, 0xc0a486),
         T::Paja => Tela::nueva(85, |t, x, y| { let k = t.r(x, y / 6, 1, 2) * 0.6 + t.r(x, y, 4, 3) * 0.4; let v = c(0x9a7b3e).mezcla(c(0xdcc27a), k); if y % 16 > 13 { v * 0.7 } else { v } }),
-        T::Teja => Tela::nueva(86, |t, x, y| { let (u, f) = (x % 8, y % 11); let v = c(0x9c4a2e).mezcla(c(0xc9704a), (u as f32 * std::f32::consts::PI / 8.0).sin() * 0.75 + 0.25 * t.nube(x, y)); if f == 10 { v * 0.6 } else if u == 0 { v * 0.62 } else { v } }),
+        // teja muslera: canales curvos que montan hilera sobre hilera
+        T::Teja => Tela::nueva(86, |t, x, y| { let (u, w, f) = (x % 8, y % 16, y / 16); let lomo = ((u as f32 + 0.5) * std::f32::consts::PI / 8.0).sin(); let tono = (hash2(86, x / 8, f) & 255) as f32 / 255.0; let v = c(0xa9512f).mezcla(c(0xd07a4c), tono * 0.6 + t.nube(x, y) * 0.4); v * (0.58 + 0.5 * lomo) * if w < 2 { 0.72 } else if w == 15 { 1.12 } else { 1.0 } }),
         T::Calamina => zinc(0xb9c2c5), T::TejuelaRoja => tejuela(88, 0x9c3d30, 0xc25c48), T::TejuelaAmarilla => tejuela(89, 0xd09a34, 0xeec25c), T::TejuelaVerde => tejuela(90, 0x3f7a5a, 0x68a37c),
         T::Ventana => { let mut t = Tela::vacia(91); for y in 0..N { for x in 0..N { let m = x.min(y).min(31 - x).min(31 - y); if m < 4 || (15..17).contains(&x) || (14..16).contains(&y) { t.punto(x, y, c(if m == 0 { 0x6e4a30 } else { 0xf0e8d8 })); } } } t }
         T::Cerco => { let mut t = Tela::vacia(92); for y in 4..N { for x in 0..N { let k = x % 8; if (1..6).contains(&k) && (y > 5 || k == 3) || (10..13).contains(&y) || (23..26).contains(&y) { t.punto(x, y, c(if k == 1 || y == 12 || y == 25 { 0x8a6a4a } else { 0xb8926a })); } } } t }
@@ -252,6 +283,31 @@ fn pintar(q: T) -> Tela {
         T::Chilco => { let mut t = hierba(99, 0x3a6a35, 0x72a050, 10, 14.0, 26.0, 1.6); for (x, y) in [(6, 8), (13, 4), (20, 7), (26, 12), (10, 15)] { for j in 0..4 { t.punto(x, y + j, c(0xd8304a)); t.punto(x + 1, y + j, c(0xb82340)); } t.punto(x - 1, y + 3, c(0xd8304a)); t.punto(x + 2, y + 3, c(0xd8304a)); for j in 4..6 { t.punto(x, y + j, c(0x6a3fb0)); t.punto(x + 1, y + j, c(0x57309a)); } } t }
         T::Pan | T::Sopaipilla => { let mut t = Tela::vacia(103); let (rx, ry) = if q == T::Pan { (12.0, 8.0) } else { (12.0, 11.0) }; let (a, b) = if q == T::Pan { (0xc98a44, 0xf0c886) } else { (0xd9802a, 0xf6b552) }; for y in 0..N { for x in 0..N { let (dx, dy) = ((x as f32 - 15.5) / rx, (y as f32 - 18.0) / ry); let r = dx * dx + dy * dy; if r < 1.0 { let n = t.r(x, y, 4, 2); t.punto(x, y, c(b).mezcla(c(a), (r * r * 0.9 + n * 0.25 + dy * 0.2).clamp(0.0, 1.0))); } } } for (x, y) in [(10, 16), (16, 13), (21, 17), (15, 21)] { for i in 0..3 { t.punto(x + i, y, c(0x9a5f28)); } } t }
         T::Empanada => { let mut t = Tela::vacia(105); for y in 0..N { for x in 0..N { let (dx, dy) = ((x as f32 - 15.5) / 14.0, (24.0 - y as f32) / 14.0); let r = (dx * dx + dy * dy).sqrt(); if dy > -0.06 && r < 1.0 { let g = dy.atan2(dx); let rep = r > 0.8 && (g * 13.0).sin() > 0.0; t.punto(x, y, c(0xf0c278).mezcla(c(0xc07a34), (r * 0.5 + t.r(x, y, 4, 2) * 0.35).min(1.0)) * if rep { 0.78 } else { 1.0 }); } } } for (x, y) in [(12, 17), (19, 16)] { t.punto(x, y, c(0x7d4a20)); t.punto(x + 1, y, c(0x7d4a20)); } t }
+        T::EstucoBlanco => estuco(200, 0xf6f2e8), T::EstucoCrema => estuco(201, 0xf0dfb8), T::EstucoAmarillo => estuco(202, 0xe9b65c), T::EstucoRosado => estuco(203, 0xdf9a86), T::EstucoCeleste => estuco(204, 0x9cc3cf), T::EstucoVerde => estuco(205, 0xa8c4a0),
+        T::TingladoBlanco => tinglado(206, 0xf2efe6), T::TingladoRojo => tinglado(207, 0xb2463a), T::TingladoAmarillo => tinglado(208, 0xe6b550), T::TingladoCeleste => tinglado(209, 0x6fa3b8), T::TingladoVerde => tinglado(210, 0x6c9470), T::TingladoNatural => tinglado(211, 0xb07a50),
+        T::Laja => Tela::nueva(212, |t, x, y| { let f = y / 8; let xx = x + [0, 6, 2, 9][f as usize % 4]; let l = if f % 2 == 0 { 16 } else { 11 }; let (i, u) = (xx.rem_euclid(32) / l, xx.rem_euclid(32) % l); let k = (hash2(212, i, f) & 255) as f32 / 255.0; if y % 8 == 0 || u == 0 { c(0x5d5a56) } else { c(0x7f7c78).mezcla(c(0xa8a49c), k * 0.7 + 0.3 * t.nube(x, y)) * if y % 8 == 1 { 1.08 } else { 1.0 } } }),
+        T::Pilar => Tela::nueva(213, |t, x, y| { let m = x.min(31 - x); let v = c(0x8a5a3a).mezcla(c(0xad7a50), t.r(x, y / 6, 1, 1) * 0.5 + t.r(x, y / 2, 4, 2) * 0.4); v * if m == 0 { 0.62 } else if m == 1 { 1.12 } else if m == 5 { 0.84 } else { 1.0 } }),
+        T::Maiz => { let mut t = Tela::vacia(220); ovalo(&mut t, 16.0, 14.0, 5.5, 12.0, 0xffd95a, 0xe0a62c); for y in (4..26).step_by(3) { for x in (11..22).step_by(3) { t.punto(x, y, c(0xc98a1c)); } } for k in 0..16 { let w = 2 + k / 3; for x in 0..w { t.punto(10 - 2 + x, 30 - k, c(0x5f9a45)); t.punto(24 - x, 30 - k, c(0x4c8238)); } } t }
+        T::Papa => { let mut t = Tela::vacia(221); ovalo(&mut t, 13.0, 18.0, 9.0, 7.0, 0xd9b27a, 0xa87c48); ovalo(&mut t, 22.0, 20.0, 6.5, 5.5, 0x9a6a9a, 0x5a3a62); for (x, y) in [(9, 16), (14, 20), (16, 15), (22, 19)] { t.punto(x, y, c(0x6a4a2a)); } t }
+        T::Tomate => { let mut t = Tela::vacia(222); ovalo(&mut t, 16.0, 18.0, 10.0, 9.0, 0xf0503a, 0xb8241e); for (x, y) in [(16, 8), (15, 9), (16, 9), (17, 9), (12, 10), (13, 10), (19, 10), (20, 10), (16, 7), (16, 6)] { t.punto(x, y, c(0x4c8a3c)); } t }
+        T::Zapallo => { let mut t = Tela::vacia(223); for (x, a) in [(8.0, 0xd9822c), (24.0, 0xd9822c), (12.0, 0xe8963a), (20.0, 0xe8963a), (16.0, 0xf2a848)] { ovalo(&mut t, x, 19.0, 5.6, 9.0, a, 0xb8601c); } caja_t(&mut t, 15, 6, 18, 11, 0x5f7a3a); t }
+        T::Poroto => { let mut t = Tela::vacia(224); for (x, y, a) in [(10.0, 12.0, 0xe9d8c0), (20.0, 11.0, 0x8a3a34), (14.0, 20.0, 0x8a3a34), (23.0, 20.0, 0xe9d8c0), (8.0, 22.0, 0x4a3028)] { ovalo(&mut t, x, y, 4.6, 3.2, a, a); t.punto(x as i32, y as i32 + 2, c(0xfff6e6)); } t }
+        T::Aji => { let mut t = Tela::vacia(225); for k in 0..20 { let x = 10 + k * 10 / 20 + (k * k) / 50; let w = 3 - k / 7; for i in -w..=w { t.punto(x + i, 8 + k, c(if i < 0 { 0xe8402c } else { 0xb8241c })); } } caja_t(&mut t, 9, 4, 11, 9, 0x4c8a3c); t }
+        T::Frutilla => { let mut t = Tela::vacia(226); for y in 9..28 { let w = ((28 - y) as f32 * 0.52).min(8.0) as i32; for x in 16 - w..16 + w { t.punto(x, y, c(0xe03a3e).mezcla(c(0xb01c2c), (x - 8) as f32 / 18.0)); if (x + y * 2) % 7 == 0 { t.punto(x, y, c(0xffd98a)); } } } for x in 9..23 { t.punto(x, 8 + (x % 3), c(0x4c9a3c)); t.punto(x, 9, c(0x3f8234)); } t }
+        T::Quinoa => { let mut t = Tela::vacia(227); ovalo(&mut t, 16.0, 21.0, 11.0, 6.0, 0xe9d6a8, 0xc0985a); let mut z = Azar::nuevo(227); for _ in 0..60 { t.punto(z.entero(7, 25), z.entero(16, 26), c(if z.suerte(0.3) { 0xb8504a } else { 0xfff0cc })); } t }
+        T::MataMaiz => { let mut t = hierba(230, 0x3f7a34, 0x8dbb52, 9, 26.0, 31.0, 2.4); for x in [9, 22] { for y in 12..22 { for k in 0..3 { t.punto(x + k, y, c(if (y + k) % 2 == 0 { 0xf6cf52 } else { 0xe0a62c })); } } } for x in [8, 16, 23] { for y in 0..5 { t.punto(x + y % 2, y, c(0xe0c07a)); } } t }
+        T::MataPapa => mata(231, 0x35662f, 0x6fa04c, 17.0, 0xe6dcf2, 7, 1.7), T::MataTomate => mata(232, 0x35662f, 0x5f9a45, 25.0, 0xe2402e, 8, 2.5), T::MataZapallo => mata(233, 0x3b6b30, 0x74a34e, 13.0, 0xe8963a, 3, 4.4), T::MataPoroto => mata(234, 0x3b7034, 0x7fb552, 28.0, 0xd8e6a0, 9, 1.7),
+        T::MataAji => mata(235, 0x2f6330, 0x5a9444, 20.0, 0xe03426, 9, 1.8), T::MataFrutilla => mata(236, 0x3a7a36, 0x6fae50, 12.0, 0xe03a3e, 6, 2.2),
+        T::MataQuinoa => { let mut t = hierba(237, 0x5a7a3a, 0x9aae52, 8, 22.0, 28.0, 1.2); let mut z = Azar::nuevo(237); for x in [6, 12, 19, 25] { for _ in 0..40 { let y = z.entero(1, 15); let w = 1 + (y / 5); t.punto(x + z.entero(-w, w + 1), y, c([0xc8404a, 0xe08a3a, 0xe9c050][z.entero(0, 3) as usize])); } } t }
+        T::MataTrigo => { let mut t = hierba(238, 0xa8883a, 0xe9c960, 17, 17.0, 26.0, 0.5); let mut z = Azar::nuevo(97); for _ in 0..11 { let (x, y) = (z.entero(3, 29), z.entero(3, 11)); for j in 0..6 { t.punto(x + j % 2, y + j, c(0xf3da84)); } } t }
+        T::Humita => { let mut t = Tela::vacia(240); for (x, y) in [(11, 9), (17, 15)] { caja_t(&mut t, x - 6, y, x + 9, y + 11, 0xb9c878); for k in (0..15).step_by(3) { for j in 0..11 { t.punto(x - 6 + k, y + j, c(0x8fa352)); } } caja_t(&mut t, x - 6, y + 5, x + 9, y + 7, 0xe9dcb0); caja_t(&mut t, x, y + 3, x + 3, y + 9, 0xe9dcb0); } t }
+        T::PastelChoclo => plato(0x7a4028, 0xf0c050, 0xc98428, &[(0x8a5520, 9), (0xffe08a, 12)]), T::PapasFritas => { let mut t = plato(0xeae6dc, 0xf0c04a, 0xd99a2c, &[]); let mut z = Azar::nuevo(241); for _ in 0..15 { let (x, y) = (z.entero(6, 22), z.entero(6, 16)); for k in 0..7 { t.punto(x + k * 2 / 3, y + k, c(0xf8d062)); t.punto(x + 1 + k * 2 / 3, y + k, c(0xdca036)); } } t }
+        T::Milcao => { let mut t = Tela::vacia(242); ovalo(&mut t, 16.0, 18.0, 12.0, 8.0, 0xd9b06a, 0x9a6a30); ovalo(&mut t, 13.0, 16.0, 3.0, 2.0, 0x8a4a34, 0x6a3424); ovalo(&mut t, 20.0, 19.0, 2.6, 1.8, 0x8a4a34, 0x6a3424); t }
+        T::Curanto => plato(0x4a4038, 0x6a8a4a, 0x3f5a30, &[(0x2c3440, 9), (0xf0a060, 7), (0xe6d0a0, 7), (0xb8504a, 6)]), T::PorotosRiendas => plato(0x8a4a2c, 0xb8603a, 0x8a3e24, &[(0xe9d8c0, 12), (0xf6dc8a, 12), (0xe8803a, 5)]), T::GuisoQuinoa => plato(0x8a4a2c, 0xe6cf96, 0xc8a050, &[(0xfff0cc, 16), (0xe06a34, 6), (0x5f9a45, 6)]), T::Pebre => plato(0x5a5048, 0xd84a34, 0xa83022, &[(0x5fa04a, 14), (0xf6f0e6, 9), (0xf08050, 8)]),
+        T::Kuchen => { let mut t = Tela::vacia(243); for y in 12..25 { for x in 4..28 { if x - 4 >= (y - 12) / 3 && 27 - x >= (y - 12) / 3 { t.punto(x, y, c(if y < 17 { 0xf6ecd8 } else { 0xd09a54 })); } } } for x in [7, 12, 17, 22] { ovalo(&mut t, x as f32 + 1.5, 11.0, 2.8, 2.6, 0xe03a3e, 0xb01c2c); } t }
+        T::Completo => { let mut t = Tela::vacia(244); ovalo(&mut t, 16.0, 19.0, 14.0, 6.5, 0xe0a052, 0xb87430); ovalo(&mut t, 16.0, 15.5, 14.5, 3.0, 0xc85a40, 0xa03c2a); for x in 4..28 { let y = 13 + ((x as f32 * 0.9).sin() * 1.5) as i32; t.punto(x, y, c(0xfff8e0)); t.punto(x, y + 1, c(0xfff8e0)); if x % 3 == 0 { t.punto(x, 16, c(0x8fb552)); t.punto(x + 1, 16, c(0xe8402c)); } } t }
+        T::Merken => plato(0x9a6a44, 0xb83a24, 0x7a2418, &[(0xd8603a, 14), (0x5a2014, 10)]),
+        T::Rojo => liso(214, 0xb8302c, 0.08),
         T::TelaAzul => tela(110, 0x2f5d93), T::TelaVerde => tela(111, 0x4c7f4b), T::TelaAmarilla => tela(112, 0xe0ad3c), T::TelaBlanca => tela(113, 0xf1ece2),
         T::Loza => liso(114, 0xf4f5f3, 0.06), T::Fierro => liso(115, 0x9aa1a6, 0.22), T::Negro => liso(116, 0x2b2d31, 0.3),
         T::Cuero => Tela::nueva(117, |t, x, y| { let (d, _) = t.celdas(x, y, 8); c(0x7a4a2c) * (0.82 + 0.2 * suave(0.0, 0.15, d) + 0.1 * t.nube(x, y)) }),

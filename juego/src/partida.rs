@@ -22,6 +22,8 @@ pub struct Partida {
     pub ficha: Option<(String, String)>, /// Segundos dentro de la lava.
     pub quema: f32, pub lugar: String, pub rumbo: Option<(Vec2, &'static str)>, reloj_lugar: f32, pub inicio: Vec3, punto: Option<Vec2>,
     /// Mensajes para mostrar, y mueble abierto para guardar cosas.
+    /// Desde dónde se mira: 0 primera persona, 1 desde atrás, 2 de frente.
+    pub vista: u8,
     pub avisos: Vec<String>, pub cofre: Option<[i32; 3]>, /// Dónde se está sentado y a dónde se vuelve al pararse.
     pub asiento: Option<(Vec3, Vec3)>, /// Segundos desde que se acostó; 0 si está despierto.
     pub dormir: f32, pub apagar: Vec<([i32; 3], f32)>, pub radio: Option<(puelche::audio::Voces, [i32; 3])>, pub nota: usize,
@@ -33,7 +35,7 @@ impl Partida {
         let mundo = Mundo::nuevo(semilla, version, dir.clone(), 8);
         let inicio = mundo.gen.inicio();
         let jug = Jugador::nuevo(inicio);
-        Partida { modo, vida: Vida::default(), mundo, jug, bolsa: if libre { Bolsa::libre() } else { Bolsa::vacia() }, hora: 0.36, libre, nombre, semilla, menu: false, lista: false, mira: None, progreso: 0.0, picando: [0; 3], espera: 0.0, chispas: vec![], azar: Azar::nuevo(semilla), golpe: 0.0, reloj: 0.0, guardado: 0.0, sol_directo: true, mar: 0.0, reloj_mar: 0.0, cambio_mano: 9.0, dir, fov: 75.0, reloj_golpe: 0.0, fauna: Fauna::nueva(semilla), ficha: None, quema: 0.0, lugar: String::new(), rumbo: None, reloj_lugar: 0.0, inicio, punto: None, avisos: vec![], cofre: None, asiento: None, dormir: 0.0, apagar: vec![], radio: None, nota: 0 }
+        Partida { modo, vida: Vida::default(), mundo, jug, bolsa: if libre { Bolsa::libre() } else { Bolsa::vacia() }, hora: 0.36, libre, nombre, semilla, menu: false, lista: false, mira: None, progreso: 0.0, picando: [0; 3], espera: 0.0, chispas: vec![], azar: Azar::nuevo(semilla), golpe: 0.0, reloj: 0.0, guardado: 0.0, sol_directo: true, mar: 0.0, reloj_mar: 0.0, cambio_mano: 9.0, dir, fov: 75.0, reloj_golpe: 0.0, fauna: Fauna::nueva(semilla), ficha: None, quema: 0.0, lugar: String::new(), rumbo: None, reloj_lugar: 0.0, inicio, punto: None, vista: 0, avisos: vec![], cofre: None, asiento: None, dormir: 0.0, apagar: vec![], radio: None, nota: 0 }
     }
     /// Paisaje vivo que se ve detrás del menú.
     pub fn de_menu() -> Partida {
@@ -81,6 +83,18 @@ impl Partida {
     pub fn camara(&self, op: &Opciones) -> Camara {
         let mut c = Camara { ojo: self.jug.ojo(), giro: self.jug.giro, inclinacion: self.jug.inc, fov: self.fov.to_radians(), cerca: 0.07, lejos: 900.0 };
         if op.balanceo && !self.menu && !self.jug.vuela { let a = self.jug.paso * std::f32::consts::PI / 2.1; let v = v2(self.jug.v.x, self.jug.v.z).largo().min(5.0) / 5.0; c.ojo += c.derecha() * (a.sin() * 0.035 * v) + v3(0.0, -(a.cos().abs()) * 0.045 * v, 0.0); }
+        if self.vista > 0 && !self.menu {
+            // la cámara se aleja hasta 4 bloques, o menos si hay un muro detrás
+            let ojo = self.jug.ojo() + v3(0.0, 0.15, 0.0);
+            let atras = if self.vista == 1 { -self.jug.dir() } else { self.jug.dir() };
+            let mut v = vec![];
+            let fin = ojo + atras * 4.3;
+            let (a, b) = (v3(ojo.x.min(fin.x), ojo.y.min(fin.y), ojo.z.min(fin.z)), v3(ojo.x.max(fin.x), ojo.y.max(fin.y), ojo.z.max(fin.z)));
+            self.mundo.solidos(a - v3(0.3, 0.3, 0.3), b + v3(0.3, 0.3, 0.3), &mut v);
+            let d = v.iter().filter_map(|s| { let e = v3(0.18, 0.18, 0.18); Solido { min: s.min - e, max: s.max + e }.rayo(ojo, atras).map(|h| h.0) }).fold(4.2f32, f32::min).max(0.35);
+            c.ojo = ojo + atras * d;
+            if self.vista == 2 { c.giro += std::f32::consts::PI; c.inclinacion = -c.inclinacion; }
+        }
         c
     }
     pub fn chispear(&mut self, dib: &Dibujante, c: [i32; 3], b: Bloque, n: usize) {
@@ -224,7 +238,7 @@ impl Partida {
         let [x, y, z] = i.celda;
         let b = self.mundo.leer(x, y, z);
         let centro = v3(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5);
-        if c.tomar { if self.libre { self.bolsa.traer(tipo(b), MAX); self.cambio_mano = 0.0; } else if let Some(k) = self.bolsa.p[..9].iter().position(|p| p.is_some_and(|q| q.0 == tipo(b))) { self.bolsa.mano = k; self.cambio_mano = 0.0; } }
+        if c.tomar { if self.libre { self.bolsa.traer(muebles::cosecha(b).unwrap_or(tipo(b)), MAX); self.cambio_mano = 0.0; } else if let Some(k) = self.bolsa.p[..9].iter().position(|p| p.is_some_and(|q| q.0 == tipo(b))) { self.bolsa.mano = k; self.cambio_mano = 0.0; } }
         if (c.romper || c.romper_nuevo) && def(b).dureza >= 0.0 {
             if self.picando != i.celda { self.picando = i.celda; self.progreso = 0.0; self.reloj_golpe = 0.0; }
             let nuevo = c.romper_nuevo;
@@ -244,7 +258,8 @@ impl Partida {
                 if self.asiento.is_some() { self.parar(); }
                 self.chispear(dib, i.celda, b, 22);
                 son.tocar(&m.audio, def(b).mat, centro, 0.85);
-                if !self.libre && self.bolsa.agregar(tipo(b), 1) == 0 { m.audio.tocar(&son.tomar, Bus::Efectos, 0.25, 1.0); }
+                let (da, k) = match muebles::cosecha(b) { Some(q) => (q, if muebles::etapa(b) == Some(3) { self.azar.entero(2, 4) as u16 } else { 1 }), None => (tipo(b), 1) };
+                if !self.libre && self.bolsa.agregar(da, k) == 0 { m.audio.tocar(&son.tomar, Bus::Efectos, 0.25, 1.0); }
                 self.progreso = 0.0; self.golpe = 1.0; self.espera = if nuevo { 0.32 } else { 0.14 };
             }
         } else { self.progreso = 0.0; }
@@ -263,11 +278,14 @@ impl Partida {
     pub fn dibujar(&mut self, m: &mut Motor, dib: &mut Dibujante, op: &Opciones, cal: Calidad) {
         let cam = self.camara(op);
         let t = m.tamano();
+        let j = &self.jug;
+        let sentado = self.asiento.is_some();
+        self.fauna.verme((self.vista > 0 && !self.menu && self.dormir == 0.0).then(|| (j.caja.pies - v3(0.0, if sentado { 0.24 } else { 0.0 }, 0.0), j.giro, j.inc, j.v, j.paso * 1.7, sentado, if self.vida.golpe > 0.4 { 0.1 } else { 0.0 })));
         self.fauna.armar(&self.mundo, &cam, t.0 as f32 / t.1.max(1) as f32, m.tiempo as f32);
         dib.cuadro(m.tamano(), &self.mundo, &cam, &hora(self.hora), cal, m.tiempo as f32, self.jug.ojos_en_agua && !self.menu, self.sol_directo, &self.chispas, &self.fauna.v);
         if self.menu { return; }
         // Contorno del bloque apuntado: solo las aristas de las caras que miran a la cámara
-        if let Some(i) = self.mira.filter(|_| !m.entrada.tactil || self.punto.is_some() || !op.gestos) {
+        if let Some(i) = self.mira.filter(|_| self.vista < 2).filter(|_| !m.entrada.tactil || self.punto.is_some() || !op.gestos) {
             let t = m.tamano();
             let vp = cam.matriz_local(t.0 as f32 / t.1 as f32);
             let s = m.pintor.tamano();
