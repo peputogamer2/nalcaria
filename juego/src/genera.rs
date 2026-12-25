@@ -270,6 +270,8 @@ impl Generador {
             let ruido = self.detalle.d2(wx as f32 / 9.0, wz as f32 / 9.0);
             let fondo = 3 + (ruido * 1.6) as i32;
             let nieve = 124.0 + p.temp * 40.0 + ruido * 5.0;
+            // en lo empinado la lava cubre también el escalón: si no, la colada se ve como cubos sueltos
+            let salto = if p.colada && p.bioma == Bioma::Volcan { [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().map(|(i, k)| { let (a, b) = (x as i32 + i, z as i32 + k); if (0..16).contains(&a) && (0..16).contains(&b) { let q = &puntos[(b * 16 + a) as usize]; (q.alto, q.colada) } else { let q = self.punto_con(wx + i, wz + k, &mut memo); (q.alto, q.colada) } }).filter(|q| q.1).map(|q| h - q.0).max().unwrap_or(0).clamp(1, 24) } else { 1 };
             let pendiente = if v4 { empinado(x, z) } else { 0.0 };
             { let (i, k, u) = (x / 4, z / 4, (x % 4) as f32 / 4.0); for (j, p) in pilar.iter_mut().enumerate() { let q = |a: usize, c: usize| &red[j * 25 + (k + c) * 5 + i + a]; for c in 0..2 { let (a, b) = (q(0, c), q(1, c)); p[c] = std::array::from_fn(|n| mezcla(a[n], b[n], u)); } } }
             let hondo = (z % 4) as f32 / 4.0;
@@ -277,7 +279,7 @@ impl Generador {
                 let prof = h - y;
                 let mut q = if y <= (hash2(self.semilla, wx, wz ^ y) % 3) as i32 { CIMIENTO } else {
                     match p.bioma {
-                        Bioma::Volcan => if p.crater && prof < 3 { if self.version > 1 || prof == 0 { LAVA } else { BASALTO } } else if p.colada && prof < 2 { if prof == 0 { LAVA } else { BASALTO } } else if prof < 2 && ruido > 0.1 { CENIZA } else { BASALTO },
+                        Bioma::Volcan => if p.crater && prof < 3 { if self.version > 1 || prof == 0 { LAVA } else { BASALTO } } else if p.colada && prof < salto.max(2) { if prof < salto { LAVA } else { BASALTO } } else if prof < 2 && ruido > 0.1 { CENIZA } else { BASALTO },
                         Bioma::Andes => { // pasto y ripio abajo, roca en bandas en lo empinado, nieve en las repisas de arriba y hielo azul en las hoyas altas
                             let linea = 131.0 + p.temp * 22.0 + ruido * 9.0; let al = h as f32;
                             let roca = { let b = (y as f32 + ruido * 3.0 + (wx as f32 * 0.021).sin() * 9.0 + (wz as f32 * 0.017).cos() * 7.0) as i32; match b.rem_euclid(46) { 0..=2 => GREDA_ROJA, 3..=5 => GREDA, 17..=23 => GRANITO, 31..=33 => BASALTO, _ => ROCA } };
@@ -591,6 +593,18 @@ mod pruebas {
         }
         println!("PUEBLOS {n:?}");
         assert!(["Norte", "Centro", "Sur", "Patagonia"].iter().all(|z| n.keys().any(|k| k.starts_with(z))));
+    }
+    /// La lava que baja por un volcán queda unida de arriba a abajo, aunque la ladera sea un barranco.
+    #[test]
+    fn la_colada_no_se_corta() {
+        let g = Generador::nuevo(911562752); let mut n = 0; let mut peor = (0, [0; 3]);
+        for x in (-1600..1600).step_by(3) { for z in (-1600..1600).step_by(3) {
+            let p = g.punto(x, z); if !p.colada || p.bioma != Bioma::Volcan || n > 40 { continue; }
+            for (i, k) in [(1, 0), (0, 1), (-1, 0), (0, -1)] { let q = g.punto(x + i, z + k); let d = p.alto - q.alto; if !q.colada || d < 2 { continue; }
+                n += 1; if d > peor.0 { peor = (d, [x, p.alto, z]); }
+                let c = g.columna(x >> 4, z >> 4); for y in q.alto + 1..=p.alto { assert_eq!(c.b[indice((x & 15) as usize, y as usize, (z & 15) as usize)], LAVA, "hueco en {x} {y} {z}"); } }
+        } }
+        println!("{n} saltos, el mayor {peor:?}"); assert!(n > 5);
     }
     #[test]
     fn los_mundos_viejos_no_cambian() { // salvo que la roca ardiente de las cuevas ahora es lava

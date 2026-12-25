@@ -140,7 +140,7 @@ familias! {
     Cumbrera "Cumbrera" TECHOS Fijo Uso::Nada, 0 0.8 Piedra 1 2;
     Nevada "Capa de nieve" NIEVES Fijo Uso::Nada, 0 0.1 Nieve 1 8;
 }
-pub fn existe(b: Bloque) -> bool { let t = tipo(b); if t < PRIMERO { (t as usize) < SIMPLES.len() } else if t >= crate::bloques::HUEVOS { crate::bloques::huevo_de(b).is_some() } else { let (f, m) = ((t - PRIMERO) as usize / 16, (t % 16) as usize); f < FAMILIAS.len() && m < FAMILIAS[f].mats.len() && !(TODAS[f] == F::Cerco && m == 1) } }
+pub fn existe(b: Bloque) -> bool { let t = tipo(b); if t < PRIMERO { (t as usize) < SIMPLES.len() } else if t >= crate::bloques::HUEVOS { t == crate::bloques::PELOTA || crate::bloques::huevo_de(b).is_some() } else { let (f, m) = ((t - PRIMERO) as usize / 16, (t % 16) as usize); f < FAMILIAS.len() && m < FAMILIAS[f].mats.len() && !(TODAS[f] == F::Cerco && m == 1) } }
 /// Familia y material. El cerco de lenga nació como bloque suelto y conserva su número.
 pub fn familia(b: Bloque) -> Option<(F, u16)> { let t = tipo(b); if t == CERCO { return Some((F::Cerco, 1)); } if t < PRIMERO || t >= crate::bloques::HUEVOS { return None; } let f = (t - PRIMERO) as usize / 16; Some((*TODAS.get(f)?, t % 16)) }
 pub fn es(b: Bloque, f: F) -> bool { familia(b).is_some_and(|q| q.0 == f) }

@@ -173,4 +173,4 @@ impl Juego for Ventana {
         m.pintor.recortar(None); self.alto = y + baja - z.y;
     }
 }
-fn main() { puelche::ejecutar(Config { titulo: "Nalcaria Launcher".into(), ancho: 1080, alto: 680, sonido: false, ..Default::default() }, |_| Ok(Ventana { l: Lanzador::nuevo(), fondo: paisaje(), pieles: Textura::arreglo(piel::L, &(0..piel::PIEZAS).map(piel::dibujar).collect::<Vec<_>>()), rod: Default::default(), rod2: Default::default(), alto: 0.0 })); }
+fn main() { puelche::ejecutar(Config { titulo: "Nalcaria Launcher".into(), ancho: 1080, alto: 680, sonido: false, ..Default::default() }, |m| { m.pintor.cambiar_letra(Some(piel::LETRA))?; Ok(Ventana { l: Lanzador::nuevo(), fondo: paisaje(), pieles: Textura::arreglo(piel::L, &(0..piel::PIEZAS).map(piel::dibujar).collect::<Vec<_>>()), rod: Default::default(), rod2: Default::default(), alto: 0.0 }) }); }

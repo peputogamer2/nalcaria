@@ -57,3 +57,5 @@ pub fn tema(n: u32) -> puelche::ui::Tema {
     puelche::ui::Tema { panel: Color::hex(0x27433a), panel_borde: Color::hex(0x85562f), control: Color::hex(0x6b4629), encima: Color::hex(0x7d5432), acento: AMARILLO, sobre_acento: Color::hex(0x2a1c06), texto: TIZA, apagado: Color::hex(0xc4d2c6), peligro: Color::hex(0xb03a2c), radio: 4.0,
         pieles: Some(Pieles { lado: 64.0, panel: q(0, 8), boton: q(1, 6), boton_encima: q(2, 6), principal: q(3, 6), principal_encima: q(4, 6), peligro: q(5, 6), hundido: q(6, 6), casilla: q(7, 6), elegida: q(8, 6), barra: q(9, 6), lleno: q(10, 6), perilla: q(11, 6) }) }
 }
+/// Jersey 10, de The Soft Type Project (licencia SIL OFL 1.1, en `letra/OFL.txt`): letras de bloques que calzan con las texturas y se leen chicas.
+pub const LETRA: &[u8] = include_bytes!("../letra/Jersey10.ttf");

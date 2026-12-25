@@ -40,6 +40,7 @@ pub fn leer_columna(dir: &Path, c: (i32, i32)) -> Option<Vec<Bloque>> {
     for t in d.chunks_exact(if nuevo { 4 } else { 3 }) {
         let q = if nuevo { u16::from_le_bytes([t[2], t[3]]) } else { t[2] as u16 };
         if !crate::muebles::existe(q) { return None; }
+        let q = if tipo(q) == FUEGO { AIRE } else { q }; // al volver a cargar, los incendios ya se apagaron
         b.resize((b.len() + u16::from_le_bytes([t[0], t[1]]) as usize).min(256 * ALTO + 1), q);
     }
     // en las cuevas de la 0.1 había roca ardiente donde ahora hay lava

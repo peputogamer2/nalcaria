@@ -76,6 +76,7 @@ impl Partida {
                 Dice::Adios { t } => { if r.cortado.is_none() { r.pide(Pide::Ficha { t: String::new() }); r.cortado = Some(t); } return; }
                 Dice::Columna { x, z, datos } => self.mundo.llega((x, z), &datos),
                 Dice::Seres { v, tiros } => self.fauna.de_red(v, tiros),
+                Dice::Pelotas { v } => self.fauna.pelotas.de_red(v),
                 Dice::Otros { v } => { let ids: Vec<u32> = v.iter().map(|d| d.id | 1 << 31).collect(); self.fauna.otros.retain(|o| ids.contains(&o.id)); for d in &v { self.fauna.otro(d); } }
                 Dice::Gente { v } => r.gente = v,
                 Dice::Puso { v } => {

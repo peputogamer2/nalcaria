@@ -36,7 +36,7 @@ impl Mango {
 }
 impl Drop for Mango { fn drop(&mut self) { self.parar(); } }
 
-struct Cliente { id: u32, nombre: String, llave: u64, cable: Enchufe, dim: u32, p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32, ropa: u16, ubicado: bool, ficha: String, pide: VecDeque<Col>, admin: bool, clima: Clima, cuenta: u32, golpe: Instant, chat: f32, dormido: f32, fuera: bool, sin_objetos: bool }
+struct Cliente { id: u32, nombre: String, llave: u64, cable: Enchufe, dim: u32, p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32, ropa: u16, ubicado: bool, ficha: String, pide: VecDeque<Col>, admin: bool, clima: Clima, cuenta: u32, golpe: Instant, chat: f32, dormido: f32, fuera: bool, sin_objetos: bool, sin_pelotas: bool }
 impl Cliente { fn di(&mut self, b: &Aviso) { if !self.cable.mandar(b) { self.fuera = true; } } fn dice(&mut self, d: Dice) { self.di(&aviso(&d)); } }
 struct Sala { dim: u32, mundo: Mundo, fauna: Fauna, objetos: crate::objetos::Objetos, tocadas: HashMap<[i32; 3], (u32, f32)> }
 
@@ -73,10 +73,10 @@ impl Servidor {
         if let Some(i) = self.salas.iter().position(|s| s.dim == dim) { return i; }
         let d = if dim == 0 { self.a.dir.clone() } else { self.a.dir.join(format!("dim{dim}")) };
         let mut mundo = Mundo::nuevo(self.semilla, if dim == 0 { self.version } else { dim }, Some(d.clone()), self.a.radio + 1);
-        mundo.mudo = true; mundo.cambios = Some(vec![]);
+        mundo.mudo = true; mundo.propaga = self.ficha0.num("incendios", true); mundo.cambios = Some(vec![]);
         for l in std::fs::read_to_string(d.join("cofres.txt")).unwrap_or_default().lines() { if let Some((c, p)) = cofre_de(l) { mundo.cofres.insert(c, p); } }
         let mut fauna = Fauna::nueva(self.semilla ^ dim as u64);
-        fauna.de_texto(&std::fs::read_to_string(d.join("animales.txt")).unwrap_or_default());
+        fauna.de_texto(&std::fs::read_to_string(d.join("animales.txt")).unwrap_or_default()); fauna.pelotas.de_texto(&std::fs::read_to_string(d.join("pelotas.txt")).unwrap_or_default());
         fauna.jefe_vivo = self.jefes & crate::aventura::jefe_de(dim) == 0; fauna.pvp = self.a.pvp;
         mundo.saqueados_de(&std::fs::read_to_string(d.join("saqueados.txt")).unwrap_or_default());
         let mut objetos = crate::objetos::Objetos::default(); objetos.de_texto(&std::fs::read_to_string(d.join("suelto.txt")).unwrap_or_default());
@@ -92,7 +92,7 @@ impl Servidor {
             s.mundo.guardar();
             let d = s.mundo.dir.clone().unwrap();
             let cofres: String = s.mundo.cofres.iter().map(|(c, p)| cofre_a(c, p)).collect();
-            for (a, t) in [("cofres.txt", cofres), ("animales.txt", s.fauna.a_texto()), ("suelto.txt", s.objetos.a_texto()), ("saqueados.txt", s.mundo.saqueados_a())] { if let Err(e) = escribir_seguro(&d.join(a), t.as_bytes()) { eprintln!("No se pudo guardar {a}: {e}"); } }
+            for (a, t) in [("cofres.txt", cofres), ("animales.txt", s.fauna.a_texto()), ("pelotas.txt", s.fauna.pelotas.a_texto()), ("suelto.txt", s.objetos.a_texto()), ("saqueados.txt", s.mundo.saqueados_a())] { if let Err(e) = escribir_seguro(&d.join(a), t.as_bytes()) { eprintln!("No se pudo guardar {a}: {e}"); } }
         }
         for (k, v) in [("hora", self.hora), ("jugado", self.reloj)] { self.ficha0.poner(k, v); }
         self.ficha0.poner("jefes", self.jefes);
@@ -156,7 +156,7 @@ impl Servidor {
         let dim = f.num("dimension", 0u32); let dim = if (MINCHE..=CONFIN).contains(&dim) { dim } else { 0 };
         let _ = self.sala(dim);
         let admin = mio || self.a.admins.contains(&nombre.to_lowercase());
-        let mut c = Cliente { id, nombre: nombre.clone(), llave, cable, dim, p: Vec3::CERO, v: Vec3::CERO, giro: 0.0, inc: 0.0, marcas: 0, mano: 0, salud: 20.0, ropa: 0, ubicado: false, ficha: String::new(), pide: VecDeque::new(), admin, clima: Clima::default(), cuenta: 0, golpe: Instant::now(), chat: 0.0, dormido: 0.0, fuera: false, sin_objetos: false };
+        let mut c = Cliente { id, nombre: nombre.clone(), llave, cable, dim, p: Vec3::CERO, v: Vec3::CERO, giro: 0.0, inc: 0.0, marcas: 0, mano: 0, salud: 20.0, ropa: 0, ubicado: false, ficha: String::new(), pide: VecDeque::new(), admin, clima: Clima::default(), cuenta: 0, golpe: Instant::now(), chat: 0.0, dormido: 0.0, fuera: false, sin_objetos: false, sin_pelotas: false };
         c.dice(Dice::Bienvenido { id, semilla: self.semilla, version: self.version, modo: self.a.modo.clave().into(), radio: self.a.radio as u8, nombre: self.a.nombre.clone(), ficha, hora: self.hora, reloj: self.reloj, pvp: self.a.pvp, dif: self.a.dif as u8 });
         self.gente.push(c);
         self.avisa(format!("{nombre} entró")); self.lista();
@@ -202,8 +202,10 @@ impl Servidor {
                 let de = p; let _ = dir;
                 if let Some(o) = self.gente.iter_mut().find(|o| o.id == a && o.dim == dim && (o.p - p).largo() < 6.5) { o.dice(Dice::Recibe { dano: dano.clamp(0.0, 14.0), de: o.p - (o.p - de) / empuje.clamp(0.5, 2.0), causa, roba: None }); }
             }
-            Pide::Cria { e, p: q } => if self.a.modo == Modo::Libre || TODAS.get(e as usize) == Some(&Especie::Pelota) { if let (Some(e), true) = (TODAS.get(e as usize), cerca(q, 9.0)) { let s = &mut self.salas[k]; if s.fauna.seres.len() < 400 { let a = s.mundo.gen.aldea_cercana(q.x as i32, q.z as i32, 1); s.fauna.criar(*e, q, a.as_ref().map_or(crate::aldeas::Zona::Centro, |a| a.zona), a.is_some_and(|a| a.altiplano)); } } },
-            Pide::Junta { id: ser } => { let f = &mut self.salas[k].fauna; if let Some(j) = f.seres.iter().position(|s| s.id == ser && (s.p - p).largo() < 7.0) { if f.recoger(j) { c.dice(Dice::Trato { gasta: false, da: Some((PELOTA, 1)), t: "Recogiste la pelota".into() }); } } }
+            Pide::Cria { e, p: q } => if self.a.modo == Modo::Libre { if let (Some(e), true) = (TODAS.get(e as usize), cerca(q, 9.0)) { let s = &mut self.salas[k]; if s.fauna.seres.len() < 400 { let a = s.mundo.gen.aldea_cercana(q.x as i32, q.z as i32, 1); s.fauna.criar(*e, q, a.as_ref().map_or(crate::aldeas::Zona::Centro, |a| a.zona), a.is_some_and(|a| a.altiplano)); } } },
+            Pide::Junta { id: ser } => { let f = &mut self.salas[k].fauna.pelotas; if let Some(j) = f.v.iter().position(|q| q.id == ser && (q.b.centro - p).largo() < 7.0) { f.quitar(j); c.dice(Dice::Trato { gasta: false, da: Some((PELOTA, 1)), t: "Recogiste la pelota".into() }); } }
+            Pide::Patea { id: ser, dir, fuerza } => { let f = &mut self.salas[k].fauna.pelotas; if let Some(j) = f.v.iter().position(|q| q.id == ser && (q.b.centro - p).largo() < 7.0) { f.patear(j, dir, fuerza); } }
+            Pide::Pelota { p: q } => if cerca(q, 9.0) { self.salas[k].fauna.pelotas.poner(q, None); },
             Pide::Trata { id: ser, mano } => {
                 let f = &mut self.salas[k].fauna;
                 let Some(j) = f.seres.iter().position(|s| s.id == ser && (s.p - p).largo() < 8.0) else { return };
@@ -309,10 +311,11 @@ impl Servidor {
             s.fauna.noche = !(0.24..0.79).contains(&self.hora) && dim == 0; s.fauna.peligro = self.a.modo == Modo::Supervivencia && self.a.dif != Dificultad::Pacifico; s.fauna.cuantos = self.a.dif.enemigos();
             s.fauna.trigo = self.gente.iter().filter(|c| c.dim == dim && c.mano == TRIGO).map(|c| c.p).collect();
             s.fauna.actualizar(&s.mundo, None, &vivos, dt, 18);
-            for (p, m) in std::mem::take(&mut s.fauna.goles) { for c in self.gente.iter_mut().filter(|c| c.dim == dim && (c.p - p).largo() < 34.0) { c.dice(Dice::Aviso { t: format!("¡GOOOOL!  {} – {}", m[0], m[1]) }); } }
+            for (p, m) in std::mem::take(&mut s.fauna.pelotas.goles) { for c in self.gente.iter_mut().filter(|c| c.dim == dim && (c.p - p).largo() < 34.0) { c.dice(Dice::Aviso { t: format!("¡GOOOOL!  {} – {}", m[0], m[1]) }); } }
             for c in std::mem::take(&mut s.fauna.huevos) { if s.mundo.leer(c[0], c[1], c[2]) == AIRE && muebles::sostiene(s.mundo.leer(c[0], c[1] - 1, c[2])) && !(-3..=3).any(|x| (-3..=3).any(|z| s.mundo.leer(c[0] + x, c[1], c[2] + z) == HUEVO)) { s.mundo.poner(&[(c, HUEVO)]); } }
+            for (_, p, v) in std::mem::take(&mut s.fauna.quemados) { for (b, n) in v { s.objetos.esparcir(b, n, p + v3(0.0, 0.5, 0.0), &mut self.z); } }
             s.fauna.nacidos.clear(); s.fauna.humos.clear();
-            if dim == 0 && !aqui.is_empty() { let q = aqui[self.tic as usize / 40 % aqui.len()]; if let Some(c) = self.gente.iter_mut().find(|c| c.id == q.0) { c.clima.solo_nieve(&mut s.mundo, q.1, self.reloj, dt * aqui.len() as f32, &mut self.z); } }
+            if dim == 0 && !aqui.is_empty() { let q = aqui[self.tic as usize / 40 % aqui.len()]; if let Some(c) = self.gente.iter_mut().find(|c| c.id == q.0) { c.clima.solo_nieve(&mut s.mundo, q.1, self.reloj, dt * aqui.len() as f32, &mut self.z); s.mundo.lluvia = c.clima.fuerza > 0.25; } }
             let golpes = std::mem::take(&mut s.fauna.golpes);
             let flechados = std::mem::take(&mut s.fauna.flechados);
             // cambios que hizo el propio mundo: agua, lava, siembra, nieve
@@ -331,7 +334,7 @@ impl Servidor {
                     for (k, p) in s.mundo.cofres.iter().filter(|(k, _)| (k[0] >> 4, k[2] >> 4) == q) { c.dice(Dice::Cofre { c: *k, t: pilas_a_texto(p) }); }
                 }
                 if !c.ubicado { continue; }
-                if self.tic % 2 == 0 { c.dice(s.fauna.a_red(c.p)); }
+                if self.tic % 2 == 0 { c.dice(s.fauna.a_red(c.p)); let v = s.fauna.pelotas.a_red(c.p); if !(v.is_empty() && c.sin_pelotas) { c.sin_pelotas = v.is_empty(); c.dice(Dice::Pelotas { v }); } }
                 if self.tic % 3 == 0 && !(s.objetos.v.is_empty() && c.sin_objetos) { let v: Vec<_> = s.objetos.v.iter().filter(|o| (o.s.caja.pies - c.p).largo() < 48.0).take(400).map(|o| DObjeto { id: o.id, b: o.b, n: o.n, p: o.s.caja.pies, v: o.s.v }).collect(); c.sin_objetos = v.is_empty(); c.dice(Dice::Objetos { v }); }
                 let v = otros.iter().filter(|o| o.id != c.id && (o.p - c.p).largo() < 150.0).cloned().collect(); c.dice(Dice::Otros { v });
             }

@@ -32,7 +32,7 @@ impl Objetos {
             if !m.cargada(x, z) { continue; }
             o.espera -= dt;
             let b = m.leer(x, y, z);
-            if tipo(b) == LAVA && manda { o.n = 0; continue; }
+            if matches!(tipo(b), LAVA | FUEGO) && manda { o.n = 0; continue; }
             let agua = (tipo(b) == AGUA && p.y + 0.12 - (y as f32) < crate::fluidos::altura(b)) || b == HUIRO;
             let c = if agua { m.corriente(x, y, z) * 5.0 } else { Vec3::CERO };
             if solido(b) && opaco(b) { o.s.atascado(|q| !solido(m.leer(q.x.floor() as i32, q.y.floor() as i32, q.z.floor() as i32))); }
@@ -73,7 +73,7 @@ impl Objetos {
     }
 }
 /// Cara de una miniatura de 1 por 1 por 1, centrada en el origen.
-pub struct CaraMini { p: [Vec3; 4], n: Vec3, uv: [[f32; 2]; 4], capa: f32, tinte: Vec3, brilla: bool }
+pub struct CaraMini { pub p: [Vec3; 4], pub n: Vec3, pub uv: [[f32; 2]; 4], pub capa: f32, pub tinte: Vec3, pub brilla: bool }
 /// Miniaturas ya armadas. El segundo dato dice si es una lámina (herramientas, comida, plantas).
 pub struct Modelos { hechos: HashMap<Bloque, (Rc<Vec<CaraMini>>, bool)>, llenos: Vec<[u32; LADO]> }
 impl Modelos {
@@ -83,8 +83,9 @@ impl Modelos {
         if let Some(m) = self.hechos.get(&b) { return m.clone(); }
         let d = def(b);
         let tinte = if d.tinte { v3(0.525, 0.659, 0.361) } else { v3(1.0, 1.0, 1.0) };
-        let mut v = vec![]; let lamina = matches!(d.forma, Figura::Planta | Figura::Placa);
-        if lamina {
+        let mut v = vec![]; let lamina = matches!(d.forma, Figura::Planta | Figura::Placa) && b != PELOTA;
+        if b == PELOTA { v = crate::pelotas::miniatura(); }
+        else if lamina {
             let capa = if d.forma == Figura::Placa { d.arriba } else { d.lado } as usize;
             let l = &self.llenos[capa];
             for c in extruir(LADO, 1.0 / 16.0, |x, y| l[y] >> x & 1 > 0) { v.push(CaraMini { p: c.p, n: c.n, uv: c.uv, capa: capa as f32, tinte, brilla: d.luz > 0 }); }

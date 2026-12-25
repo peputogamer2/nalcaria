@@ -552,8 +552,9 @@ pub fn opciones(a: &mut App, m: &mut Motor) {
             f.grupo("En pantalla");
             f.si("Brújula, lugar y hora", "El cartel de arriba al centro.", &mut o.brujula); f.si("Indicaciones del camino", "En Supervivencia, te dice qué viene después.", &mut o.indicaciones); f.si("Mostrar los cuadros por segundo", "Para saber si va fluido.", &mut o.fps);
             f.va("Tamaño de la interfaz", "Agranda o achica menús, letras y casillas.", &mut o.interfaz, 0.8, 1.25, 0.05, pc);
+            f.si("Letra de bloques", "Apágala para usar una letra lisa.", &mut o.letra);
             f.grupo("Al jugar");
-            f.si("Salto automático", "Subes los escalones de un bloque sin apretar saltar.", &mut o.auto_salto); f.si("Conservar la bolsa al morir", "Si lo apagas, tus cosas quedan donde caíste.", &mut o.conserva); f.si("Balanceo al caminar", "Apágalo si te marea.", &mut o.balanceo);
+            f.si("Salto automático", "Subes los escalones de un bloque sin apretar saltar.", &mut o.auto_salto); f.si("El fuego se esparce", "Apágalo si no quieres que se queme el pueblo.", &mut o.incendios); f.si("Conservar la bolsa al morir", "Si lo apagas, tus cosas quedan donde caíste.", &mut o.conserva); f.si("Balanceo al caminar", "Apágalo si te marea.", &mut o.balanceo);
         }
         1 => {
             f.grupo("Mirar"); f.va("Sensibilidad", "Qué tan rápido gira la cámara.", &mut o.sens, 0.1, 3.0, 0.05, pc); f.si("Invertir arriba y abajo", "Como en un avión: mover hacia arriba mira hacia abajo.", &mut o.invertir);
@@ -569,7 +570,7 @@ pub fn opciones(a: &mut App, m: &mut Motor) {
             f.grupo("Rendimiento"); f.si("Calidad automática", &if o.auto { format!("Ajustada a tu equipo: nivel {:.0} de 10, se ve hasta {dist} bloques.", nivel * 10.0) } else { "El juego sube o baja la calidad solo para ir fluido.".into() }, &mut o.auto);
             if !o.auto { f.va("Distancia de visión", "Lo que más pesa. Bájala primero si va lento.", &mut o.radio, 4.0, 24.0, 1.0, |v| format!("{:.0} bloques", v * 16.0)); }
             f.grupo("Cómo se ve"); f.va("Campo de visión", "Más grande muestra más a los lados.", &mut o.fov, 50.0, 110.0, 1.0, |v| format!("{v:.0}°")); f.va("Brillo", "Súbelo si las cuevas se ven muy negras.", &mut o.brillo, 0.7, 1.5, 0.05, pc);
-            f.si("Sombras del sol", "", &mut o.sombras); f.va("Resplandor", "Lo que brilla se derrama un poco: faroles, lava, nieve al sol.", &mut o.resplandor, 0.0, 1.0, 0.05, pc); f.si("Rayos de sol", "Al mirar hacia el sol entre los árboles.", &mut o.rayos); f.si("Nubes", "", &mut o.nubes); f.si("Suavizar bordes", "Quita los dientes de sierra.", &mut o.suavizar);
+            f.si("Sombras del sol", "", &mut o.sombras); f.va("Resplandor", "Lo que brilla se derrama un poco: faroles, lava, nieve al sol.", &mut o.resplandor, 0.0, 1.0, 0.05, pc); f.si("Rayos de sol", "Al mirar hacia el sol entre los árboles.", &mut o.rayos); f.si("Nubes", "", &mut o.nubes); f.si("Suavizar bordes", "Quita los dientes de sierra.", &mut o.suavizar); if o.suavizar { f.si("Bordes finos", "También lo que está lejos: ramas, rejas y techos. Pide más a la tarjeta.", &mut o.fino); }
             if !tac { f.si("Pantalla completa", "También con F11.", &mut o.completa); } f.si("Esperar a la pantalla", "Sincronización vertical: sin cortes en la imagen. Apagada da más cuadros.", &mut o.sincronia);
         }
         3 => { f.grupo("Volumen"); f.va("General", "", &mut o.general, 0.0, 1.0, 0.05, pc); f.va("Música", "", &mut o.musica, 0.0, 1.0, 0.05, pc); f.va("Efectos", "Pasos, golpes, bloques y animales.", &mut o.efectos, 0.0, 1.0, 0.05, pc); f.va("Ambiente", "Viento, lluvia, mar y pájaros.", &mut o.ambiente, 0.0, 1.0, 0.05, pc); f.va("Botones", "Los toques de los menús.", &mut o.botonera, 0.0, 1.0, 0.05, pc); }
@@ -586,11 +587,13 @@ pub fn opciones(a: &mut App, m: &mut Motor) {
         }
     }
     let (fin, mut cambio) = (f.y + y - c.y, f.cambio); a.form.baja = fin;
-    if a.form.pestana != 4 { let r = rect(c.x + 8.0, fin - y + c.y, 220.0, 44.0); if m.ui().boton("Volver a lo de fábrica", r, Estilo::Normal) { let n = Opciones::de_fabrica(tac); let q = o.clone(); match a.form.pestana { 0 => { o = Opciones { brujula: n.brujula, indicaciones: n.indicaciones, fps: n.fps, interfaz: n.interfaz, auto_salto: n.auto_salto, conserva: n.conserva, balanceo: n.balanceo, ..q } } 1 => { o = Opciones { sens: n.sens, invertir: n.invertir, gestos: n.gestos, cruceta: n.cruceta, rompe: n.rompe, botones: n.botones, opaco: n.opaco, zurdo: n.zurdo, vuelo_libre: n.vuelo_libre, teclas: n.teclas, ..q } } 2 => { o = Opciones { auto: n.auto, radio: n.radio, fov: n.fov, brillo: n.brillo, sombras: n.sombras, resplandor: n.resplandor, rayos: n.rayos, nubes: n.nubes, suavizar: n.suavizar, sincronia: n.sincronia, ..q } } _ => { o = Opciones { general: n.general, musica: n.musica, efectos: n.efectos, ambiente: n.ambiente, botonera: n.botonera, ..q } } } cambio = true; } a.form.baja += 56.0; }
+    if a.form.pestana != 4 { let r = rect(c.x + 8.0, fin - y + c.y, 220.0, 44.0); if m.ui().boton("Volver a lo de fábrica", r, Estilo::Normal) { let n = Opciones::de_fabrica(tac); let q = o.clone(); match a.form.pestana { 0 => { o = Opciones { brujula: n.brujula, indicaciones: n.indicaciones, fps: n.fps, interfaz: n.interfaz, letra: n.letra, auto_salto: n.auto_salto, conserva: n.conserva, incendios: n.incendios, balanceo: n.balanceo, ..q } } 1 => { o = Opciones { sens: n.sens, invertir: n.invertir, gestos: n.gestos, cruceta: n.cruceta, rompe: n.rompe, botones: n.botones, opaco: n.opaco, zurdo: n.zurdo, vuelo_libre: n.vuelo_libre, teclas: n.teclas, ..q } } 2 => { o = Opciones { auto: n.auto, radio: n.radio, fov: n.fov, brillo: n.brillo, sombras: n.sombras, resplandor: n.resplandor, rayos: n.rayos, nubes: n.nubes, suavizar: n.suavizar, fino: n.fino, sincronia: n.sincronia, ..q } } _ => { o = Opciones { general: n.general, musica: n.musica, efectos: n.efectos, ambiente: n.ambiente, botonera: n.botonera, ..q } } } cambio = true; } a.form.baja += 56.0; }
     m.interfaz.corte = None; m.pintor.recortar(None);
     if let Some(r) = a.form.bajando.as_ref().and_then(|b| b.lista()) { a.form.bajando = None; match r { Ok(n) => { a.form.enlace.clear(); a.form.paquetes = None; paq = Some(n); } Err(e) => { a.avisar(e); a.aviso.1 = 5.0; } } }
+    let letra = o.letra != a.op.letra || paq.is_some();
     if let Some(n) = paq { match a.dib.vestir(&n) { Ok(()) => o.paquete = n, Err(e) => { a.avisar(format!("Ese paquete no sirve: {e}")); a.aviso.1 = 5.0; } } a.op.paquete = o.paquete.clone(); a.op.guardar(); }
     a.op = o; if cambio { let op = a.op.clone(); op.aplicar(m); }
+    if letra { let op = a.op.clone(); if let Err(e) = op.poner_letra(m) { a.avisar(format!("La letra del paquete no sirve: {e}")); a.aviso.1 = 5.0; } }
     if ir { a.form.espero = None; a.pantalla = Pantalla::Controles; }
     if vuelve { m.interfaz.soltar_foco(); a.op.guardar(); a.pantalla = a.vuelve; }
 }

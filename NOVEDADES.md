@@ -1,3 +1,16 @@
+# 0.8.1
+- Encendedor: prende fuego de verdad. Se contagia por madera, hojas, lana y pasto, enciende la tronadura y se apaga con agua o lluvia. Puertas, camas y baúles no se queman, y en Opciones puedes hacer que no se esparza
+- Animales, vecinos y criaturas se queman con lava, fuego y fogones, corren y se apagan en el agua. Lo que dejan queda asado
+- Tú también quedas ardiendo unos segundos si tocas fuego o lava
+- Al amanecer las criaturas de la noche arden al sol en vez de desaparecer de golpe
+- La pelota ahora es un objeto y no un ser: el botón de usar la patea, el de romper la recoge, y caminando la empujas. En la mano se ve en 3D
+- Letra nueva de bloques en todo el juego. Si prefieres la lisa, está en Opciones, y un paquete de texturas puede traer la suya
+- Bordes limpios de lejos: techos, ramas, rejas y cerros ya no se ven con dientes de sierra
+- Arreglado: la lava de los volcanes bajaba en cubos sueltos
+- Arreglado: animales y vecinos que quedaban metidos en los bloques, y la cabeza que atravesaba las murallas
+- Arreglado: los vecinos entran a su casa caminando por donde hay paso
+- Para jugar juntos todos tienen que tener esta versión
+
 # 0.8.0
 - Interfaz nueva completa: menús, bolsa, taller, opciones, launcher y app de servidores, con el mismo estilo y pensada para mouse, dedo y mando
 - El taller va por pestañas (útiles, ropa y armas, cocina, casa, bloques), muestra qué te falta y hace muchos con Mayús

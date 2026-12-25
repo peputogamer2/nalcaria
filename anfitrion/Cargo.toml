@@ -1,6 +1,6 @@
 [package]
 name = "anfitrion"
-version = "0.8.0"
+version = "0.8.1"
 edition = "2021"
 description = "Nalcaria Servidor: para hostear mundos en tu PC o en un equipo arrendado"
 

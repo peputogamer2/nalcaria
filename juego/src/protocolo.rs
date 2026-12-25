@@ -5,7 +5,7 @@ use puelche::{ficha, mensajes, prelude::*};
 pub use puelche::red::juego::*;
 
 /// Sube cuando cambia algo de este archivo o los bloques: las versiones distintas no se mezclan.
-pub const PROTOCOLO: u32 = 3;
+pub const PROTOCOLO: u32 = 4;
 pub const PUERTO: u16 = 25700;
 /// Cómo se reconocen entre sí los juegos y servidores en la red de la casa.
 pub const SELLO: &str = "NALCARIA";
@@ -36,6 +36,8 @@ mensajes!(Pide {
     Recoge { id: u32 }
     Abre { c: [i32; 3] }
     Chao { }
+    Patea { id: u32, dir: Vec3, fuerza: f32 }
+    Pelota { p: Vec3 }
 });
 mensajes!(Dice {
     Bienvenido { id: u32, semilla: u64, version: u32, modo: String, radio: u8, nombre: String, ficha: String, hora: f32, reloj: f32, pvp: bool, dif: u8 }
@@ -59,6 +61,7 @@ mensajes!(Dice {
     Objetos { v: Vec<DObjeto> }
     Toma { id: u32, b: u16, n: u16 }
     Dificultad { n: u8 }
+    Pelotas { v: Vec<(u32, Vec3, Vec3)> }
 });
 /// Columna comprimida: bloques, tinte y bioma, cada uno por repeticiones.
 pub fn empacar(b: &[u16], tinte: &[u16; 256], bioma: &[u8; 256]) -> Vec<u8> {

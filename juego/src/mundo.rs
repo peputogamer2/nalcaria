@@ -29,14 +29,15 @@ pub struct Mundo { /// Muebles del mundo que ya se abrieron: no se vuelven a lle
     /// El servidor no arma mallas; el cliente no genera ni guarda, y pide las columnas que le faltan.
     pub mudo: bool, pub remoto: bool, pub pedidos: Vec<Col>, /// Cambios hechos desde la última vez, para contarlos por la red.
     pub cambios: Option<Vec<([i32; 3], Bloque)>>, /// Mientras está puesto, nadie cambia nada.
-    pub quieto: bool,
+    pub quieto: bool, /// Si el fuego se contagia, y si está lloviendo.
+    pub propaga: bool, pub lluvia: bool,
 }
 fn partir(x: i32, z: i32) -> (Col, usize, usize) { ((x >> 4, z >> 4), (x & 15) as usize, (z & 15) as usize) }
 
 impl Mundo {
     pub fn nuevo(semilla: u64, version: u32, dir: Option<PathBuf>, radio: i32) -> Mundo {
         let (tx, rx) = channel();
-        let mut m = Mundo { saqueados: Default::default(), gen: Arc::new(Generador::con_version(semilla, version)), dir, cols: HashMap::new(), en_camino: HashSet::new(), tx, rx, tareas: Tareas::nuevas(0), radio: 0, espiral: vec![], grupos: HashMap::new(), sig_grupo: 1, mallas_en_camino: 0, citas: Default::default(), mechas: Default::default(), vapor: vec![], tiempo: 0.0, cofres: HashMap::new(), matas: HashSet::new(), reloj_matas: 0.0, mudo: false, remoto: false, pedidos: vec![], cambios: None, quieto: false };
+        let mut m = Mundo { saqueados: Default::default(), gen: Arc::new(Generador::con_version(semilla, version)), dir, cols: HashMap::new(), en_camino: HashSet::new(), tx, rx, tareas: Tareas::nuevas(0), radio: 0, espiral: vec![], grupos: HashMap::new(), sig_grupo: 1, mallas_en_camino: 0, citas: Default::default(), mechas: Default::default(), vapor: vec![], tiempo: 0.0, propaga: true, lluvia: false, cofres: HashMap::new(), matas: HashSet::new(), reloj_matas: 0.0, mudo: false, remoto: false, pedidos: vec![], cambios: None, quieto: false };
         m.cambiar_radio(radio);
         m
     }

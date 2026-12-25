@@ -228,7 +228,7 @@ bloques! {
     TRONADURA "Tronadura" Tronadura Tronadura Tronadura Cubo 0 0.05 Hojas Construccion false;
     TRONADURA_CHUQUI "Tronadura de Chuqui" TronaduraChuqui TronaduraChuqui TronaduraChuqui Cubo 0 0.3 Metal Construccion false;
     FURIA_CHERUFE "Furia del Cherufe" FuriaCherufe FuriaCherufe FuriaCherufe Cubo 11 0.8 Metal Construccion false;
-    CHISPERO "Chispero" Chispero Chispero Chispero Planta 0 0.0 Metal Herramientas false;
+    CHISPERO "Encendedor" Chispero Chispero Chispero Planta 0 0.0 Metal Herramientas false;
     CHORIPAN "Choripán" Choripan Choripan Choripan Planta 0 0.0 Hojas Comida false;
     LONGANIZA "Longaniza" Longaniza Longaniza Longaniza Planta 0 0.0 Hojas Comida false;
     LONGANIZA_ASADA "Longaniza asada" LonganizaAsada LonganizaAsada LonganizaAsada Planta 0 0.0 Hojas Comida false;
@@ -260,11 +260,12 @@ bloques! {
     ZAPATILLAS_LITIO "Zapatillas de litio" ZapatillasLitio ZapatillasLitio ZapatillasLitio Planta 0 0.0 Metal Herramientas false;
     ESCAMA_MAR "Escama de Cai Cai" EscamaMar EscamaMar EscamaMar Planta 0 0.0 Metal Herramientas false;
     ESCAMA_PIUCHEN "Escama del Piuchén" EscamaPiuchen EscamaPiuchen EscamaPiuchen Planta 0 0.0 Metal Herramientas false;
+    FUEGO "Fuego" Llama Llama Llama Planta 14 0.0 Hojas Oculto false;
 }
 /// Una ficha por tipo: primero los bloques comunes y luego cada familia de muebles con sus materiales.
 static DEFS: LazyLock<Vec<Def>> = LazyLock::new(|| (0..TIPOS as Bloque).map(|b| {
     if let Some(d) = SIMPLES.get(b as usize) { return *d; }
-    if b == PELOTA { return Def { nombre: "Pelota de fútbol", arriba: T::PelotaFut, lado: T::PelotaFut, abajo: T::PelotaFut, forma: Figura::Planta, luz: 0, dureza: 0.0, mat: Material::Hojas, grupo: Grupo::Seres, tinte: false }; }
+    if b == PELOTA { return Def { nombre: "Pelota de fútbol", arriba: T::PelotaFut, lado: T::PelotaFut, abajo: T::PelotaFut, forma: Figura::Planta, luz: 0, dureza: 0.0, mat: Material::Hojas, grupo: Grupo::Herramientas, tinte: false }; }
     if let Some(e) = huevo_de(b) { return Def { nombre: Box::leak(format!("Huevo de {}", if e == crate::fauna::Especie::Persona { "vecino" } else { e.nombre() }).into_boxed_str()), arriba: T::HuevoSer, lado: T::HuevoSer, abajo: T::HuevoSer, forma: Figura::Planta, luz: 0, dureza: 0.0, mat: Material::Hojas, grupo: Grupo::Seres, tinte: false }; }
     if !muebles::existe(b) { return SIMPLES[0]; }
     let (f, m) = muebles::familia(b).unwrap();
@@ -277,7 +278,7 @@ static DEFS: LazyLock<Vec<Def>> = LazyLock::new(|| (0..TIPOS as Bloque).map(|b| 
 /// Los huevos para hacer aparecer seres ocupan los últimos números: uno por especie.
 pub const HUEVOS: Bloque = 1952;
 pub fn huevo_de(b: Bloque) -> Option<crate::fauna::Especie> { crate::fauna::TODAS.get(tipo(b).checked_sub(HUEVOS)? as usize).copied() }
-pub const PELOTA: Bloque = HUEVOS + crate::fauna::Especie::Pelota as u16;
+pub const PELOTA: Bloque = 1998;
 /// La tabla completa, para los recorridos que miran miles de bloques.
 pub fn fichas() -> &'static [Def; TIPOS] { (&DEFS[..]).try_into().unwrap() }
 #[inline]

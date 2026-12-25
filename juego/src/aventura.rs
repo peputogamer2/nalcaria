@@ -24,7 +24,7 @@ impl Partida {
         self.mundo = Mundo::nuevo(self.semilla, if dim == 0 { self.version } else { dim }, d.clone(), radio);
         self.fauna = Fauna::nueva(self.semilla ^ dim as u64); self.objetos = Default::default();
         self.fauna.jefe_vivo = self.jefes & jefe_de(dim) == 0;
-        if let Some(d) = d { let l = |a: &str| std::fs::read_to_string(d.join(a)).unwrap_or_default(); self.cofres_de_texto(&l("cofres.txt")); self.fauna.de_texto(&l("animales.txt")); self.objetos.de_texto(&l("suelto.txt")); self.mundo.saqueados_de(&l("saqueados.txt")); }
+        if let Some(d) = d { let l = |a: &str| std::fs::read_to_string(d.join(a)).unwrap_or_default(); self.cofres_de_texto(&l("cofres.txt")); self.fauna.de_texto(&l("animales.txt")); self.fauna.pelotas.de_texto(&l("pelotas.txt")); self.objetos.de_texto(&l("suelto.txt")); self.mundo.saqueados_de(&l("saqueados.txt")); }
         self.clima = Default::default(); self.chispas.v.clear(); self.apagar.clear(); self.asiento = None; self.dormir = 0.0; self.cofre = None; self.mira = None; self.quema = 0.0; self.jug.v = Vec3::CERO; self.lista = false;
         self.a_remoto();
     }
@@ -135,12 +135,16 @@ impl Partida {
         self.golpe = 1.0; self.espera = 0.3;
         true
     }
-    /// Chispero: prende la mecha de lo que se mira.
+    /// Encendedor: prende la mecha de un explosivo, o fuego en la cara que se mira.
     pub fn chispear_mecha(&mut self) -> bool {
         if self.bolsa.actual() != Some(CHISPERO) { return false; }
         let Some(i) = self.mira else { return false };
         self.golpe = 1.0; self.espera = 0.3;
-        if crate::tronadura::fuerza(self.mundo.leer(i.celda[0], i.celda[1], i.celda[2])) == 0.0 { return true; }
+        if crate::tronadura::fuerza(self.mundo.leer(i.celda[0], i.celda[1], i.celda[2])) == 0.0 {
+            let c = if self.mundo.puede_arder(i.celda) { i.celda } else { [i.celda[0] + i.cara[0], i.celda[1] + i.cara[1], i.celda[2] + i.cara[2]] };
+            if self.mundo.puede_arder(c) { self.mundo.poner(&[(c, FUEGO)]); self.desgastar(1.0); }
+            return true;
+        }
         self.mundo.encender(i.celda, 4.0); self.desgastar(1.0);
         true
     }
@@ -219,6 +223,8 @@ impl Partida {
             let r = self.fauna.golpear(i, dir, dano, 0.6);
             self.resolver(m, son, e, p, r);
         }
+        for (e, p, v) in std::mem::take(&mut self.fauna.quemados) { m.audio.tocar_en(&son.vapor, Bus::Efectos, 0.4, 1.2, p, 24.0); self.resolver(m, son, e, p, Ok(Some(v))); }
+        for i in 0..self.fauna.seres.len() { let s = &self.fauna.seres[i]; if s.mente.fuego > 0.0 && self.azar.suerte(dt * 14.0) { let (p, a) = (s.p, s.alto); let z = &mut self.azar; self.chispas.agregar(Particula { p: p + v3(z.entre(-0.4, 0.4), z.entre(0.2, a.max(0.4)), z.entre(-0.4, 0.4)), v: v3(z.entre(-0.4, 0.4), z.entre(1.0, 2.4), z.entre(-0.4, 0.4)), vida: z.entre(0.4, 0.9), tam: z.entre(0.03, 0.07), c: Color::hex(if z.suerte(0.5) { 0xffb040 } else { 0xff7020 }), ..Default::default() }); } }
         for p in std::mem::take(&mut self.fauna.humos) { self.humo(p, 7); }
         self.reloj_camino -= dt;
         if self.reloj_camino > 0.0 || self.modo != Modo::Supervivencia { return; }

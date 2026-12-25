@@ -137,12 +137,6 @@ pub(crate) fn figura(e: Especie, s: u64) -> (Modelo, f32) {
             for w in [-1.0f32, 1.0] { m.extend([c([w * 0.44, 1.42, -1.80], [0.26, 0.20, 0.10], 0xffd040), c([w * 0.44, 1.42, -1.86], [0.08, 0.18, 0.02], 0x180818), c([w * 0.42, 1.95, -0.95], [0.18, 0.70, 0.18], 0xe8dcc4), c([w * 0.42, 2.35, -0.70], [0.13, 0.20, 0.45], 0xf6eedc), c([w * 0.80, 1.35, -0.70], [0.10, 0.70, 0.60], 0xe05a9a), c([w * 0.22, 1.33, -2.53], [0.10, 0.08, 0.04], 0x180818)]); for k in 0..3 { m.push(c([w * 0.34, 0.80, -2.42 + k as f32 * 0.22], [0.07, 0.18, 0.07], 0xf6f2e4)); } }
             (m, 2.4)
         }
-        Especie::Pelota => { // blanca con sus parches: tres cajas cruzadas para que se vea redonda desde todos lados
-            let y = 0.22; let mut m = vec![pz([0.0, y, 0.0], [0.42, 0.28, 0.28], 0xf4f4f0), pz([0.0, y, 0.0], [0.28, 0.42, 0.28], 0xf4f4f0), pz([0.0, y, 0.0], [0.28, 0.28, 0.42], 0xf4f4f0), pz([0.0, y, 0.0], [0.36, 0.36, 0.36], 0xe6e6e2)];
-            for k in 0..3 { for q in [-1.0f32, 1.0] { let (mut c, mut t) = ([0.0, y, 0.0], [0.13; 3]); c[k] += q * 0.208; t[k] = 0.014; m.push(pz(c, t, 0x1c1e24)); } }
-            for (a, b, c) in [(1.0f32, 1.0f32, 1.0f32), (-1.0, 1.0, 1.0), (1.0, -1.0, 1.0), (1.0, 1.0, -1.0), (-1.0, -1.0, 1.0), (-1.0, 1.0, -1.0), (1.0, -1.0, -1.0), (-1.0, -1.0, -1.0)] { m.push(pz([a * 0.15, y + b * 0.15, c * 0.15], [0.07, 0.07, 0.07], 0x2a2c34)); }
-            (m, 0.44)
-        }
         _ => unreachable!(),
     }
 }
@@ -252,8 +246,9 @@ impl Fauna {
     pub fn fila(&mut self, p: Vec3, giro: f32) {
         let mut z = Azar::nuevo(4);
         let (f, l) = (v3(giro.sin(), 0.0, -giro.cos()), v3(giro.cos(), 0.0, giro.sin()));
-        let v: Vec<Especie> = TODAS.iter().copied().filter(|e| (e.fuerza().is_some() && !e.jefe()) || matches!(e, Especie::Alicanto | Especie::Carbunclo | Especie::Pelota)).collect();
-        for (i, e) in v.iter().enumerate() { let (c, k) = ((i % 8) as f32 - 3.5, (i / 8) as f32); self.uno(*e, p + f * (5.0 + k * 3.0) + l * (c * (1.35 + k * 0.5)) + v3(0.0, k * 1.6 - 1.6, 0.0), &mut z); let s = self.seres.last_mut().unwrap(); s.giro = giro + std::f32::consts::PI + 0.45; s.meta = s.giro; s.reloj = 99.0; }
+        let v: Vec<Especie> = TODAS.iter().copied().filter(|e| (e.fuerza().is_some() && !e.jefe()) || matches!(e, Especie::Alicanto | Especie::Carbunclo)).collect();
+        for (i, e) in v.iter().enumerate() { let (c, k) = ((i % 8) as f32 - 3.5, (i / 8) as f32); self.uno(*e, p + f * (5.0 + k * 3.0) + l * (c * (1.35 + k * 0.5)) + v3(0.0, k * 1.6 - 1.6, 0.0), &mut z); let s = self.seres.last_mut().unwrap(); s.giro = giro + std::f32::consts::PI + 0.45; s.meta = s.giro; s.reloj = 99.0; if std::env::var_os("FUEGO").is_some() { s.mente.fuego = 9.0; } }
+        if std::env::var_os("FUEGO").is_some() { self.pelotas.v.clear(); self.pelotas.poner(p + f * 3.0, None); }
         if std::env::var_os("JEFE").is_some() { self.seres.clear(); self.uno(Especie::Piuchen, p + f * 13.0 + v3(0.0, 1.0, 0.0), &mut z); let s = self.seres.last_mut().unwrap(); s.giro = giro + std::f32::consts::PI + 0.6; s.paso = 1.2; }
     }
     /// Hace aparecer enemigos según la hora, el lugar y la dimensión.
@@ -310,7 +305,7 @@ impl Fauna {
     /// Golpes, tiros y guardias. `blancos` son los jugadores.
     pub(crate) fn pelear(&mut self, m: &Mundo, blancos: &[(u32, Vec3)], dt: f32, z: &mut Azar) {
         // el sol espanta a los de la noche
-        if !self.noche && m.gen.version < MINCHE { let humo = &mut self.humos; self.seres.retain(|s| { let fuera = s.e == Especie::Lanza || (matches!(s.e, Especie::Alicanto | Especie::Carbunclo) && !s.propio) || (s.e.fuerza().is_some() && s.p.y > m.superficie(s.p.x.floor() as i32, s.p.z.floor() as i32) as f32 - 8.0); if fuera { humo.push(s.p); } !fuera }); }
+        if !self.noche && m.gen.version < MINCHE { let humo = &mut self.humos; self.seres.retain(|s| { let arde = s.mente.fuego > 0.0 || !matches!(s.e, Especie::Anchimallen | Especie::Anima | Especie::Cuero) && !s.e.vuela() && !z.suerte(dt * 0.08); let fuera = s.e == Especie::Lanza || (matches!(s.e, Especie::Alicanto | Especie::Carbunclo) && !s.propio) || (s.e.fuerza().is_some() && s.p.y > m.superficie(s.p.x.floor() as i32, s.p.z.floor() as i32) as f32 - 8.0 && !arde); if fuera { humo.push(s.p); } !fuera }); }
         let vecinos: Vec<(usize, Vec3)> = self.seres.iter().enumerate().filter(|(_, s)| s.vecino.is_some() && !s.dentro).map(|(i, s)| (i, s.p)).collect();
         let mut heridos = vec![];
         for i in 0..self.seres.len() {
@@ -440,15 +435,6 @@ mod seso {
         for _ in 0..20 * 20 { f.seres.retain(|s| s.id == id); f.actualizar(&m, None, &[(0, yo)], 0.05, 0); tiros += f.golpes.drain(..).count(); if let Some(s) = f.seres.first() { cerca = cerca.min((s.p - yo).largo()); } }
         assert!(tiros >= 2 && cerca > 3.0, "{tiros} aciertos, llegó a {cerca}");
     }
-    /// La pelota se patea, se recoge y se guarda con la partida.
-    #[test]
-    fn la_pelota_se_patea_y_se_guarda() {
-        let mut m = Mundo::nuevo(5, VERSION, None, 4); let c = v3(400.5, 150.0, 400.5); cargar(&mut m, c); let mut v = vec![]; for z in -10..=10 { for x in -10..=10 { v.push(([400 + x, 149, 400 + z], SILLAR)); for y in 150..156 { v.push(([400 + x, y, 400 + z], AIRE)); } } } m.poner(&v);
-        let mut f = Fauna::nueva(1); f.criar(Especie::Pelota, c, crate::aldeas::Zona::Centro, false); let t = f.a_texto(); let mut g = Fauna::nueva(1); g.de_texto(&t); assert!(g.seres.len() == 1 && g.seres[0].e == Especie::Pelota);
-        for _ in 0..10 { f.actualizar(&m, None, &[(0, c + v3(4.0, 0.0, 0.0))], 0.05, 0); } let x0 = f.seres[0].p.x; assert!(f.golpear(0, v3(-1.0, 0.0, 0.0), 0.0, 1.0).unwrap().is_none()); for _ in 0..12 { f.actualizar(&m, None, &[(0, c + v3(4.0, 0.0, 0.0))], 0.05, 0); } assert!(f.seres[0].p.x < x0 - 3.0, "{}", f.seres[0].p.x - x0);
-        let mut yo = f.seres[0].p + v3(2.0, 0.0, 0.0); yo.y = 150.0; let x0 = f.seres[0].p.x; for _ in 0..16 { yo.x -= 4.3 * 0.05; f.actualizar(&m, None, &[(0, yo)], 0.05, 0); } assert!(f.seres[0].p.x < x0 - 0.8, "caminar contra ella no la mueve");
-        assert!(f.recoger(0) && f.seres.is_empty());
-    }
     /// Con los cristales puestos el Piuchén se recupera; sin ellos no. Y llega a pegar.
     #[test]
     fn los_cristales_curan_al_piuchen() {
@@ -461,13 +447,42 @@ mod seso {
             assert!(golpes > 3 && if quita { s.vida == 100.0 } else { s.vida > 200.0 });
         }
     }
+    /// Un día y una noche en el pueblo: nadie queda metido en un bloque, ni caminando ni al entrar a su casa.
+    #[test]
+    fn nadie_queda_dentro_de_un_bloque() {
+        let g = crate::genera::Generador::nuevo(2026); let mut peor = vec![];
+        for a in (-6..7).flat_map(|z| (-6..7).map(move |x| (x, z))).filter_map(|(x, z)| g.aldea(x, z)).take(2) {
+            let p = v3(a.x as f32, a.y as f32 + 1.0, a.z as f32); let mut m = Mundo::nuevo(2026, VERSION, None, 6); cargar(&mut m, p); let mut f = Fauna::nueva(2); let (mut mal, mut casa, mut total, mut cruza, mut camas) = (0, 0, 0, 0, 0);
+            let mut quien: std::collections::HashMap<String, u32> = Default::default();
+            for t in 0..20 * 150 {
+                f.noche = (20 * 50..20 * 100).contains(&t); f.actualizar(&m, None, &[(0, p)], 0.05, 24); if t % 10 != 0 || t < 60 { continue; }
+                for s in &f.seres { if s.e.vuela() || s.e == Especie::Condor { continue; } total += 1; if s.dormido { camas += 1; continue; }
+                    let c = Caja { pies: s.p + v3(0.0, 0.02, 0.0), ancho: (s.alto * 0.4).clamp(0.25, 0.7) - 0.06, alto: s.alto.min(1.7) - 0.1 };
+                    let mut v = vec![]; m.solidos(c.min(), c.max(), &mut v); let toca = v.iter().any(|q| q.toca(c.min(), c.max()));
+                    if s.dentro { if s.v.largo() > 0.1 { cruza += 1; casa += toca as u32; } } else if toca { mal += 1; *quien.entry(format!("{:?} en {}", s.e, def(m.leer(s.p.x.floor() as i32, s.p.y.floor() as i32, s.p.z.floor() as i32)).nombre)).or_default() += 1; } }
+            }
+            println!("{:?}: {total} vistas, {mal} metidos {quien:?}; entrando {casa} de {cruza}; {camas} durmiendo", a.zona); peor.push(mal as f32 / total as f32); assert!(camas > 0);
+        }
+        assert!(peor.iter().all(|p| *p < 0.004), "{peor:?}");
+    }
+    /// La lava quema a los animales, el agua los apaga y el sol se lleva a los de la noche.
+    #[test]
+    fn se_queman_y_se_apagan() {
+        let mut m = Mundo::nuevo(5, VERSION, None, 4); let c = v3(400.5, 150.0, 400.5); cargar(&mut m, c); let piso: Vec<_> = (-9..=9).flat_map(|z| (-9..=9).map(move |x| ([400 + x, 149, 400 + z], SILLAR))).collect(); m.poner(&piso);
+        let lejos = [(0, c + v3(30.0, 0.0, 0.0))]; let pon = |f: &mut Fauna, e| { f.criar(e, c, crate::aldeas::Zona::Centro, false); };
+        let mut f = Fauna::nueva(1); pon(&mut f, Especie::Vaca); m.poner(&[([400, 150, 400], LAVA)]); for _ in 0..4 { f.actualizar(&m, None, &lejos, 0.05, 0); } assert!(f.seres[0].mente.fuego > 10.0);
+        m.poner(&[([400, 150, 400], AGUA)]); f.seres[0].p = c; f.actualizar(&m, None, &lejos, 0.05, 0); assert!(f.seres[0].mente.fuego == 0.0, "el agua apaga");
+        m.poner(&[([400, 150, 400], LAVA)]); for _ in 0..20 * 6 { if let Some(s) = f.seres.first_mut() { s.p = c; } f.actualizar(&m, None, &lejos, 0.05, 0); }
+        assert!(f.seres.is_empty()); let q = f.quemados.pop().unwrap(); assert!(q.2.iter().any(|b| b.0 == CARNE_ASADA) && !q.2.iter().any(|b| b.0 == CARNE_CRUDA));
+        m.poner(&[([400, 150, 400], AIRE)]); let mut z = Azar::nuevo(3); f.noche = false; f.uno(Especie::Trauco, c, &mut z); f.actualizar(&m, None, &lejos, 0.05, 0); assert!(f.seres[0].mente.fuego > 0.0); for _ in 0..20 * 12 { f.actualizar(&m, None, &lejos, 0.05, 0); } assert!(f.seres.is_empty());
+    }
     /// En la cancha los vecinos juegan, la pelota rueda y tarde o temprano entra un gol.
     #[test]
     fn hay_partido_en_la_cancha() {
         let g = crate::genera::Generador::nuevo(2026); let a = (-6..7).flat_map(|z| (-6..7).map(move |x| (x, z))).filter_map(|(x, z)| g.aldea(x, z)).find(|a| a.zona == crate::aldeas::Zona::Centro).unwrap(); let o = *a.obras.iter().find(|o| o.tipo == crate::aldeas::Tipo::Cancha).unwrap();
         let p = v3((a.x + o.x + 3) as f32, a.y as f32 + 1.0, (a.z + o.z - 4) as f32); let mut m = Mundo::nuevo(2026, VERSION, None, 6); cargar(&mut m, p);
         let mut f = Fauna::nueva(2); let (mut goles, mut anda) = (0, 0.0f32);
-        for _ in 0..20 * 180 { f.actualizar(&m, None, &[(0, p)], 0.05, 0); goles += f.goles.drain(..).count(); if let Some(b) = f.seres.iter().find(|s| s.e == Especie::Pelota) { anda += b.v.largo() * 0.05; } }
+        for _ in 0..20 * 180 { f.actualizar(&m, None, &[(0, p)], 0.05, 0); goles += f.pelotas.goles.drain(..).count(); if let Some(b) = f.pelotas.v.first() { anda += b.b.v.largo() * 0.05; } }
         println!("{goles} goles, {anda:.0} m rodados"); assert!(anda > 60.0 && goles >= 1);
     }
 }

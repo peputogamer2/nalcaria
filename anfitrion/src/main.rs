@@ -124,5 +124,5 @@ impl Juego for App {
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     if a.get(1).map(String::as_str) == Some("--consola") { servidor::consola(a.get(2).map_or_else(|| PathBuf::from("servidor"), PathBuf::from)); return; }
-    puelche::ejecutar(Config { titulo: "Nalcaria Servidor".into(), ancho: 1120, alto: 640, sonido: false, ..Default::default() }, |_| Ok(Ventana { a: App::nueva(), pieles: Textura::arreglo(piel::L, &(0..piel::PIEZAS).map(piel::dibujar).collect::<Vec<_>>()) }));
+    puelche::ejecutar(Config { titulo: "Nalcaria Servidor".into(), ancho: 1120, alto: 640, sonido: false, ..Default::default() }, |m| { m.pintor.cambiar_letra(Some(piel::LETRA))?; Ok(Ventana { a: App::nueva(), pieles: Textura::arreglo(piel::L, &(0..piel::PIEZAS).map(piel::dibujar).collect::<Vec<_>>()) }) });
 }

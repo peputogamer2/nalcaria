@@ -18,7 +18,7 @@ const LADOS: [[i32; 3]; 4] = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
 fn mas(p: [i32; 3], d: [i32; 3]) -> [i32; 3] { [p[0] + d[0], p[1] + d[1], p[2] + d[2]] }
 #[derive(Default)]
 pub struct Citas { v: HashMap<[i32; 3], f32>, pudre: Vec<([i32; 3], f32)>, pub talados: Vec<[i32; 3]>, reloj: f32 }
-impl Citas { pub fn vacias(&self) -> bool { self.v.is_empty() } pub fn olvidar(&mut self) { self.v.clear(); self.pudre.clear(); self.talados.clear(); } }
+impl Citas { pub fn fijar(&mut self, p: [i32; 3], t: f32) { if self.v.len() < 6000 { self.v.insert(p, t); } } pub fn vacias(&self) -> bool { self.v.is_empty() } pub fn olvidar(&mut self) { self.v.clear(); self.pudre.clear(); self.talados.clear(); } }
 
 /// Lectura con los cambios de esta misma tanda encima.
 struct Tanda<'a> { m: &'a Mundo, v: HashMap<[i32; 3], Bloque> }
@@ -44,7 +44,7 @@ impl Mundo {
         for d in [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]] {
             let q = mas(p, d);
             let b = self.leer(q[0], q[1], q[2]);
-            let t = if es_agua(b) { 0.25 } else if es_lava(b) { if self.gen.version == crate::enemigos::MINCHE { 0.5 } else { 1.5 } } else if cae(b) { 0.1 } else { continue };
+            let t = if es_agua(b) { 0.25 } else if es_lava(b) { if self.gen.version == crate::enemigos::MINCHE { 0.5 } else { 1.5 } } else if cae(b) { 0.1 } else if crate::fuego::es_fuego(b) { 0.9 + (hash2(self.tiempo.to_bits() as u64, q[0] ^ q[1] << 9, q[2]) % 100) as f32 * 0.01 } else { continue };
             if self.citas.v.len() < 6000 { let t = self.tiempo + t; self.citas.v.entry(q).or_insert(t); }
         }
     }
@@ -61,12 +61,13 @@ impl Mundo {
         listos.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0))); listos.truncate(400);
         for (p, _) in &listos { self.citas.v.remove(p); }
         let mut s = Tanda { m: self, v: HashMap::new() };
-        let (mut vapor, mut luego) = (vec![], vec![]);
+        let (mut vapor, mut luego, mut fuegos) = (vec![], vec![], vec![]);
         for (p, _) in listos {
             if ![[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].iter().all(|d| s.m.cargada(p[0] + d[0] * 5, p[2] + d[1] * 5)) { luego.push(p); continue; }
             let b = s.leer(p);
             let abajo = mas(p, [0, -1, 0]);
             if cae(b) { let q = s.leer(abajo); if p[1] > 1 && reemplazable(q) { s.v.insert(p, AIRE); s.v.insert(abajo, b); } continue; }
+            if crate::fuego::es_fuego(b) { if fuegos.len() < 60 { fuegos.push(p); } else { luego.push(p); } continue; }
             if !liquido(b) { continue; }
             let f = tipo(b);
             let agua = f == AGUA;
@@ -104,6 +105,7 @@ impl Mundo {
         for p in vapor { if self.vapor.len() < 24 { self.vapor.push(p); } }
         for p in luego { self.citas.v.insert(p, t + 3.0); }
         if !v.is_empty() { self.poner(&v); }
+        if !fuegos.is_empty() { self.avivar(&fuegos); }
     }
     /// Las hojas que quedan sin tronco cerca se van cayendo de a poco.
     fn pudrir(&mut self) {

@@ -375,7 +375,14 @@ fn pintar(q: T) -> Tela {
             } } t }
         T::Semillas => { let r = rampa(0xc9a04c); let mut t = Tela::vacia(252); for (x, y) in [(8, 10), (16, 7), (23, 12), (12, 16), (20, 18), (7, 21), (15, 24), (24, 24)] { for (i, j, k) in [(1, 0, 4), (2, 0, 3), (0, 1, 4), (1, 1, 3), (2, 1, 2), (0, 2, 3), (1, 2, 2), (2, 2, 1), (0, 3, 2), (1, 3, 1)] { t.punto(x + i, y + j, r[k]); } } t }
         T::Surco => { let r = rampa(0x6b4a30); Tela::nueva(253, |t, x, y| { let k = y % 8; let s = [0.75, 0.62, 0.55, 0.42, 0.25, 0.06, 0.12, 0.5][k as usize]; tono(&r, s + (t.r(x, y, 2, 3) - 0.5) * 0.4, x, y) }) }
-        T::Chispero => { let mut u = Tela::vacia(202); for i in 0..16 { for w in 0..3 { u.punto(6 + i, 20 + w - i / 4, c([0xd8dde2, 0xa8b0b8, 0x7c848c][w as usize])); } } for i in 0..9 { for w in 0..4 { u.punto(5 + w + i / 5, 21 + i, c(if w < 2 { 0xd8483a } else { 0x9c2a22 })); } } for (x, y) in [(24, 14), (26, 11), (27, 16), (23, 10), (29, 13), (25, 18)] { u.punto(x, y, c(0xffc040)); u.punto(x + 1, y, c(0xff8a20)); } u }
+        T::Chispero => { // encendedor de quiosco: cuerpo rojo, tapa de lata, ruedita y su llama
+            let mut u = Tela::vacia(202); let r = rampa(0xd8382c); let m = rampa(0xa9b2ba);
+            for y in 14..30 { for x in 10..21 { if (y == 29 && (x == 10 || x == 20)) || (y == 14 && x == 20) { continue; } u.punto(x, y, if x < 12 { r[3] } else if x > 18 || y > 27 { r[1] } else if x == 13 && y < 22 { r[4] } else { r[2] }); } }
+            for y in 9..14 { for x in 10..18 { u.punto(x, y, if y == 9 || x == 10 { m[4] } else if x > 15 || y == 13 { m[1] } else { m[2] }); } }
+            for (x, y) in [(12, 11), (14, 11), (12, 12), (14, 12)] { u.punto(x, y, c(0x3a3f46)); }
+            for y in 8..14 { for x in 18..23 { let (dx, dy) = (x as f32 - 20.0, y as f32 - 10.5); if dx * dx + dy * dy < 6.8 { u.punto(x, y, if (x + y) % 2 == 0 { m[1] } else { m[0] }); } } }
+            for (y, x0, x1) in [(2, 14, 15), (3, 13, 16), (4, 12, 16), (5, 12, 17), (6, 12, 17), (7, 12, 17), (8, 13, 16)] { for x in x0..x1 { u.punto(x, y, if y > 4 && x > x0 && x < x1 - 1 { c(0xffe9a0) } else if y > 2 && x > x0 { c(0xffb030) } else { c(0xf0681c) }); } }
+            contorno(&mut u); u }
         T::Balde | T::BaldeAgua | T::BaldeLava => { let mut u = Tela::vacia(190); for y in 0..18 { let w = 10 - y * 3 / 18; for x in -w..=w { u.punto(16 + x, 10 + y, c(0xe6eaee).mezcla(c(0x8f979f), (x + w) as f32 / (2 * w + 1) as f32)); } } let (a, b) = match t { T::BaldeAgua => (0x5fb4e8, 0x2f6fc0), T::BaldeLava => (0xffc040, 0xe0480c), _ => (0x6a7078, 0x4a5058) }; ovalo(&mut u, 16.0, 10.5, 9.0, 3.0, a, b); for k in 0..60 { let g = 3.3 + k as f32 / 59.0 * 2.8; u.punto((16.0 + g.cos() * 10.0) as i32, (10.0 + g.sin() * 8.0) as i32, c(0x5c6068)); } u }
         T::Rumpa => { let mut t = Tela::vacia(181); ovalo(&mut t, 16.0, 17.0, 10.0, 11.0, 0x9ccc5a, 0x4f7f2a); for k in 0..14 { t.punto(8 + k * 5 % 17, 8 + k * 7 % 19, c(0xeef4d0)); } t }
         T::VetaCarbon => veta(21, 0x1f2024, 0x3a3c44), T::VetaCobre => veta(22, 0xc06a36, 0xf0a868), T::VetaLapis => veta(23, 0x1f3f9e, 0x4f7fe0),
@@ -506,7 +513,14 @@ fn pintar(q: T) -> Tela {
             let l = |n: i32, f: u64| { let u = (x * n) as f32 * std::f32::consts::TAU / 32.0 + t.r(0, y, 8, f) * 1.6; u.cos() * 0.5 + 0.5 };
             let k = y as f32 / 31.0 * 1.15 + l(2, 1) * 0.30 + l(5, 2) * 0.16 + (t.r(x, y / 2, 4, 5) - 0.5) * 0.3 - 0.34;
             if k < 0.16 { c(a) * 0.8 } else if k < 0.34 { c(a).mezcla(c(b), 0.45) } else if k < 0.58 { c(b) } else if k < 0.84 { c(b).mezcla(c(d), 0.5) } else { c(d) } }) }
-        T::Llama => { let mut t = Tela::vacia(125); for y in 0..N { for x in 0..N { let h = 1.0 - y as f32 / 31.0; let ancho = 13.0 * (1.0 - h).powf(0.7) * (0.75 + 0.5 * t.r(x, y, 8, 1)); let dx = (x as f32 - 15.5 + (h * 7.0).sin() * 2.0 * h).abs(); if dx < ancho { let k = 1.0 - dx / ancho.max(0.1); t.punto(x, y, c(0xf0521a).mezcla(c(0xffe27a), (k * 1.2 * (1.0 - h * 0.5)).clamp(0.0, 1.0))); } } } t }
+        T::Llama => { // tres lenguas en escalones de dos píxeles: brasa roja por fuera, amarillo adentro
+            let mut t = Tela::vacia(125); let col = [0xb8300f, 0xf0621a, 0xffa42c, 0xffdf6a, 0xfff4c0].map(c);
+            let alto = |x: f32| [(6.0f32, 17.0f32, 6.5f32), (16.0, 30.0, 8.5), (25.0, 21.0, 6.5), (11.0, 11.0, 8.0), (21.0, 12.0, 8.0)].iter().map(|(cx, h, w)| h * (1.0 - ((x - cx).abs() / w).powf(1.4)).max(0.0)).fold(0.0f32, f32::max).max(3.0);
+            for y in 0..N { for x in 0..N {
+                let (gx, gy) = ((x / 2 * 2) as f32 + 1.0, (y / 2 * 2) as f32 + 1.0); let h = 32.0 - gy; let gira = (h * 0.42).sin() * (h * 0.075); let u = gx - gira; if !(1.0..31.0).contains(&u) { continue; }
+                let falta = alto(u) - h; if falta < 0.0 { continue; } let borde = (alto(u - 2.0) - h).min(alto(u + 2.0) - h).min(falta);
+                t.punto(x, y, col[if borde < 1.5 { 0 } else if borde < 5.0 { 1 } else if borde < 10.5 { 2 } else if borde < 18.0 { 3 } else { 4 }]);
+            } } t }
         T::Ambar => liso(126, 0xffc45e, 0.12),
         T::LataHoyos => { let mut t = liso(127, 0xb9bfc2, 0.18); for y in (3..N).step_by(5) { for x in (3..N).step_by(5) { caja_t(&mut t, x, y, x + 2, y + 2, 0x4a4f53); } } t }
         T::PanCorteza => Tela::nueva(128, |t, x, y| c(0xc98a3e).mezcla(c(0xf0cd8c), t.nube(x, y)) * if (x + y) % 9 < 2 { 0.62 } else { 1.0 }),

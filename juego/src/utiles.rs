@@ -55,6 +55,7 @@ pub fn romper(b: Bloque, mano: Option<Bloque>) -> (f32, bool) {
 /// Lo que cae al romper en Supervivencia: puede no ser el mismo bloque.
 pub fn suelta(b: Bloque, z: &mut Azar) -> Vec<(Bloque, u16)> {
     match tipo(b) {
+        FUEGO => vec![],
         PASTO | SURCO => vec![(TIERRA, 1)], VETA_CARBON => vec![(CARBON, z.entero(1, 3) as u16)], CRISTAL => vec![(LITIO, 1)], CALICHE => vec![(SALITRE, z.entero(2, 5) as u16)], VETA_LAPIS => vec![(LAPIS, z.entero(2, 5) as u16)],
         // el pasto y los árboles también dan de comer
         HIERBA | COIRON => if z.suerte(0.14) { vec![(SEMILLAS, 1)] } else { vec![] }, HOJAS_ARAUCARIA => if z.suerte(0.22) { vec![(PINON, z.entero(1, 4) as u16)] } else if z.suerte(0.1) { vec![(PALO, 1)] } else { vec![] },
