@@ -268,6 +268,20 @@ impl Generador {
         } }
         self.arboles(cx, cz, &mut b, &mut memo);
         if self.version > 1 { let mut vistos = vec![]; for (x, z) in [(0, 0), (15, 0), (0, 15), (15, 15)] { if let Some(a) = self.aldea_en(ox + x, oz + z, &mut memo) { if !vistos.contains(&(a.x, a.z)) { vistos.push((a.x, a.z)); aldeas::construir(&a, cx, cz, &mut b); } } } }
+        // Nieve caída: gruesa donde se junta contra un escalón, delgada en lo plano y sobre los árboles.
+        for z in 0..16 { for x in 0..16 {
+            let p = &puntos[z * 16 + x];
+            if p.alto <= MAR || self.version < 2 || !crate::clima::nieva(p.bioma, p.alto) || matches!(p.bioma, Bioma::Volcan) { continue; }
+            let Some(y) = (p.alto as usize..(p.alto as usize + 40).min(ALTO - 2)).rev().find(|y| b[indice(x, *y, z)] != AIRE) else { continue };
+            let s = b[indice(x, y, z)];
+            let hoja = def(s).forma == Figura::Hoja;
+            if liquido(s) || !(hoja || crate::muebles::sostiene(s)) || (p.pueblo > 0.0 && y as i32 != p.alto) { continue; }
+            let (wx, wz) = (ox + x as i32, oz + z as i32);
+            let ola = self.detalle.d2(wx as f32 / 13.0 + 31.0, wz as f32 / 13.0) * 1.6 + 1.6;
+            let pared = [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)].iter().any(|d| { let (a, c) = (x as i32 + d.0, z as i32 + d.1); (0..16).contains(&a) && (0..16).contains(&c) && puntos[(c * 16 + a) as usize].alto > p.alto });
+            let n = if hoja || p.pueblo > 0.0 { 1 } else { ola.max(1.0) as u16 + if pared { 3 } else { 0 } };
+            b[indice(x, y + 1, z)] = crate::clima::capa(n);
+        } }
         Columna { b, tinte: std::array::from_fn(|i| Self::tinte(&puntos[i])), bioma: std::array::from_fn(|i| puntos[i].bioma) }
     }
 
@@ -451,7 +465,7 @@ mod pruebas {
     #[ignore] // herramienta: lista un lugar típico de cada bioma para sacar fotos
     fn lugares() {
         let g = Generador::nuevo(2026);
-        for z in -6..6 { for x in -6..6 { if let Some(a) = g.aldea(x, z) { println!("LUGAR pueblo {:?} {} {} {} y{} costa {}", a.zona, a.nombre, a.x, a.z, a.y, a.costa); } } }
+        for z in -6..6 { for x in -6..6 { if let Some(a) = g.aldea(x, z) { println!("LUGAR pueblo {:?} {} {} {} y{} costa {} barrio {}", a.zona, a.nombre, a.x, a.z, a.y, a.costa, a.barrio); } } }
         let mut m: std::collections::HashMap<&str, (i32, i32, i32)> = Default::default();
         for z in -60..60 { for x in -60..60 { let (x, z) = (x * 40, z * 40); let b = g.punto(x, z).bioma; let n = (0..60).filter(|k| { let a = *k as f32 * 0.5236; let r = 12.0 * (1 + k / 12) as f32; g.punto(x + (a.cos() * r) as i32, z + (a.sin() * r) as i32).bioma == b }).count() as i32; let e = m.entry(b.nombre()).or_insert((0, 0, 0)); if n > e.0 { *e = (n, x, z); } } }
         let mut mejor = (0, 0, 0, 0);

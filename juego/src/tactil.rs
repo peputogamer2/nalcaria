@@ -27,7 +27,8 @@ pub fn botones(t: Vec2, op: &Opciones, vuela: bool, puede: bool) -> Vec<(Uso, Ve
     // Volando, Subir y Bajar quedan uno sobre otro, grandes, justo donde descansa el pulgar.
     if vuela { v.extend([(Uso::Subir, v2(x(44.0 + 50.0 * k), y(66.0 + 152.0 * k)), 48.0 * k), (Uso::Bajar, v2(x(44.0 + 50.0 * k), y(66.0 + 50.0 * k)), 48.0 * k), (Uso::Volar, v2(x(44.0 + 50.0 * k), y(66.0 + 236.0 * k)), 31.0 * k)]); }
     else { v.extend([(Uso::Subir, v2(x(44.0 + 54.0 * k), y(66.0 + 62.0 * k)), 52.0 * k), (Uso::Volar, v2(x(44.0 + 54.0 * k), y(66.0 + 154.0 * k)), 33.0 * k), (Uso::Bajar, v2(x(44.0 + 144.0 * k), y(66.0 + 34.0 * k)), 29.0 * k)]); }
-    v.push(if op.gestos { (Uso::Correr, v2(x(44.0 + 140.0 * k), y(66.0 + 108.0 * k)), 29.0 * k) } else { (Uso::Correr, v2(x(44.0 + 242.0 * k), y(66.0 + 60.0 * k)), 27.0 * k) });
+    // como en Bedrock: correr va sobre la palanca, al alcance del otro pulgar
+    v.push((Uso::Correr, centro_palanca(t, op) - v2(0.0, RADIO + 14.0 + 26.0 * k), 26.0 * k));
     if !op.gestos {
         let (a, b) = if vuela { (152.0, 48.0) } else { (150.0, 116.0) };
         v.extend([(Uso::Romper, v2(x(44.0 + a * k), y(66.0 + b * k)), 42.0 * k), (Uso::Colocar, v2(x(44.0 + (a + if vuela { 0.0 } else { 8.0 }) * k), y(66.0 + (b + 92.0) * k)), 38.0 * k)]);
@@ -215,7 +216,7 @@ mod pruebas {
             for i in 0..b.len() {
                 for j in 0..i { assert!((b[i].1 - b[j].1).largo() > b[i].2 + b[j].2, "{:?} sobre {:?} en {ancho}", b[i].0, b[j].0); }
                 for r in casillas(t, true) { let q = v2(b[i].1.x.clamp(r.x, r.derecha()), b[i].1.y.clamp(r.y, r.abajo())); assert!((b[i].1 - q).largo() > b[i].2, "{:?} sobre la barra en {ancho} k{k}", b[i].0); }
-                assert!(if zurdo { b[i].1.x < ancho * 0.58 } else { b[i].1.x > ancho * 0.42 });
+                assert!(if zurdo == (b[i].0 == Uso::Correr) { b[i].1.x > ancho * 0.42 } else { b[i].1.x < ancho * 0.58 });
             }
             }
         } } }

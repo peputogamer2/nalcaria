@@ -6,14 +6,17 @@ use puelche::prelude::*;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Zona { Norte, Centro, Sur, Patagonia }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Tipo { Plaza, Iglesia, Municipalidad, Carabineros, Bomberos, Liceo, Posta, Almacen, Casa, Fabrica, Estacion, Huerta, Corral, Palafito, Antena, Muelle, Cancha }
+pub enum Tipo { Plaza, Iglesia, Municipalidad, Carabineros, Bomberos, Liceo, Posta, Almacen, Casa, Fabrica, Estacion, Huerta, Corral, Palafito, Antena, Muelle, Cancha, Mansion, Garita }
 #[derive(Clone, Copy, Debug)]
 pub struct Obra { pub x: i32, pub z: i32, pub w: i32, pub d: i32, pub tipo: Tipo, pub s: u64 }
 #[derive(Clone, Debug)]
-pub struct Aldea { pub x: i32, pub z: i32, pub y: i32, pub zona: Zona, pub altiplano: bool, pub bioma: Bioma, pub costa: bool, pub nombre: &'static str, pub obras: Vec<Obra> }
+pub struct Aldea { pub x: i32, pub z: i32, pub y: i32, pub zona: Zona, pub altiplano: bool, pub bioma: Bioma, pub costa: bool, pub nombre: &'static str, pub obras: Vec<Obra>, /// Tiene un condominio cerrado, apartado al sur.
+    pub barrio: bool }
 
 /// Medio ancho del terreno que se empareja: x de X0 a X1, z de Z0 a Z1 alrededor del centro.
 pub const X0: i32 = -46; pub const X1: i32 = 46; pub const Z0: i32 = -58; pub const Z1: i32 = 58;
+/// Terreno del condominio.
+pub const B0: i32 = -34; pub const B1: i32 = 36; pub const BZ0: i32 = 60; pub const BZ1: i32 = 108;
 /// Tamaño de la grilla donde puede aparecer un pueblo.
 pub const CELDA: i32 = 380;
 
@@ -23,7 +26,7 @@ pub fn zona_de(b: Bioma) -> Option<Zona> {
 }
 impl Tipo {
     pub fn nombre(self) -> &'static str {
-        match self { Tipo::Plaza => "Plaza de Armas", Tipo::Iglesia => "Iglesia", Tipo::Municipalidad => "Municipalidad", Tipo::Carabineros => "Retén de Carabineros", Tipo::Bomberos => "Cuartel de Bomberos", Tipo::Liceo => "Liceo", Tipo::Posta => "Posta de salud", Tipo::Almacen => "Almacén", Tipo::Casa => "", Tipo::Fabrica => "Antigua fábrica textil", Tipo::Estacion => "Estación", Tipo::Huerta => "Huerta", Tipo::Corral => "Corral", Tipo::Palafito => "Palafitos", Tipo::Antena => "Mirador de la antena", Tipo::Muelle => "Muelle", Tipo::Cancha => "Cancha" }
+        match self { Tipo::Plaza => "Plaza de Armas", Tipo::Iglesia => "Iglesia", Tipo::Municipalidad => "Municipalidad", Tipo::Carabineros => "Retén de Carabineros", Tipo::Bomberos => "Cuartel de Bomberos", Tipo::Liceo => "Liceo", Tipo::Posta => "Posta de salud", Tipo::Almacen => "Almacén", Tipo::Casa => "", Tipo::Fabrica => "Antigua fábrica textil", Tipo::Estacion => "Estación", Tipo::Huerta => "Huerta", Tipo::Corral => "Corral", Tipo::Palafito => "Palafitos", Tipo::Antena => "Mirador de la antena", Tipo::Muelle => "Muelle", Tipo::Cancha => "Cancha", Tipo::Mansion => "Barrio alto", Tipo::Garita => "Portería del condominio" }
     }
 }
 
@@ -31,7 +34,7 @@ impl Aldea {
     pub fn nueva(x: i32, z: i32, y: i32, bioma: Bioma, costa: bool, s: u64) -> Aldea {
         let zona = zona_de(bioma).unwrap();
         let nombres: &[&str] = match zona { Zona::Norte => &["Talarca", "Quebrada Luna", "Aguas Claras", "Tarapalca", "Ayquilla"], Zona::Centro => &["Chiguay", "Manquimar", "Leonquén", "Hualpiche"], Zona::Sur => &["Quellimó", "Punta Tejuela", "Curahuapi", "Llanquilef"], Zona::Patagonia => &["Puerto Coirón", "Bahía Zinc", "Río Turquesa", "Última Lenga"] };
-        let mut a = Aldea { x, z, y, zona, altiplano: bioma == Bioma::Altiplano, bioma, costa, nombre: nombres[(s % nombres.len() as u64) as usize], obras: vec![] };
+        let mut a = Aldea { x, z, y, zona, altiplano: bioma == Bioma::Altiplano, bioma, costa, nombre: nombres[(s % nombres.len() as u64) as usize], obras: vec![], barrio: zona != Zona::Norte && (s >> 11) % 5 < 2 };
         let mut k = s;
         let mut o = |x: i32, z: i32, w: i32, d: i32, tipo: Tipo| { k = revolver(k); a.obras.push(Obra { x, z, w, d, tipo, s: k }); };
         if zona == Zona::Centro {
@@ -54,13 +57,17 @@ impl Aldea {
             } }
             if costa { if zona == Zona::Sur { for z in [-46, -36, -26, -16, 16, 26, 36] { o(-57, z, 9, 7, Tipo::Palafito); } } o(-72, -2, 26, 4, Tipo::Muelle); }
         }
+        if a.barrio { let mut k = s ^ 0xC01C0; for (x, z, w, d, t) in [(5, BZ0 + 5, 5, 4, Tipo::Garita), (-31, BZ0 + 27, 21, 14, Tipo::Mansion), (11, BZ0 + 27, 21, 14, Tipo::Mansion)] { k = revolver(k); a.obras.push(Obra { x, z, w, d, tipo: t, s: k }); } }
         a
     }
     /// Qué tan dentro del terreno parejo está un punto: 1 adentro, 0 lejos.
     pub fn plano(&self, x: i32, z: i32) -> f32 {
         let (dx, dz) = (x - self.x, z - self.z);
         let (a, b) = ((X0 - dx).max(dx - X1).max(0) as f32, (Z0 - dz).max(dz - Z1).max(0) as f32);
-        suave(26.0, 0.0, (a * a + b * b).sqrt())
+        let k = suave(26.0, 0.0, (a * a + b * b).sqrt());
+        if !self.barrio { return k; }
+        let (a, b) = ((B0 - dx).max(dx - B1).max(0) as f32, (BZ0 - dz).max(dz - BZ1).max(0) as f32);
+        k.max(suave(22.0, 0.0, (a * a + b * b).sqrt()))
     }
     /// Altura del terreno ya adaptada al pueblo.
     pub fn altura(&self, x: i32, z: i32, h: f32) -> f32 {
@@ -71,7 +78,7 @@ impl Aldea {
         if self.zona == Zona::Centro { h = h.max(mezcla(h, self.y as f32 + 36.0 * suave(46.0, 66.0, dx) * suave(98.0, 72.0, dx), largo * suave(44.0, 50.0, dx))); }
         h
     }
-    pub fn contiene(&self, x: i32, z: i32) -> bool { let (dx, dz) = (x - self.x, z - self.z); (X0 - 14..=X1 + 6).contains(&dx) && (Z0 - 4..=Z1 + 4).contains(&dz) }
+    pub fn contiene(&self, x: i32, z: i32) -> bool { let (dx, dz) = (x - self.x, z - self.z); ((X0 - 14..=X1 + 6).contains(&dx) && (Z0 - 4..=Z1 + 4).contains(&dz)) || (self.barrio && (B0..=B1).contains(&dx) && (Z1..=BZ1 + 2).contains(&dz)) }
     /// Edificio importante en un punto, para mostrar su nombre.
     pub fn lugar(&self, x: i32, z: i32) -> Option<Tipo> { let (dx, dz) = (x - self.x, z - self.z); self.obras.iter().find(|o| o.tipo != Tipo::Casa && dx >= o.x - 3 && dx < o.x + o.w + 3 && dz >= o.z - 3 && dz < o.z + o.d + 3).map(|o| o.tipo) }
 }
@@ -178,7 +185,7 @@ fn alero(&mut self, x: i32, n: i32, z: i32, te: Bloque) { if let Some(m) = muebl
 /// Dibuja la parte del pueblo que cae en la columna (cx, cz).
 pub fn construir(a: &Aldea, cx: i32, cz: i32, b: &mut Bloques) {
     let (ox, oz) = (cx * 16 - a.x, cz * 16 - a.z);
-    if ox > 90 || ox < -100 || oz > 80 || oz < -95 { return; }
+    if ox > 90 || ox < -100 || oz > 125 || oz < -95 { return; }
     let mut p = Pon { b, x: -ox, z: -oz, y: a.y };
     let zona = a.zona;
     let (calle, vereda) = match zona { Zona::Norte => (GREDA_CLARA, TIERRA), Zona::Centro => (ASFALTO, VEREDA), Zona::Sur => (RIPIO, TABLAS_ALERCE), Zona::Patagonia => (RIPIO, TABLAS_LENGA) };
@@ -197,6 +204,16 @@ pub fn construir(a: &Aldea, cx: i32, cz: i32, b: &mut Bloques) {
         for z in [-58, -36, -14, 8, 30, 52] { p.caja([X0 + 1, 0, z], [X1, 0, z + 3], calle); }
         for z in [-37, -15, 7, 29] { for x in [-23, -1, 21, 43] { p.faro(x, z); } }
         if zona != Zona::Norte { p.caja([X0, 0, Z0 + 1], [X0, 0, Z1 - 2], vereda); }
+    }
+    if a.barrio { // muro, calle propia y portón: no vaya a entrar cualquiera
+        p.caja([B0, 1, BZ0 + 4], [B1, 24, BZ1], AIRE);
+        p.caja([B0, 0, BZ0 + 8], [B1, 0, BZ1], PASTO);
+        p.caja([-1, 0, Z1 - 5], [3, 0, BZ1 - 2], ASFALTO); p.caja([-1, 1, Z1 - 5], [3, 4, BZ0 + 8], AIRE);
+        for (q, c) in [([B0, 1, BZ0 + 8], [B1, 1, BZ0 + 8]), ([B0, 1, BZ1], [B1, 1, BZ1]), ([B0, 1, BZ0 + 8], [B0, 1, BZ1]), ([B1, 1, BZ0 + 8], [B1, 1, BZ1])] { p.caja(q, [c[0], 3, c[2]], ESTUCO_BLANCO); p.caja([q[0], 4, q[2]], [c[0], 4, c[2]], SILLAR); }
+        p.caja([-1, 1, BZ0 + 8], [3, 4, BZ0 + 8], AIRE);
+        for x in [-2, 4] { p.caja([x, 1, BZ0 + 8], [x, 4, BZ0 + 8], SILLAR); p.p(x, 5, BZ0 + 8, FAROL); }
+        for x in -1..=3 { p.m(x, 1, BZ0 + 8, F::Porton, 4, 0); }
+        for z in (BZ0 + 14..BZ1 - 2).step_by(8) { for x in [-3, 5] { p.arbol(x, z, 9, 2, TRONCO_PALMA, HOJAS_PALMA); } }
     }
     for o in &a.obras {
         let m = 12;
@@ -244,13 +261,15 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
                 // Centro: casona colonial estucada, tejas y corredor con pilares; algunas de ladrillo.
                 Zona::Centro => {
                     let muro = [ESTUCO_BLANCO, ESTUCO_AMARILLO, ESTUCO_ROSADO, ESTUCO_CELESTE, LADRILLO, ESTUCO_CREMA][e(6) as usize];
-                    p.cuerpo(o, 4, muro, piso, doble, false);
-                    p.dos_aguas(o, 5, muro, TEJA, true);
-                    p.caja([x0 - 1, 0, z0 - 1], [x1 + 1, 0, z0 - 1], BALDOSA);
-                    for x in [x0 - 1, puerta - 2, puerta + 2, x1 + 1] { for y in 1..=3 { p.m(x, y, z0 - 1, F::Cerco, 3, 0); } }
-                    for x in x0 - 1..=x1 + 1 { let b = muebles::nuevo(mueble(F::Losa, 3), 0); p.p(x, 4, z0 - 1, con_estado(b, muebles::OTRA)); }
-                    for x in [x0 - 1, puerta - 2, puerta + 2, x1 + 1] { p.m(x, 4, z0 - 1, F::Cerco, 3, 0); }
-                    for x in vanos(x0, x1, 1) { p.m(x, 1, z0 - 1, F::Macetero, flor % 6, 0); } p.m(puerta + 1, 3, z0 - 1, F::Aplique, 0, 0);
+                    // las casas van una junto a otra, así que miran a la calle por su costado oriente
+                    let pz = (z0 + z1) / 2;
+                    p.cuerpo(o, 4, muro, piso, 1, true);
+                    p.dos_aguas(o, 5, muro, TEJA, false);
+                    p.caja([x1 + 1, 0, z0 - 1], [x1 + 1, 0, z1 + 1], BALDOSA);
+                    for z in [z0 - 1, pz - 2, pz + 2, z1 + 1] { for y in 1..=3 { p.m(x1 + 1, y, z, F::Cerco, 3, 0); } }
+                    for z in z0 - 1..=z1 + 1 { let b = muebles::nuevo(mueble(F::Losa, 3), 0); p.p(x1 + 1, 4, z, con_estado(b, muebles::OTRA)); }
+                    for z in [z0 - 1, pz - 2, pz + 2, z1 + 1] { p.m(x1 + 1, 4, z, F::Cerco, 3, 0); }
+                    for z in vanos(z0, z1, 1) { if (z - pz).abs() != 2 { p.m(x1 + 1, 1, z, F::Macetero, flor % 6, 0); } } p.m(x1 + 1, 3, pz + 1, F::Aplique, 0, 1);
                     4
                 }
                 // Sur: tejuela de alerce, frontón a la calle, altillo y alerito sobre la puerta, como en Chiloé.
@@ -359,7 +378,7 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
             for c in [a2, a1] { p.cuerpo(&c, 7, muro, piso, 1, c.w == 7); p.caja([c.x + 1, 4, c.z + 1], [c.x + c.w - 2, 4, c.z + c.d - 2], TABLAS_LENGA); }
             p.caja([x0, 8, z0], [x0 + 6, 8, z0 + d - 1], CALAMINA); p.caja([x0, 8, a1.z], [x1, 8, a1.z + 7], CALAMINA);
             p.caja([x0 + 7, 0, z0], [x1, 0, a1.z - 1], VEREDA); let m = (x0 + 7 + x1) / 2; p.caja([m, 1, a1.z], [m, 2, a1.z], AIRE);
-            for x in (x0 + 3..x1).step_by(3) { for z in [a1.z + 2, a1.z + 4] { p.m(x, 1, z, F::Mesa, 1, 0); p.m(x, 1, z - 1, F::Silla, 1, 2); } } for x in x0 + 5..x0 + 9 { p.m(x, 2, z0 + d - 2, F::Pizarron, 0, 0); } p.m(x0 + 10, 1, z0 + d - 3, F::Escritorio, 1, 0); p.m(x0 + 10, 1, z0 + d - 2, F::Silla, 1, 0);
+            for x in (x0 + 3..x1).step_by(3) { for z in [a1.z + 2, a1.z + 4] { if x == (a1.x * 2 + a1.w - 1) / 2 { continue; } p.m(x, 1, z, F::Mesa, 1, 0); p.m(x, 1, z - 1, F::Silla, 1, 2); } } for x in x0 + 5..x0 + 9 { p.m(x, 2, z0 + d - 2, F::Pizarron, 0, 0); } p.m(x0 + 10, 1, z0 + d - 3, F::Escritorio, 1, 0); p.m(x0 + 10, 1, z0 + d - 2, F::Silla, 1, 0);
             for z in z0 + 2..z0 + 6 { p.m(x0 + 1, 1, z, F::Estante, 1, 1); } for z in [z0 + 8, z0 + 11] { p.m(x0 + 2, 1, z, F::Mesa, 1, 0); p.m(x0 + 3, 1, z, F::Mesa, 1, 0); p.prendido(x0 + 2, 2, z, F::Computador, 0, 0); p.m(x0 + 2, 1, z - 1, F::Silla, 1, 2); p.m(x0 + 3, 1, z - 1, F::Silla, 1, 2); } p.m(x0 + 4, 1, z0 + 2, F::Bombo, 0, 0); p.m(x0 + 4, 1, z0 + 1, F::Guitarra, 0, 2);
             p.bandera(x1 - 4, z0 + 1); p.caja([x0 + 7, 1, z0], [x1, 1, z0], CERCO); p.caja([m, 1, z0], [m + 1, 1, z0], AIRE);
         }
@@ -431,6 +450,11 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
             let (x, z, y) = (x0 + 4, z1 + 3, MAR + 1 - a.y); // lancha amarilla flotando
             p.caja([x, y - 1, z], [x + 7, y, z + 2], ZINC_AMARILLO); p.caja([x + 1, y, z + 1], [x + 6, y, z + 1], AIRE); p.caja([x + 1, y + 1, z], [x + 3, y + 2, z + 2], ZINC_ROJO); p.p(x + 3, y + 2, z + 1, VENTANA);
         }
+        Tipo::Garita => {
+            p.cuerpo(o, 3, ESTUCO_BLANCO, BALDOSA, 1, false); p.caja([x0 - 1, 4, z0 - 1], [x1 + 1, 4, z1 + 1], SILLAR);
+            p.m(x1 - 1, 1, z1 - 1, F::Escritorio, 0, 3); p.prendido(x1 - 1, 2, z1 - 1, F::Televisor, 0, 3); p.m(x0 + 1, 1, z1 - 1, F::Silla, 0, 1);
+        }
+        Tipo::Mansion => mansion(p, o),
         Tipo::Antena => { // cumbre del cerro: torre roja y blanca, y mirador
             p.caja([x0 - 4, 36, z0 - 4], [x1 + 4, 36, z1 + 4], RIPIO);
             for y in 37..60 { let q = if y / 4 % 2 == 0 { ZINC_ROJO } else { ZINC_BLANCO }; let r = if y < 48 { 1 } else { 0 }; if r == 0 { p.p(mx, y, mz, q); } else { for (x, z) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] { p.p(mx + x, y, mz + z, q); } if y % 4 == 0 { p.caja([mx - 1, y, mz - 1], [mx + 1, y, mz + 1], q); } } }
@@ -439,6 +463,36 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
         }
     }
 }
+/// Casa moderna de dos pisos, con ventanales, piscina, auto del año y ni un libro abierto.
+fn mansion(p: &mut Pon, o: &Obra) {
+    let (x0, z0, x1, z1) = (o.x, o.z, o.x + o.w - 1, o.z + o.d - 1);
+    let mx = (x0 + x1) / 2;
+    p.cuerpo(o, 8, ESTUCO_BLANCO, BALDOSA, 2, false);
+    // segundo piso, techo plano con pretil y terraza
+    p.caja([x0 + 1, 4, z0 + 1], [x1 - 1, 4, z1 - 1], TABLAS_ULMO);
+    p.caja([x0, 9, z0], [x1, 9, z1], SILLAR); for x in x0..=x1 { p.m(x, 10, z0, F::Panel, 0, 0); p.m(x, 10, z1, F::Panel, 0, 0); } for z in z0 + 1..z1 { p.m(x0, 10, z, F::Panel, 0, 0); p.m(x1, 10, z, F::Panel, 0, 0); }
+    // ventanales de piso a techo a cada lado de la entrada, y franja de madera
+    for (a, b) in [(x0 + 2, mx - 3), (mx + 4, x1 - 2)] { p.caja([a, 1, z0], [b, 3, z0], VIDRIO); p.caja([a, 5, z0], [b, 7, z0], VIDRIO); }
+    p.caja([mx - 1, 4, z0], [mx + 2, 8, z0], TABLAS_ULMO); p.caja([mx, 5, z0], [mx + 1, 7, z0], VIDRIO); p.caja([x0, 4, z0], [mx - 2, 4, z0], SILLAR); p.caja([mx + 3, 4, z0], [x1, 4, z0], SILLAR);
+    for x in [mx - 2, mx + 3] { p.caja([x, 1, z0 - 3], [x, 3, z0 - 3], SILLAR); } p.caja([mx - 2, 4, z0 - 3], [mx + 3, 4, z0 - 1], SILLAR); p.caja([mx - 1, 0, z0 - 8], [mx + 2, 0, z0 - 1], LAJA);
+    // escalera al fondo
+    p.caja([x1 - 5, 4, z1 - 1], [x1 - 2, 4, z1 - 1], AIRE); for k in 0..4 { p.m(x1 - 2 - k, 1 + k, z1 - 1, F::Peldano, 2, 1); }
+    // abajo: living enorme, piano que nadie toca y cocina con mesón
+    for x in [x0 + 3, x0 + 4, x0 + 5] { p.m(x, 1, z0 + 5, F::Sofa, 0, 0); p.m(x, 1, z0 + 3, F::Alfombra, 0, 0); } p.m(x0 + 4, 1, z0 + 2, F::Mesa, 0, 0); p.prendido(x0 + 4, 2, z0 + 2, F::Televisor, 0, 2);
+    p.m(x0 + 2, 1, z1 - 2, F::Piano, 0, 1); p.m(x0 + 3, 1, z1 - 2, F::Piso, 0, 0); for (i, x) in (x0 + 2..mx).step_by(2).enumerate() { p.m(x, 2, z1 - 1, F::Cuadro, i as u16 % 6, 0); }
+    for k in 0..3 { p.m(x1 - 1, 1, z0 + 2 + k, F::Meson, 0, 3); p.m(x1 - 3, 1, z0 + 2 + k, F::Piso, 0, 0); } p.m(x1 - 1, 1, z0 + 5, F::CocinaGas, 1, 3); p.m(x1 - 1, 1, z0 + 6, F::Refrigerador, 1, 3); p.m(x1 - 1, 2, z0 + 3, F::Juguera, 1, 3); p.m(x1 - 1, 1, z0 + 7, F::Lavaplatos, 0, 3);
+    for x in [mx + 3, mx + 4] { p.comedor(x, 1, z0 + 7, 2); } p.m(mx + 3, 2, z0 + 7, F::Frutera, 0, 0); p.m(mx - 2, 1, z0 + 1, F::RelojPie, 2, 2);
+    // arriba: dormitorios y baño con tina
+    for (x, t) in [(x0 + 3, 0), (x0 + 8, 4)] { p.m(x, 5, z1 - 3, F::Cama, t, 0); p.m(x + 1, 5, z1 - 3, F::Cama, t, 0); p.m(x - 1, 5, z1 - 2, F::Velador, 0, 0); p.m(x - 1, 6, z1 - 2, F::LamparaMesa, 0, 0); }
+    p.m(x0 + 1, 5, z0 + 3, F::Ropero, 0, 1); p.m(x0 + 1, 5, z0 + 5, F::Ropero, 0, 1); p.m(x1 - 1, 5, z0 + 2, F::Bano, 0, 3); p.m(x1 - 1, 5, z0 + 4, F::Lavamanos, 0, 3); p.m(x1 - 1, 6, z0 + 4, F::Espejo, 0, 3); p.m(x1 - 3, 5, z0 + 3, F::Tina, 0, 0); p.m(mx, 5, z0 + 3, F::Escritorio, 0, 0); p.prendido(mx, 6, z0 + 3, F::Computador, 0, 0);
+    // jardín: piscina con borde, reposeras, arbustos podados en cubo y el auto
+    let px = x0 + 2;
+    p.caja([px - 1, 0, z0 - 9], [px + 6, 0, z0 - 4], BALDOSA); p.caja([px, -1, z0 - 8], [px + 5, 0, z0 - 5], AGUA); p.caja([px, -2, z0 - 8], [px + 5, -2, z0 - 5], ESTUCO_CELESTE);
+    for x in [px + 1, px + 3] { p.m(x, 1, z0 - 3, F::Banca, 0, 0); }
+    for x in [mx - 3, mx + 4] { p.caja([x, 1, z0 - 5], [x, 2, z0 - 5], HOJAS_ULMO); p.caja([x, 1, z0 - 8], [x, 2, z0 - 8], HOJAS_ULMO); }
+    let (ax, az) = (x1 - 3, z0 - 8);
+    p.caja([ax - 1, 0, az - 1], [ax + 3, 0, z0 - 1], ASFALTO); p.caja([ax, 1, az], [ax + 2, 1, az + 4], ZINC_BLANCO); for (i, k) in [(0, 0), (2, 0), (0, 4), (2, 4)] { p.p(ax + i, 1, az + k, ASFALTO); } p.caja([ax, 2, az + 1], [ax + 2, 2, az + 4], VENTANA); p.caja([ax, 3, az + 1], [ax + 2, 3, az + 4], ZINC_BLANCO);
+}
 /// Interior de una vivienda: dormitorio al fondo, cocina a un lado y living al otro. Todo cabe desde 6 × 5 por dentro.
 fn casa(p: &mut Pon, a: &Aldea, o: &Obra, alto: i32) {
     let e = |n: u64| (o.s >> 11) % n;
@@ -446,10 +500,13 @@ fn casa(p: &mut Pon, a: &Aldea, o: &Obra, alto: i32) {
     let (mad, tela) = (e(4) as u16, (o.s >> 17) as u16 % 6);
     let campo = a.zona == Zona::Norte || e(3) == 0;
     // cocina: contra la pared oriente
-    p.m(x1, 1, z0 + 1, if campo { F::CocinaLena } else { F::CocinaGas }, (e(2) * 2) as u16, 3);
-    p.m(x1, 2, z0 + 1, F::Tostador, 0, 3);
-    p.m(x1, 1, z0, F::Meson, mad, 3); p.m(x1, 2, z0, if campo { F::Tetera } else { F::Hervidor }, 0, 3);
-    p.m(x1, 1, z0 + 2, F::Lavaplatos, 0, 3);
+    // (si la entrada está ahí, contra la pared norte)
+    let lado = o.tipo == Tipo::Palafito || a.zona == Zona::Centro;
+    let (co, me, la, g) = if lado { ((x1 - 2, z0), (x1 - 1, z0), (x1 - 3, z0), 2) } else { ((x1, z0 + 1), (x1, z0), (x1, z0 + 2), 3) };
+    p.m(co.0, 1, co.1, if campo { F::CocinaLena } else { F::CocinaGas }, (e(2) * 2) as u16, g);
+    p.m(co.0, 2, co.1, F::Tostador, 0, g);
+    p.m(me.0, 1, me.1, F::Meson, mad, g); p.m(me.0, 2, me.1, if campo { F::Tetera } else { F::Hervidor }, 0, g);
+    p.m(la.0, 1, la.1, F::Lavaplatos, 0, g);
     // dormitorio: contra el muro del fondo
     p.m(x0, 1, z1 - 1, F::Cama, tela, 0); p.m(x0 + 1, 1, z1, F::Velador, mad, 0); p.m(x0 + 1, 2, z1, F::LamparaMesa, e(4) as u16, 0);
     p.m(x0 + 2, 1, z1, F::Ropero, mad, 0);
@@ -460,10 +517,59 @@ fn casa(p: &mut Pon, a: &Aldea, o: &Obra, alto: i32) {
     if campo { p.m(x0, 2, z0 + 2, F::Aplique, 2, 1); p.m(x0 + 1, 1, z0, F::Baul, mad, 2); } else { p.m(x0 + 1, 1, z0, F::Velador, mad, 2); p.m(x0 + 1, 2, z0, if e(2) == 0 { F::Televisor } else { F::Radio }, 0, 2); }
     p.m(x0 + 1, 1, z0 + 1, F::Alfombra, tela, 0);
     if o.d > 8 { p.comedor((x0 + x1) / 2 + 1, 1, z0 + 3, mad); p.m((x0 + x1) / 2 + 1, 2, z0 + 3, F::Frutera, mad, 0); }
-    else if o.w > 9 { let x = (x0 + x1) / 2 + 2; p.m(x, 1, z0 + 2, F::Mesa, mad, 0); p.m(x, 2, z0 + 2, F::Frutera, mad, 0); p.m(x - 1, 1, z0 + 2, F::Silla, mad, 1); p.m(x + 1, 1, z0 + 2, F::Silla, mad, 3); p.m(x1 - 3, 1, z1, F::Refrigerador, e(4) as u16, 0); }
+    else if o.w > 9 { let x = (x0 + x1) / 2 + if lado { 0 } else { 2 }; p.m(x, 1, z0 + 2, F::Mesa, mad, 0); p.m(x, 2, z0 + 2, F::Frutera, mad, 0); p.m(x - 1, 1, z0 + 2, F::Silla, mad, 1); p.m(x + 1, 1, z0 + 2, F::Silla, mad, 3); p.m(x1 - 3, 1, z1, F::Refrigerador, e(4) as u16, 0); }
     if !campo && o.d > 8 { p.m(x1, 1, z0 + 3, F::Refrigerador, e(4) as u16, 3); }
     p.m(x0 + 3, 2, z1, F::Cuadro, e(6) as u16, 0);
     let _ = alto;
+}
+#[cfg(test)]
+mod puertas {
+    use super::*;
+    use std::collections::HashMap;
+    /// Mira cada puerta de muchos pueblos y prueba si un jugador puede cruzarla caminando.
+    #[test]
+    fn todas_se_pueden_cruzar() {
+        let (mut malas, mut total): (HashMap<String, usize>, usize) = (HashMap::new(), 0);
+        for semilla in [2026u64, 7, 99] {
+            let g = Generador::con_version(semilla, VERSION);
+            let mut n = [0; 4];
+            for a in (-4..5).flat_map(|z| (-4..5).map(move |x| (x, z))).filter_map(|(x, z)| g.aldea(x, z)) {
+                if n[a.zona as usize] >= 2 { continue; }
+                n[a.zona as usize] += 1;
+                let mut cols = HashMap::new();
+                for cz in (a.z - 76) >> 4..=(a.z + 112) >> 4 { for cx in (a.x - 80) >> 4..=(a.x + 90) >> 4 { cols.insert((cx, cz), g.columna(cx, cz)); } }
+                let lee = |x: i32, y: i32, z: i32| cols.get(&(x >> 4, z >> 4)).map_or(AIRE, |c| c.b[indice((x & 15) as usize, y as usize, (z & 15) as usize)]);
+                for (c, col) in &cols { for y in a.y..a.y + 4 { for z in 0..16 { for x in 0..16 {
+                    let b = col.b[indice(x, y as usize, z)];
+                    if !muebles::es(b, F::Puerta) || estado(b) & muebles::OTRA > 0 { continue; }
+                    let (x, z) = (c.0 * 16 + x as i32, c.1 * 16 + z as i32);
+                    let f = muebles::frente(estado(b));
+                    total += 1;
+                    let o = a.obras.iter().find(|o| x - a.x >= o.x - 2 && x - a.x < o.x + o.w + 2 && z - a.z >= o.z - 3 && z - a.z < o.z + o.d + 2).map(|o| o.tipo);
+                    // dos pasos afuera y uno adentro, con el cuerpo completo
+                    for (k, lado) in [(2, "afuera 2"), (1, "afuera"), (-1, "adentro")] {
+                        let p = v3((x + f[0] * k) as f32 + 0.5, y as f32 + 0.02, (z + f[2] * k) as f32 + 0.5);
+                        let c = Caja { pies: p, ancho: 0.6, alto: crate::jugador::ALTO };
+                        let (lo, hi) = (c.min(), c.max());
+                        let mut q = None;
+                        for yy in y..=y + 1 { for zz in lo.z.floor() as i32..=hi.z.floor() as i32 { for xx in lo.x.floor() as i32..=hi.x.floor() as i32 {
+                            let b = lee(xx, yy, zz);
+                            let mut v = vec![];
+                            muebles::solidos(b, [xx, yy, zz], |dx, dz| lee(xx + dx, yy, zz + dz), &mut v);
+                            if def(b).forma != Figura::Mueble && solido(b) { v.push(Solido { min: v3(xx as f32, yy as f32, zz as f32), max: v3(xx as f32 + 1.0, yy as f32 + 1.0, zz as f32 + 1.0) }); }
+                            // lo que no pasa de medio bloque se sube caminando
+                            if v.iter().any(|s| s.toca(lo, hi) && s.max.y > y as f32 + 0.6) { q = Some(def(b).nombre); }
+                        } } }
+                        if let Some(q) = q { *malas.entry(format!("{:?} {:?} {lado}: {q}", a.zona, o)).or_default() += 1; }
+                    }
+                } } } }
+            }
+        }
+        let mut v: Vec<_> = malas.into_iter().collect();
+        v.sort();
+        assert!(total > 300, "solo {total} puertas");
+        assert!(v.is_empty(), "{total} puertas; tapadas: {v:#?}");
+    }
 }
 #[cfg(test)]
 mod lugares {

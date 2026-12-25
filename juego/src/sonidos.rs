@@ -4,7 +4,7 @@ use puelche::prelude::*;
 use std::collections::HashMap;
 use std::sync::{atomic::{AtomicU8, Ordering::Relaxed}, Arc};
 
-pub struct Sonidos { golpe: HashMap<u8, [Sonido; 3]>, pub chapuzon: Sonido, pub clic: Sonido, pub encima: Sonido, pub tomar: Sonido, pub puerta: Sonido, pub cajon: Sonido, pub perilla: Sonido, pub chorro: Sonido, pub listo: Sonido, pub freir: Sonido, pub cuerda: Sonido, pub bombo: Sonido, pub tecla: Sonido, pub campana: Sonido, pub cueca: Sonido, pub golpe_animal: Sonido, pub vapor: Sonido, pub dolor: Sonido, pub comer: Sonido, pub burbuja: Sonido, viento: Sonido, mar: Sonido, cueva: Sonido, grillos: Sonido, aves: [Sonido; 3], gota: Sonido, bucles: Option<[Voces; 4]>, espera: f32, azar: Azar, animo: Arc<AtomicU8> }
+pub struct Sonidos { golpe: HashMap<u8, [Sonido; 3]>, pub chapuzon: Sonido, pub clic: Sonido, pub encima: Sonido, pub tomar: Sonido, pub puerta: Sonido, pub cajon: Sonido, pub perilla: Sonido, pub chorro: Sonido, pub listo: Sonido, pub freir: Sonido, pub cuerda: Sonido, pub bombo: Sonido, pub tecla: Sonido, pub campana: Sonido, pub cueca: Sonido, pub golpe_animal: Sonido, pub vapor: Sonido, pub dolor: Sonido, pub comer: Sonido, pub burbuja: Sonido, viento: Sonido, mar: Sonido, cueva: Sonido, grillos: Sonido, lluvia: Sonido, pub trueno: Sonido, aves: [Sonido; 3], gota: Sonido, bucles: Option<[Voces; 5]>, espera: f32, azar: Azar, animo: Arc<AtomicU8> }
 type Voces = puelche::audio::Voces;
 
 fn golpe(m: Material, i: u64) -> Sonido {
@@ -74,6 +74,8 @@ impl Sonidos {
             cueva: rumor(16.0, 3, |t, x, _, q| q[0].procesar(x, 110.0 + 50.0 * onda(t, 5.8), 0.6).0 * 1.1 + (t * 55.0 * 6.2832).sin() * 0.07 * onda(t, 7.25)),
             grillos: rumor(12.0, 4, |t, _, _, _| { let p = |f: f32, r: f32, d: f32| { let k = ((t + d) * r).fract(); if k < 0.35 { ((t * f * 6.2832).sin() * (t * 34.0 * 6.2832).sin().max(0.0)) * (k * 9.0).sin().max(0.0) } else { 0.0 } }; p(4150.0, 1.3, 0.0) * 0.12 + p(3720.0, 0.9, 0.4) * 0.09 }),
             aves: [ave(5), ave(12), ave(23)], gota: capas(&[(0.0, Receta { hz: 900.0, hz_final: 1500.0, largo: 0.07, volumen: 0.35, ..Default::default() }.muestras())]),
+            lluvia: rumor(9.0, 8, |t, x, z, q| { let g = if z.f32() < 0.0011 { z.entre(0.3, 0.9) } else { 0.0 }; q[0].procesar(x, 5200.0 + 900.0 * onda(t, 4.5), 0.1).0 * 0.20 + q[1].procesar(x + g * 9.0, 1500.0, 0.25).0 * 0.30 }),
+            trueno: capas(&[(0.0, Receta { ruido: 1.0, corte: 1900.0, corte_final: 120.0, largo: 0.9, env: Envolvente { ataque: 0.01, caida: 0.8, sosten: 0.2, soltar: 0.2 }, volumen: 0.9, semilla: 3, ..Default::default() }.muestras()), (0.35, Receta { ruido: 1.0, corte: 420.0, corte_final: 70.0, largo: 3.6, env: Envolvente { ataque: 0.2, caida: 3.2, sosten: 0.1, soltar: 0.4 }, volumen: 1.0, semilla: 9, ..Default::default() }.muestras())]),
             bucles: None, espera: 4.0, azar: Azar::nuevo(77), animo: Arc::new(AtomicU8::new(0)),
         }
     }
@@ -84,14 +86,15 @@ impl Sonidos {
         a.tocar_en(&self.golpe[&(m as u8)][i], Bus::Efectos, vol, t, p, 26.0);
     }
     /// Ajusta el paisaje sonoro al lugar: viento en altura, mar cerca del agua, eco en cuevas.
-    pub fn ambiente(&mut self, a: &Audio, p: Vec3, cielo: bool, bajo_agua: bool, cerca_mar: f32, dia: f32, b: Bioma, dt: f32) {
-        let v = *self.bucles.get_or_insert_with(|| [&self.viento, &self.mar, &self.cueva, &self.grillos].map(|s| a.repetir(s, Bus::Ambiente, 0.0001)));
+    pub fn ambiente(&mut self, a: &Audio, p: Vec3, cielo: bool, bajo_agua: bool, cerca_mar: f32, dia: f32, b: Bioma, lluvia: f32, dt: f32) {
+        let v = *self.bucles.get_or_insert_with(|| [&self.viento, &self.mar, &self.cueva, &self.grillos, &self.lluvia].map(|s| a.repetir(s, Bus::Ambiente, 0.0001)));
         let fuera = cielo as i32 as f32;
         a.volumen_de(v[0], fuera * (0.16 + 0.5 * suave(75.0, 150.0, p.y)) * if bajo_agua { 0.1 } else { 1.0 });
         a.volumen_de(v[1], fuera * cerca_mar * 0.75);
+        a.volumen_de(v[4], lluvia * if bajo_agua { 0.05 } else if cielo { 0.8 } else { 0.28 });
         a.volumen_de(v[2], if !cielo && !bajo_agua { 0.55 } else if bajo_agua { 0.8 } else { 0.0 });
         let verde = matches!(b, Bioma::Chiloe | Bioma::ValleCentral | Bioma::MatorralCentral | Bioma::Arrayanes | Bioma::Pradera | Bioma::SelvaValdiviana | Bioma::BosqueDeLengas | Bioma::Araucania);
-        a.volumen_de(v[3], if verde && !bajo_agua { fuera * (1.0 - dia) * 0.5 } else { 0.0 });
+        a.volumen_de(v[3], if verde && !bajo_agua { fuera * (1.0 - dia) * (1.0 - lluvia) * 0.5 } else { 0.0 });
         a.espacio(if bajo_agua { 0.05 } else { 1.0 }, if !cielo && !bajo_agua { 0.38 } else { 0.0 });
         self.animo.store(if !cielo { 2 } else if dia < 0.4 { 1 } else { 0 }, Relaxed);
         self.espera -= dt;
@@ -166,7 +169,7 @@ mod pruebas {
         let s = Sonidos::nuevos();
         let pico = |v: &[f32]| v.iter().fold(0f32, |a, x| a.max(x.abs()));
         for (m, g) in &s.golpe { for x in g { let p = pico(x); assert!(p > 0.05 && p < 1.6 && x.iter().all(|v| v.is_finite()), "golpe {m}: {p}"); } }
-        for x in [&s.viento, &s.mar, &s.cueva, &s.grillos] { let p = pico(x); assert!(p > 0.02 && p < 1.5, "bucle {p}"); assert!((x[0] - x[x.len() - 1]).abs() < 1e-6); }
+        for x in [&s.viento, &s.mar, &s.cueva, &s.grillos, &s.lluvia] { let p = pico(x); assert!(p > 0.02 && p < 1.5, "bucle {p}"); assert!((x[0] - x[x.len() - 1]).abs() < 1e-6); }
         let a = Audio::sin_salida();
         a.musica(Some(s.musica()));
         let mut b = vec![0.0; 88200 * 40];

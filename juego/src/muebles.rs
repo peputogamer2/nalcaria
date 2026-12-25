@@ -37,6 +37,7 @@ pub fn techo_de(b: Bloque) -> Option<u16> { TECHOS.iter().position(|t| t.3 == b)
 /// Formas de construcción: se ven desde lejos y no dejan pasar la luz del cielo.
 pub fn de_obra(b: Bloque) -> bool { matches!(familia(b), Some((F::Losa | F::Peldano | F::Tejado | F::Cumbrera, _))) }
 /// Cultivos: (planta madura, con qué se siembra y qué da).
+const NIEVES: &[Mat] = &[("", T::Nieve, T::Nieve, NIEVE)];
 const CULTIVOS: &[Mat] = &[("trigo", T::MataTrigo, T::MataTrigo, TRIGO), ("choclo", T::MataMaiz, T::MataMaiz, MAIZ), ("papa", T::MataPapa, T::MataPapa, PAPA), ("tomate", T::MataTomate, T::MataTomate, TOMATE), ("zapallo", T::MataZapallo, T::MataZapallo, ZAPALLO), ("poroto", T::MataPoroto, T::MataPoroto, POROTO), ("ají", T::MataAji, T::MataAji, AJI), ("frutilla", T::MataFrutilla, T::MataFrutilla, FRUTILLA), ("quínoa", T::MataQuinoa, T::MataQuinoa, QUINOA)];
 /// Mata que nace al sembrar algo.
 pub fn semilla(b: Bloque) -> Option<Bloque> { CULTIVOS.iter().position(|c| c.3 == b).map(|i| mueble(F::Mata, i as u16)) }
@@ -136,6 +137,7 @@ familias! {
     Tejado "Tejado" TECHOS Gira Uso::Nada, 0 0.8 Piedra 1 1;
     Mata "Mata de" CULTIVOS Fijo Uso::Cosechar, 0 0.0 Hojas 1 1;
     Cumbrera "Cumbrera" TECHOS Fijo Uso::Nada, 0 0.8 Piedra 1 2;
+    Nevada "Capa de nieve" NIEVES Fijo Uso::Nada, 0 0.1 Nieve 1 8;
 }
 pub fn existe(b: Bloque) -> bool { let t = tipo(b); if t < PRIMERO { (t as usize) < SIMPLES.len() } else { let (f, m) = ((t - PRIMERO) as usize / 16, (t % 16) as usize); f < FAMILIAS.len() && m < FAMILIAS[f].mats.len() && !(TODAS[f] == F::Cerco && m == 1) } }
 /// Familia y material. El cerco de lenga nació como bloque suelto y conserva su número.
@@ -195,6 +197,7 @@ fn figura(f: F, m: u16, e: u16) -> Vec<Pieza> {
             for x in [1i8, 8] { let mut h = vec![c(x, 1, 7, x + 1, 15, 9, t), c(x + 6, 1, 7, x + 7, 15, 9, t), c(x + 1, 1, 7, x + 6, 2, 9, t), c(x + 1, 14, 7, x + 6, 15, 9, t), c(x + 1, 7, 7, x + 6, 8, 9, t), c(x + 1, 2, 8, x + 6, 14, 8, T::Vidrio)]; if on { for q in &mut h { let (a, b) = if x == 1 { (q.a[0] - 1, q.b[0] - 1) } else { (15 - q.b[0], 15 - q.a[0]) }; let (z0, z1) = (q.a[2] - 7, q.b[2] - 7); let b0 = if x == 1 { 1 } else { 13 }; (q.a[0], q.b[0]) = (b0 + z0, b0 + z1); (q.a[2], q.b[2]) = (6 - b.min(6), 6 - a.min(6)); q.choca = false; } } v.extend(h); }
         }
         F::Panel => { v.push(c(7, 0, 7, 9, 16, 9, T::Fierro)); for k in 0..4 { if e >> k & 1 > 0 { for mut q in [c(8, 1, 0, 8, 15, 7, T::Vidrio), c(7, 0, 0, 9, 1, 7, T::Fierro), c(7, 15, 0, 9, 16, 7, T::Fierro)] { (q.a, q.b) = lado(q, k); v.push(q); } } } }
+        F::Nevada => { let n = ((e >> 2 & 7) as i8 + 1) * 2; let q = c(0, 0, 0, 16, n, 16, t); v.push(if n > 2 { q } else { q.aire() }); }
         F::Mata => { let n = [5, 9, 13, 16][(e >> 2 & 3) as usize]; for x in [4, 12] { v.push(c(x, 0, 0, x, n, 16, t).aire()); v.push(c(0, 0, x, 16, n, x, t).aire()); } }
         F::Tejado => v.extend([c(0, 0, 0, 16, 8, 16, t), c(0, 8, 8, 16, 16, 16, t)]),
         F::Cumbrera => v.push(if otra { c(0, 8, 0, 16, 16, 16, t) } else { c(0, 0, 0, 16, 8, 16, t) }),

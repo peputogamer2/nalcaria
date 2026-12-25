@@ -4,7 +4,7 @@ use puelche::grafico::gl;
 use puelche::prelude::*;
 
 const CIELO: &str = "
-uniform vec3 sol, c_alto, c_bajo, c_ocaso;
+uniform vec3 sol, c_alto, c_bajo, c_ocaso; uniform float bruma;
 vec3 cielo(vec3 d){
   float h=max(d.y,0.); vec3 c=mix(c_bajo,c_alto,1.-exp(-h*3.2));
   float s=max(dot(normalize(d),sol),0.); float baja=exp(-h*5.);
@@ -89,7 +89,7 @@ void main(){
     }
   }
   if(bajo_agua>.5){ float f=1.-exp(-d*.062); o.rgb=mix(o.rgb*vec3(.55,.85,.95),niebla_agua,f); }
-  else { float f=smoothstep(lejos*.5,lejos*.97,length(p.xz)); f=max(f,1.-exp(-d*.0011)); o.rgb=mix(o.rgb,cielo(vec3(v.x,max(v.y,0.)*.6,v.z)),f); o.a=mix(o.a,1.,f); }
+  else { float f=smoothstep(lejos*.5,lejos*.97,length(p.xz)); f=max(f,1.-exp(-d*(.0011+.013*bruma))); o.rgb=mix(o.rgb,cielo(vec3(v.x,max(v.y,0.)*.6,v.z)),f); o.a=mix(o.a,1.,f); }
 }";
 const VS_SOMBRA: &str = "
 layout(location=0) in uvec2 a; uniform mat4 vp; uniform vec3 origen; out vec3 uv;
@@ -102,7 +102,7 @@ const FS_SOMBRA: &str = "in vec3 uv; uniform sampler2DArray tex; void main(){
 }";
 const VS_PLENO: &str = "out vec2 q; void main(){ q=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(q*2.-1.,.99999,1.); }";
 const FS_CIELO: &str = "
-in vec2 q; out vec4 o; uniform vec3 der, arr, fre; uniform float tiempo, noche; uniform vec2 desvio; uniform vec3 c_nube; uniform int nubes;
+in vec2 q; out vec4 o; uniform vec3 der, arr, fre; uniform float tiempo, noche; uniform vec2 desvio; uniform vec3 c_nube; uniform int nubes; uniform float cubre;
 float h1(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
 float r2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
 float fb(vec2 p){ float s=0.,a=.5; for(int i=0;i<4;i++){ s+=a*r2(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
@@ -116,7 +116,7 @@ void main(){
     float via=exp(-pow(dot(d,normalize(vec3(.6,.35,-.7)))*3.4,2.));
     c+=noche*smoothstep(.0,.25,d.y)*(step(.985-via*.02,e)*smoothstep(.32,.0,length(r))*(.4+.6*fract(e*77.))*(.8+.2*sin(tiempo*2.+e*400.))+via*fb(u*6.)*vec3(.10,.11,.17));
   }
-  if(nubes==1&&d.y>.02){ vec2 u=(d.xz/(d.y+.08)*2.1+desvio); float n=fb(u*.9)+.35*fb(u*3.1)-.18; float k=smoothstep(.46,.78,n)*smoothstep(.02,.22,d.y); c=mix(c,c_nube*(.82+.3*smoothstep(.5,.95,n)),k*.82); }
+  if(nubes==1&&d.y>.02){ vec2 u=(d.xz/(d.y+.08)*2.1+desvio); float n=fb(u*.9)+.35*fb(u*3.1)-.18; n+=cubre*.62; float k=smoothstep(.46,.78,n)*smoothstep(.02,.22,d.y); c=mix(c,c_nube*(.82+.3*smoothstep(.5,.95,n)),k*.82); }
   o=vec4(c,1.);
 }";
 const FS_FINAL: &str = "
@@ -142,11 +142,29 @@ void main(){
   if(con_sombra==1){ vec3 q=vs.xyz*.5+.5; if(max(abs(q.x-.5),abs(q.y-.5))<.49) s=texture(mapa,vec3(q.xy,q.z-.0008)); }
   vec3 c=k.rgb*(c_amb*(.78+.22*n.y+.05*abs(n.x))+c_luz*max(dot(n,al_luz),0.)*s+vec3(.03));
   float d=length(p); vec3 v=p/d;
-  if(bajo_agua>.5) c=mix(c*vec3(.55,.85,.95),niebla_agua,1.-exp(-d*.062)); else c=mix(c,cielo(vec3(v.x,max(v.y,0.)*.6,v.z)),smoothstep(lejos*.5,lejos*.97,length(p.xz)));
+  if(bajo_agua>.5) c=mix(c*vec3(.55,.85,.95),niebla_agua,1.-exp(-d*.062)); else c=mix(c,cielo(vec3(v.x,max(v.y,0.)*.6,v.z)),max(smoothstep(lejos*.5,lejos*.97,length(p.xz)),1.-exp(-d*.013*bruma)));
   o=vec4(c,1.);
 }";
 const VS_SER_S: &str = "layout(location=0) in vec3 a; uniform mat4 vp; void main(){ gl_Position=vp*vec4(a,1.); }";
 const FS_NADA: &str = "void main(){}";
+/// Lluvia y nieve: una malla fija de semillas; la posición de cada gota se calcula aquí, envolviendo una caja alrededor de la cámara.
+const VS_CAE: &str = "
+layout(location=0) in vec4 s; uniform mat4 vp; uniform vec3 cam, der, arr; uniform vec2 borde, fases, viento; uniform float densidad, tiempo; uniform highp sampler2D alturas; out vec3 k; flat out float nieve;
+const vec3 B=vec3(26.,22.,26.);
+void main(){
+  vec2 h=(fract(s.xz-viento-cam.xz/B.xz)-.5)*B.xz;
+  ivec2 c=ivec2(floor(h+borde)); vec4 a=vec4(0.,2.,0.,0.); if(all(greaterThanEqual(c,ivec2(0)))&&all(lessThan(c,ivec2(32)))) a=texelFetch(alturas,c,0);
+  nieve=a.g; float y=(fract(s.y+(nieve>.5?fases.y:fases.x)-cam.y/B.y)-.5)*B.y; vec3 p=vec3(h.x,y,h.y);
+  int v=gl_VertexID&3; vec2 e=vec2(v==1||v==2?1.:-1.,v>1?1.:-1.);
+  if(nieve>1.5||s.w>densidad||p.y+cam.y<a.r){ gl_Position=vec4(2.,2.,2.,1.); k=vec3(0.); return; }
+  float lej=1.-smoothstep(9.,13.,length(h));
+  if(nieve>.5){ p.xz+=.35*vec2(sin(tiempo*1.3+s.w*40.),cos(tiempo*1.1+s.w*70.)); p+=(der*e.x+arr*e.y)*(.028+.03*fract(s.w*37.)); }
+  else { vec3 u=normalize(vec3(.09,1.,.05)); vec3 l=normalize(cross(u,p)+vec3(1e-4)); p+=l*e.x*.011*clamp(length(p)*.22,.25,1.)+u*e.y*.42; }
+  k=vec3(e,lej); gl_Position=vp*vec4(p,1.);
+}";
+const FS_CAE: &str = "in vec3 k; flat in float nieve; out vec4 o; uniform vec3 luz;
+void main(){ if(nieve>.5){ float r=dot(k.xy,k.xy); if(r>1.) discard; o=vec4(luz*1.25,(1.-r*.6)*k.z); } else o=vec4(luz*vec3(.86,.95,1.1),.46*(1.-abs(k.x)*.5)*(1.-k.y*k.y*.8)*k.z); }";
+const GOTAS: usize = 4200;
 const VS_CHISPA: &str = "layout(location=0) in vec3 a; layout(location=1) in vec4 c; uniform mat4 vp; out vec4 k; void main(){ k=c; gl_Position=vp*vec4(a,1.); }";
 const FS_CHISPA: &str = "in vec4 k; out vec4 o; uniform vec3 luz; void main(){ o=vec4(k.rgb*luz,1.); }";
 
@@ -158,7 +176,19 @@ pub struct Chispa { pub p: Vec3, pub v: Vec3, pub vida: f32, pub tam: f32, pub c
 pub struct Calidad { pub escala: f32, pub sombras: bool, pub lado_sombra: i32, pub suavizar: bool, pub nubes: bool }
 
 /// Luz y colores según la hora (0..1; 0.5 es mediodía).
-pub struct Hora { pub sol: Vec3, pub al_luz: Vec3, pub c_luz: Vec3, pub c_amb: Vec3, pub alto: Vec3, pub bajo: Vec3, pub ocaso: Vec3, pub nube: Vec3, pub dia: f32 }
+pub struct Hora { pub sol: Vec3, pub al_luz: Vec3, pub c_luz: Vec3, pub c_amb: Vec3, pub alto: Vec3, pub bajo: Vec3, pub ocaso: Vec3, pub nube: Vec3, pub dia: f32, /// Nubes que tapan, y neblina de lluvia o nieve.
+    pub cubre: f32, pub bruma: f32 }
+impl Hora {
+    /// Apaga el sol y agrisa el cielo según el mal tiempo.
+    pub fn nublar(mut self, c: &crate::clima::Clima) -> Hora {
+        let k = c.nubes;
+        let gris = v3(0.50, 0.55, 0.60) * (0.08 + 0.92 * self.dia);
+        self.c_luz = self.c_luz * (1.0 - 0.86 * k); self.c_amb = self.c_amb.mezcla(v3(0.44, 0.48, 0.53) * (0.28 + 0.72 * self.dia), k * 0.8) + v3(0.75, 0.8, 1.0) * (c.rayo * c.rayo);
+        self.alto = self.alto.mezcla(gris * 0.82, k * 0.92) + v3(0.4, 0.42, 0.5) * c.rayo; self.bajo = self.bajo.mezcla(gris, k * 0.92); self.ocaso = self.ocaso * (1.0 - k); self.nube = self.nube.mezcla(gris * 0.9, k);
+        self.cubre = k; self.bruma = c.fuerza * if c.nieve { 1.0 } else { 0.55 };
+        self
+    }
+}
 pub fn hora(h: f32) -> Hora {
     let a = (h - 0.25) * std::f32::consts::TAU;
     let sol = v3(a.cos(), a.sin(), 0.38).unitario();
@@ -167,11 +197,12 @@ pub fn hora(h: f32) -> Hora {
     let f = |n: Vec3, d: Vec3| n.mezcla(d, dia);
     let (al_luz, c_luz) = if sol.y > 0.0 { (sol, v3(1.0, 0.55, 0.30).mezcla(v3(0.80, 0.73, 0.61), suave(0.02, 0.4, sol.y)) * suave(0.0, 0.14, sol.y)) } else { (-sol, v3(0.22, 0.27, 0.40) * suave(0.0, 0.14, -sol.y)) };
     Hora { sol, al_luz, c_luz, c_amb: f(v3(0.13, 0.16, 0.25), v3(0.46, 0.52, 0.60)) + v3(0.12, 0.05, 0.02) * medio, alto: f(v3(0.012, 0.018, 0.05), v3(0.20, 0.43, 0.72)), bajo: f(v3(0.045, 0.06, 0.115), v3(0.66, 0.80, 0.88)).mezcla(v3(0.62, 0.42, 0.36), medio * 0.6),
-        ocaso: v3(1.0, 0.42, 0.14) * medio, nube: f(v3(0.07, 0.08, 0.13), v3(0.97, 0.97, 0.98)) + v3(0.4, 0.12, 0.02) * medio, dia }
+        ocaso: v3(1.0, 0.42, 0.14) * medio, nube: f(v3(0.07, 0.08, 0.13), v3(0.97, 0.97, 0.98)) + v3(0.4, 0.12, 0.02) * medio, dia, cubre: 0.0, bruma: 0.0 }
 }
 
 pub struct Dibujante {
     pub ind: IndicesCuad, pub tex: Textura, pub medios: Vec<Color>, s: Sombreador, s_mue: Sombreador, sombra_mue: Sombreador, s_rec: Sombreador, sombra: Sombreador, sombra_rec: Sombreador, sol_mapa: Mat4, turno: u32, dibujadas: usize, s_cielo: Sombreador, s_final: Sombreador, s_chispa: Sombreador,
+    s_cae: Sombreador, m_cae: Malla, alturas: Textura, alturas_v: u32,
     s_ser: Sombreador, s_ser_s: Sombreador, m_ser: Malla, m_chispas: Malla, v_chispas: Vec<VChispa>, vacia: Malla, lienzo: Lienzo, mapa: Option<Lienzo>,
     /// (triángulos, llamadas) del último cuadro.
     pub cuenta: (usize, usize),
@@ -196,7 +227,12 @@ impl Dibujante {
         s_ser.usar().entero("mapa", 3);
         let m_ser = Malla::de_cuads::<VSer>(&[], VSER, &ind);
         let m_chispas = Malla::de_cuads::<VChispa>(&[], &[Atributo::F(3), Atributo::Color], &ind);
-        Ok(Dibujante { s_ser, s_ser_s: Sombreador::nuevo(VS_SER_S, FS_NADA)?, m_ser, s, s_mue, sombra_mue, s_rec, sombra, sombra_rec, sol_mapa: Mat4::IDENTIDAD, turno: 0, dibujadas: 0, s_cielo: Sombreador::nuevo(VS_PLENO, &format!("{CIELO}{FS_CIELO}"))?, s_final, s_chispa: Sombreador::nuevo(VS_CHISPA, FS_CHISPA)?, m_chispas, v_chispas: vec![], vacia: Malla::nueva::<Vertice>(&[[0, 0]; 3], &[0, 1, 2], VERTICE), lienzo: Lienzo::nuevo(8, 8), mapa: None, ind, tex, medios, cuenta: (0, 0) })
+        let s_cae = Sombreador::nuevo(VS_CAE, FS_CAE)?;
+        s_cae.usar().entero("alturas", 4);
+        let mut az = Azar::nuevo(4);
+        let gotas: Vec<[f32; 4]> = (0..GOTAS).flat_map(|_| [[az.f32(), az.f32(), az.f32(), az.f32()]; 4]).collect();
+        let m_cae = Malla::de_cuads(&gotas, &[Atributo::F(4)], &ind);
+        Ok(Dibujante { s_cae, m_cae, alturas: Textura::de_numeros(), alturas_v: 0, s_ser, s_ser_s: Sombreador::nuevo(VS_SER_S, FS_NADA)?, m_ser, s, s_mue, sombra_mue, s_rec, sombra, sombra_rec, sol_mapa: Mat4::IDENTIDAD, turno: 0, dibujadas: 0, s_cielo: Sombreador::nuevo(VS_PLENO, &format!("{CIELO}{FS_CIELO}"))?, s_final, s_chispa: Sombreador::nuevo(VS_CHISPA, FS_CHISPA)?, m_chispas, v_chispas: vec![], vacia: Malla::nueva::<Vertice>(&[[0, 0]; 3], &[0, 1, 2], VERTICE), lienzo: Lienzo::nuevo(8, 8), mapa: None, ind, tex, medios, cuenta: (0, 0) })
     }
     /// Dibuja las secciones visibles de una malla juntando las que están seguidas.
     fn tramos(m: &Malla, t: &[Tramo; SECCIONES], ver: impl Fn(usize) -> bool, n: &mut (usize, usize)) {
@@ -208,7 +244,7 @@ impl Dibujante {
         if cant > 0 { m.dibujar_tramo(ini as i32 * 6, cant as i32 * 6); n.0 += cant as usize * 2; n.1 += 1; }
     }
     #[allow(clippy::too_many_arguments)]
-    pub fn cuadro(&mut self, tam: (i32, i32), mundo: &Mundo, cam: &Camara, h: &Hora, cal: Calidad, tiempo: f32, bajo_agua: bool, a_cielo: bool, chispas: &[Chispa], seres: &[VSer]) {
+    pub fn cuadro(&mut self, tam: (i32, i32), mundo: &Mundo, cam: &Camara, h: &Hora, cal: Calidad, tiempo: f32, bajo_agua: bool, a_cielo: bool, chispas: &[Chispa], seres: &[VSer], clima: &crate::clima::Clima) {
         let (w, al) = (((tam.0 as f32 * cal.escala) as i32).max(1), ((tam.1 as f32 * cal.escala) as i32).max(1));
         if (self.lienzo.ancho, self.lienzo.alto) != (w, al) { self.lienzo = Lienzo::nuevo(w, al); }
         let aspecto = tam.0 as f32 / tam.1.max(1) as f32;
@@ -271,7 +307,7 @@ impl Dibujante {
         let niebla_agua = v3(0.02, 0.16, 0.22) * (0.25 + h.dia);
         for s in [&self.s_mue, &self.s_rec, &self.s] {
         s.usar().mat4("vp", &vp).mat4("luz", &mundo_luz).f32("tiempo", tiempo).f32("lejos", lejos).f32("bajo_agua", bajo_agua as i32 as f32).f32("dia", h.dia).entero("con_sombra", con_sombra as i32).entero("es_agua", 0)
-            .vec3("c_luz", h.c_luz).vec3("c_amb", h.c_amb).vec3("al_luz", h.al_luz).vec3("niebla_agua", niebla_agua).vec3("sol", h.sol).vec3("c_alto", h.alto).vec3("c_bajo", h.bajo).vec3("c_ocaso", h.ocaso);
+            .vec3("c_luz", h.c_luz).vec3("c_amb", h.c_amb).vec3("al_luz", h.al_luz).vec3("niebla_agua", niebla_agua).vec3("sol", h.sol).vec3("c_alto", h.alto).vec3("c_bajo", h.bajo).vec3("c_ocaso", h.ocaso).f32("bruma", h.bruma);
         }
         // Desde la superficie las cuevas lejanas no se ven: se omiten las secciones sin luz de cielo.
         let ver = |o: Vec3, d: f32, m: &MallaCol, i: usize| { (!m.oscura[i] || d < if a_cielo { 40.0 } else { 110.0 }) && fr.toca_caja(o + v3(0., i as f32 * 16., 0.), o + v3(16., i as f32 * 16. + 16., 16.)) };
@@ -289,7 +325,7 @@ impl Dibujante {
         }
         if !seres.is_empty() {
             self.s_ser.usar().mat4("vp", &vp).mat4("luz", &mundo_luz).vec3("c_luz", h.c_luz).vec3("c_amb", h.c_amb).vec3("al_luz", h.al_luz).vec3("niebla_agua", niebla_agua).f32("lejos", lejos).f32("bajo_agua", bajo_agua as i32 as f32).entero("con_sombra", con_sombra as i32)
-                .vec3("sol", h.sol).vec3("c_alto", h.alto).vec3("c_bajo", h.bajo).vec3("c_ocaso", h.ocaso);
+                .vec3("sol", h.sol).vec3("c_alto", h.alto).vec3("c_bajo", h.bajo).vec3("c_ocaso", h.ocaso).f32("bruma", h.bruma);
             self.m_ser.dibujar();
             self.cuenta.0 += self.m_ser.triangulos(); self.cuenta.1 += 1;
         }
@@ -311,7 +347,7 @@ impl Dibujante {
         let desvio = v2(cam.ojo.x * 0.0012 + tiempo * 0.006, cam.ojo.z * 0.0012 + tiempo * 0.002);
         unsafe { gl::Disable(gl::CARAS); }
         self.s_cielo.usar().vec3("fre", dir).vec3("der", der * (t * aspecto)).vec3("arr", der.cruz(dir) * t).vec3("sol", h.sol).vec3("c_alto", alto).vec3("c_bajo", bajo).vec3("c_ocaso", ocaso).vec3("c_nube", h.nube).f32("tiempo", tiempo)
-            .f32("noche", if bajo_agua { 0.0 } else { 1.0 - h.dia }).vec2("desvio", desvio).entero("nubes", (cal.nubes && !bajo_agua) as i32);
+            .f32("cubre", h.cubre).f32("noche", if bajo_agua { 0.0 } else { (1.0 - h.dia) * (1.0 - h.cubre) }).vec2("desvio", desvio).entero("nubes", (cal.nubes && !bajo_agua) as i32);
         self.vacia.dibujar();
         // Agua al final, de lejos a cerca, porque deja ver lo que hay detrás
         unsafe { gl::Enable(gl::MEZCLA); gl::BlendFunc(0x302, 0x303); gl::DepthMask(1); }
@@ -319,6 +355,20 @@ impl Dibujante {
         s.entero("es_agua", 1);
         for (d, o, m, c, edad) in vis.iter().rev() {
             if let Some(q) = &m.agua { situar(s, o, c, *edad); Self::tramos(q, &m.ta, |i| ver(*o, *d, m, i), &mut self.cuenta); }
+        }
+        if clima.fuerza > 0.0 && !clima.mapa.is_empty() && !bajo_agua {
+            if self.alturas_v != clima.version { self.alturas_v = clima.version; self.alturas.usar(4); self.alturas.poner_numeros(crate::clima::LADO, crate::clima::LADO, &clima.mapa); }
+            self.alturas.usar(4);
+            unsafe { gl::DepthMask(0); }
+            // cada caja se recorre entera una y otra vez: basta la fracción
+            let f = |v: f32| (v as f64 * tiempo as f64).rem_euclid(1.0) as f32;
+            let der = cam.derecha();
+            self.s_cae.usar().mat4("vp", &vp).vec3("cam", v3(cam.ojo.x.rem_euclid(26.0 * 64.0), cam.ojo.y, cam.ojo.z.rem_euclid(26.0 * 64.0))).vec3("der", der).vec3("arr", der.cruz(cam.dir())).vec2("borde", v2(cam.ojo.x - clima.origen.0 as f32, cam.ojo.z - clima.origen.1 as f32))
+                .vec2("fases", v2(f(17.0 / 22.0), f(1.7 / 22.0))).vec2("viento", v2(f(1.2 / 26.0), f(0.7 / 26.0))).f32("densidad", clima.fuerza).f32("tiempo", tiempo).vec3("luz", h.c_amb * 1.1 + h.c_luz * 0.4 + v3(0.08, 0.08, 0.09));
+            let n = if cal.lado_sombra < 2048 { GOTAS * 2 / 5 } else { GOTAS };
+            self.m_cae.dibujar_tramo(0, n as i32 * 6);
+            self.cuenta.0 += n * 2; self.cuenta.1 += 1;
+            unsafe { gl::DepthMask(1); }
         }
         unsafe { gl::Disable(gl::MEZCLA); gl::Disable(gl::PROFUNDIDAD); }
         Lienzo::terminar(tam);

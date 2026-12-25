@@ -164,6 +164,7 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
             if d.forma == Figura::Mueble {
                 let (_, cl, l) = leer(i);
                 let obra = sombra[tipo(q) as usize];
+                let nevada = crate::clima::capas(q);
                 max_cielo = max_cielo.max(cl);
                 let (ps, g) = muebles::piezas(muebles::visto(q, |dx, dz| b[(i + dx as isize + dz as isize * L as isize) as usize]));
                 for p in ps { for (n, qs, uv) in muebles::caras(p) {
@@ -174,13 +175,13 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
                     let vs = qs.map(|v| muebles::girar_punto(v, g));
                     // pegada al borde y con un cubo al lado: no se ve
                     let e = (0..3).find(|e| nn[*e] != 0).unwrap();
-                    if vs[0][e] == if nn[e] > 0 { 16 } else { 0 } { let r = leer(i + paso(nn.map(i32::from))).0; if tapa[tipo(r) as usize] || (obra && r == q && (n[0] != 0 || (n[2] != 0 && matches!(ps.len(), 1)))) { continue; } }
+                    if vs[0][e] == if nn[e] > 0 { 16 } else { 0 } { let r = leer(i + paso(nn.map(i32::from))).0; if tapa[tipo(r) as usize] || (nevada > 0 && n[1] == 0 && crate::clima::capas(r) >= nevada) || (obra && r == q && (n[0] != 0 || (n[2] != 0 && matches!(ps.len(), 1)))) { continue; } }
                     let k = CARAS.iter().position(|c| c.0 == nn.map(i32::from)).unwrap() as u32;
                     for (v, t) in vs.iter().zip(uv) {
                         let w = |j: usize| (p0[j] * 16 + v[j] as i32) as u32;
                         let ao = if v[1] == 0 && k != 2 { 1 } else if v[1] < 4 { 2 } else { 3 };
                         let (cl, l) = if p.brilla { (0, 60) } else { (cl * 4, l * 4) };
-                        if obra { &mut s.mueble } else { &mut chicos }.push([w(0) | w(2) << 9 | w(1) << 18, k | (t[0] as u32) << 3 | (t[1] as u32) << 8 | (p.t as u32) << 13 | (p.brilla as u32) << 22, cl | l << 6 | ao << 12]);
+                        if obra || nevada > 0 { &mut s.mueble } else { &mut chicos }.push([w(0) | w(2) << 9 | w(1) << 18, k | (t[0] as u32) << 3 | (t[1] as u32) << 8 | (p.t as u32) << 13 | (p.brilla as u32) << 22, cl | l << 6 | ao << 12]);
                     }
                 } }
                 continue;

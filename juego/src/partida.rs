@@ -23,7 +23,7 @@ pub struct Partida {
     pub quema: f32, pub lugar: String, pub rumbo: Option<(Vec2, &'static str)>, reloj_lugar: f32, pub inicio: Vec3, punto: Option<Vec2>,
     /// Mensajes para mostrar, y mueble abierto para guardar cosas.
     /// Desde dónde se mira: 0 primera persona, 1 desde atrás, 2 de frente.
-    pub vista: u8,
+    pub vista: u8, pub charla: u32, pub clima: crate::clima::Clima,
     pub avisos: Vec<String>, pub cofre: Option<[i32; 3]>, /// Dónde se está sentado y a dónde se vuelve al pararse.
     pub asiento: Option<(Vec3, Vec3)>, /// Segundos desde que se acostó; 0 si está despierto.
     pub dormir: f32, pub apagar: Vec<([i32; 3], f32)>, pub radio: Option<(puelche::audio::Voces, [i32; 3])>, pub nota: usize,
@@ -35,7 +35,7 @@ impl Partida {
         let mundo = Mundo::nuevo(semilla, version, dir.clone(), 8);
         let inicio = mundo.gen.inicio();
         let jug = Jugador::nuevo(inicio);
-        Partida { modo, vida: Vida::default(), mundo, jug, bolsa: if libre { Bolsa::libre() } else { Bolsa::vacia() }, hora: 0.36, libre, nombre, semilla, menu: false, lista: false, mira: None, progreso: 0.0, picando: [0; 3], espera: 0.0, chispas: vec![], azar: Azar::nuevo(semilla), golpe: 0.0, reloj: 0.0, guardado: 0.0, sol_directo: true, mar: 0.0, reloj_mar: 0.0, cambio_mano: 9.0, dir, fov: 75.0, reloj_golpe: 0.0, fauna: Fauna::nueva(semilla), ficha: None, quema: 0.0, lugar: String::new(), rumbo: None, reloj_lugar: 0.0, inicio, punto: None, vista: 0, avisos: vec![], cofre: None, asiento: None, dormir: 0.0, apagar: vec![], radio: None, nota: 0 }
+        Partida { modo, vida: Vida::default(), mundo, jug, bolsa: if libre { Bolsa::libre() } else { Bolsa::vacia() }, hora: 0.36, libre, nombre, semilla, menu: false, lista: false, mira: None, progreso: 0.0, picando: [0; 3], espera: 0.0, chispas: vec![], azar: Azar::nuevo(semilla), golpe: 0.0, reloj: 0.0, guardado: 0.0, sol_directo: true, mar: 0.0, reloj_mar: 0.0, cambio_mano: 9.0, dir, fov: 75.0, reloj_golpe: 0.0, fauna: Fauna::nueva(semilla), ficha: None, quema: 0.0, lugar: String::new(), rumbo: None, reloj_lugar: 0.0, inicio, punto: None, vista: 0, charla: 0, clima: Default::default(), avisos: vec![], cofre: None, asiento: None, dormir: 0.0, apagar: vec![], radio: None, nota: 0 }
     }
     /// Paisaje vivo que se ve detrás del menú.
     pub fn de_menu() -> Partida {
@@ -97,6 +97,7 @@ impl Partida {
         }
         c
     }
+    pub fn sol(&self) -> bool { self.sol_directo }
     pub fn chispear(&mut self, dib: &Dibujante, c: [i32; 3], b: Bloque, n: usize) {
         let d = def(b);
         let col = [dib.medios[d.lado as usize], dib.medios[d.arriba as usize]].map(|q| if d.tinte { Color::de_vec3(q.vec3().por(v3(0.55, 0.78, 0.4))) } else { q });
@@ -163,6 +164,15 @@ impl Partida {
         self.ficha = self.fauna.mirado(self.jug.ojo(), self.jug.dir(), 9.0);
         for p in std::mem::take(&mut self.mundo.vapor) { let q = v3(p[0] as f32 + 0.5, p[1] as f32 + 0.8, p[2] as f32 + 0.5); m.audio.tocar_en(&son.vapor, Bus::Efectos, 0.5, 1.0, q, 30.0); self.humo(q, 6); }
         self.lava(m, son, dt);
+        let mut z = self.azar.clone();
+        if self.clima.pasar(&mut self.mundo, self.jug.ojo(), self.reloj, dt, &mut z) { m.audio.tocar(&son.trueno, Bus::Ambiente, z.entre(0.5, 1.0) * if self.sol_directo { 1.0 } else { 0.45 }, z.entre(0.8, 1.1)); }
+        // salpicaduras de la lluvia cerca
+        if self.clima.fuerza > 0.1 && !self.clima.nieve { for _ in 0..2 {
+            let (x, y) = (p.x + z.entre(-9.0, 9.0), p.z + z.entre(-9.0, 9.0));
+            let h = self.mundo.superficie(x.floor() as i32, y.floor() as i32) as f32;
+            if (h - p.y).abs() < 9.0 { self.chispas.push(Chispa { p: v3(x, h + 0.03, y), v: v3(z.entre(-0.7, 0.7), z.entre(1.2, 2.2), z.entre(-0.7, 0.7)), vida: 0.22, tam: 0.018, c: Color::hex(0xb9d4e4) }); }
+        } }
+        self.azar = z;
         self.ubicar(dt);
         self.escuchar(m, son, dt);
     }
@@ -210,7 +220,7 @@ impl Partida {
             let n = (0..24).filter(|k| { let a = *k as f32 * 0.7854; let r = [8.0, 18.0, 30.0][k / 8]; self.mundo.leer(x + (a.cos() * r) as i32, MAR, z + (a.sin() * r) as i32) == AGUA }).count();
             self.mar = n as f32 / 24.0 * suave(40.0, 5.0, (p.y - MAR as f32).abs());
         }
-        son.ambiente(&m.audio, p, self.sol_directo, self.jug.ojos_en_agua, self.mar.sqrt(), hora(self.hora).dia, self.mundo.bioma(x, z), dt);
+        son.ambiente(&m.audio, p, self.sol_directo, self.jug.ojos_en_agua, self.mar.sqrt(), hora(self.hora).dia, self.mundo.bioma(x, z), if self.clima.nieve { 0.0 } else { self.clima.fuerza }, dt);
     }
     fn mover_chispas(&mut self, dt: f32) {
         for c in &mut self.chispas {
@@ -284,7 +294,7 @@ impl Partida {
         let sentado = self.asiento.is_some();
         self.fauna.verme((self.vista > 0 && !self.menu && self.dormir == 0.0).then(|| (j.caja.pies - v3(0.0, if sentado { 0.24 } else { 0.0 }, 0.0), j.giro, j.inc, j.v, j.paso * 1.7, sentado, if self.vida.golpe > 0.4 { 0.1 } else { 0.0 })));
         self.fauna.armar(&self.mundo, &cam, t.0 as f32 / t.1.max(1) as f32, m.tiempo as f32);
-        dib.cuadro(m.tamano(), &self.mundo, &cam, &hora(self.hora), cal, m.tiempo as f32, self.jug.ojos_en_agua && !self.menu, self.sol_directo, &self.chispas, &self.fauna.v);
+        dib.cuadro(m.tamano(), &self.mundo, &cam, &hora(self.hora).nublar(&self.clima), cal, m.tiempo as f32, self.jug.ojos_en_agua && !self.menu, self.sol_directo, &self.chispas, &self.fauna.v, &self.clima);
         if self.menu { return; }
         // Contorno del bloque apuntado: solo las aristas de las caras que miran a la cámara
         if let Some(i) = self.mira.filter(|_| self.vista < 2).filter(|_| !m.entrada.tactil || m.entrada.con_mando || self.punto.is_some() || !op.gestos) {

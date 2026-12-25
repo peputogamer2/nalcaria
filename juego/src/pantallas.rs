@@ -5,8 +5,9 @@ use puelche::prelude::*;
 const COBRE: Color = Color::hex(0xe08a4c);
 const CREMA: Color = Color::hex(0xf4ecdc);
 
-pub struct Formulario { pub nombre: String, pub semilla: String, pub modo: Modo, pub busca: String, pub baja: f32, pub grupo: usize, pub mundos: Vec<(std::path::PathBuf, guardado::Ficha)>, pub borrar: Option<usize>, pub espera: u32, pub una: bool, pub posible: bool, pub pueblo: bool }
-impl Default for Formulario { fn default() -> Self { Formulario { nombre: "Mi mundo".into(), semilla: String::new(), modo: Modo::Libre, busca: String::new(), baja: 0.0, grupo: 0, mundos: vec![], borrar: None, espera: 0, una: false, posible: true, pueblo: false } } }
+pub struct Formulario { pub nombre: String, pub semilla: String, pub modo: Modo, pub busca: String, pub baja: f32, pub grupo: usize, pub mundos: Vec<(std::path::PathBuf, guardado::Ficha)>, pub borrar: Option<usize>, pub espera: u32, pub una: bool, pub posible: bool, pub pueblo: bool, /// Control que se está cambiando.
+    pub espero: Option<usize> }
+impl Default for Formulario { fn default() -> Self { Formulario { nombre: "Mi mundo".into(), semilla: String::new(), modo: Modo::Libre, busca: String::new(), baja: 0.0, grupo: 0, mundos: vec![], borrar: None, espera: 0, una: false, posible: true, pueblo: false, espero: None } } }
 
 fn logo(p: &mut Pintor, c: Vec2, k: f32) {
     // cerros y sol dentro de un sello
@@ -60,7 +61,7 @@ pub fn inicio(a: &mut App, m: &mut Motor) {
             if u.boton("Opciones", rect(54.0, 266.0 - k * 0.6, 322.0, 48.0), Estilo::Normal) { a.vuelve = Pantalla::Inicio; a.pantalla = Pantalla::Opciones; }
             if u.boton("Novedades", rect(54.0, 324.0 - k * 0.6, 322.0, 48.0), Estilo::Normal) { a.form.baja = 0.0; a.pantalla = Pantalla::Novedades; }
             if u.boton("Salir", rect(54.0, 382.0 - k * 0.6, 322.0, 40.0), Estilo::Fantasma) { m.salir(); }
-            let teclas: &[(&str, &str)] = if m.entrada.con_mando { &[("Palancas", "caminar y mirar · L3 corre"), ("A · B", "saltar · agacharse"), ("R2 · L2", "romper · colocar o usar"), ("L1 · R1", "cambiar de bloque"), ("Y · X", "inventario · tomar bloque"), ("R3", "cambiar la vista"), ("Arriba", "volar (Libre)")] } else { &[("WASD", "caminar"), ("Espacio", "saltar · dos veces: volar (Libre)"), ("Mayús", "bajar · agacharse"), ("Control", "correr"), ("Clic", "izquierdo rompe, derecho coloca"), ("E", "inventario"), ("F3", "cambiar la vista")] };
+            let teclas: &[(&str, &str)] = if m.entrada.con_mando { &[("Palancas", "caminar y mirar · L3 corre"), ("A · B", "saltar · agacharse"), ("R2 · L2", "romper · colocar o usar"), ("L1 · R1", "cambiar de bloque"), ("Y · X", "inventario · tomar bloque"), ("R3", "cambiar la vista"), ("Arriba", "volar (Libre)")] } else { &[("WASD", "caminar"), ("Espacio", "saltar · dos veces: volar (Libre)"), ("Mayús", "bajar · agacharse"), ("Control", "correr"), ("Clic", "izquierdo rompe, derecho coloca"), ("E", "inventario"), ("F5 · F3", "vista · rendimiento")] };
             // en el celular solo hace falta la del mando, y va a la derecha porque abajo no cabe
             let (x, y0) = if baja(m) { (478.0, 52.0) } else { (58.0, 438.0) };
             if baja(m) && m.entrada.con_mando { m.ui().panel(rect(x - 22.0, y0 - 20.0, 330.0, 206.0)); }
@@ -164,7 +165,7 @@ fn actualizacion(a: &mut App, m: &mut Motor) {
     m.pintor.texto_peso(&format!("Hay una versión nueva: {n}"), v2(r.x + 20.0, r.y + 20.0), 11.5, 0.6, CREMA, Alinear::Izquierda);
     if !tactil { m.pintor.texto("Abre el launcher para actualizar", v2(r.x + 20.0, r.y + 48.0), 9.0, CREMA.alfa(0.7), Alinear::Izquierda); }
     else if let Some(k) = a.act.avance() { let b = rect(r.x + 20.0, r.y + 62.0, r.w - 40.0, 10.0); m.pintor.caja_redonda(b, 5.0, CREMA.alfa(0.15)); m.pintor.caja_redonda(rect(b.x, b.y, (b.w * k).max(10.0), b.h), 5.0, COBRE); m.pintor.texto(&format!("Descargando {:.0} %", k * 100.0), v2(b.x, b.y + 18.0), 8.4, CREMA.alfa(0.7), Alinear::Izquierda); }
-    else { let y = if a.act.aviso.is_empty() { 50.0 } else { m.pintor.texto(&a.act.aviso, v2(r.x + 20.0, r.y + 40.0), 8.2, COBRE, Alinear::Izquierda); 60.0 }; if m.ui().boton("Actualizar", rect(r.x + 20.0, r.y + y, 158.0, 44.0), Estilo::Principal) { a.act.instalar(); } }
+    else { let y = if a.act.aviso.is_empty() { 50.0 } else { m.pintor.texto(&a.act.aviso, v2(r.x + 20.0, r.y + 40.0), 8.2, COBRE, Alinear::Izquierda); 60.0 }; if m.ui().boton(if a.act.lista() && a.act.directa() { "Reiniciar y listo" } else { "Actualizar" }, rect(r.x + 20.0, r.y + y, 158.0, 44.0), Estilo::Principal) { a.act.instalar(); } }
     if (!tactil || a.act.avance().is_none()) && m.ui().boton("Ver novedades", if tactil { rect(r.x + 188.0, r.y + if a.act.aviso.is_empty() { 50.0 } else { 60.0 }, 154.0, 44.0) } else { rect(r.x + 20.0, r.y + 68.0, 160.0, 34.0) }, Estilo::Normal) { a.form.baja = 0.0; a.pantalla = Pantalla::Novedades; }
 }
 /// Novedades de cada versión, tomadas de `NOVEDADES.md`.
@@ -450,7 +451,7 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
     if tac { if let (Some(g), true) = (globo, a.partida.bolsa.cursor.is_none()) { m.ui().globo(&g); } }
     else if let Some((q, n)) = a.partida.bolsa.cursor { a.dib.icono(&mut m.pintor, q, mo, 19.0, 1.0); if !libre && n > 1 { m.pintor.texto_peso(&n.to_string(), mo + v2(20.0, 8.0), 9.0, 0.7, CREMA, Alinear::Derecha); } } else if let Some(g) = globo { m.ui().globo(&g); }
     let escribe = m.interfaz.escribiendo();
-    if cerrar || m.entrada.pulsada(Tecla::Escape) || (!escribe && (m.entrada.pulsada(Tecla::E) || m.entrada.pulsada(Tecla::I))) {
+    if cerrar || m.entrada.pulsada(Tecla::Escape) || (!escribe && a.op.teclas.pulsada(&m.entrada, crate::teclas::Accion::Inventario)) {
         if let Some((q, n)) = a.partida.bolsa.cursor.take() { if !libre { let r = a.partida.bolsa.agregar(q, n); if r > 0 { a.partida.bolsa.cursor = Some((q, r)); } } }
         m.interfaz.soltar_foco();
         a.partida.cerrar_cofre();
@@ -460,7 +461,8 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
 pub fn pausa(a: &mut App, m: &mut Motor) {
     velo(m, 0.5);
     let t = m.pintor.tamano();
-    let r = rect(t.x / 2.0 - 180.0, t.y / 2.0 - 180.0, 360.0, 360.0);
+    let alto = if a.partida.libre { 390.0 } else { 340.0 };
+    let r = rect(t.x / 2.0 - 180.0, t.y / 2.0 - alto / 2.0, 360.0, alto);
     let esc = m.entrada.pulsada(Tecla::Escape) || m.entrada.mando().pulsado(BotonMando::Inicio);
     let mut u = m.ui();
     u.panel(r);
@@ -469,7 +471,10 @@ pub fn pausa(a: &mut App, m: &mut Motor) {
     if u.boton("Seguir jugando", rect(r.x + 30.0, r.y + 90.0, 300.0, 50.0), Estilo::Principal) || esc { a.pantalla = Pantalla::Jugando; }
     if u.boton("Opciones", rect(r.x + 30.0, r.y + 150.0, 300.0, 44.0), Estilo::Normal) { a.vuelve = Pantalla::Pausa; a.pantalla = Pantalla::Opciones; }
     let salir = u.boton("Guardar y volver al inicio", rect(r.x + 30.0, r.y + 204.0, 300.0, 44.0), Estilo::Normal);
-    if a.partida.libre { let mut h = a.partida.hora * 24.0; if u.deslizador("Hora del día", rect(r.x + 30.0, r.y + 282.0, 300.0, 36.0), &mut h, 0.0, 23.9, 0.1, |v| format!("{:02}:{:02}", v as i32, (v.fract() * 60.0) as i32)) { a.partida.hora = h / 24.0; } }
+    if a.partida.libre { let mut h = a.partida.hora * 24.0; if u.deslizador("Hora del día", rect(r.x + 30.0, r.y + 282.0, 300.0, 36.0), &mut h, 0.0, 23.9, 0.1, |v| format!("{:02}:{:02}", v as i32, (v.fract() * 60.0) as i32)) { a.partida.hora = h / 24.0; }
+        use crate::clima::Pronostico as P;
+        let f = a.partida.clima.fijo;
+        if u.boton(&format!("Tiempo: {}", match f { P::Auto => "cambia solo", P::Despejado => "despejado", P::Lluvia => "lluvia o nieve", P::Tormenta => "tormenta" }), rect(r.x + 30.0, r.y + 330.0, 300.0, 38.0), Estilo::Normal) { a.partida.clima.fijo = match f { P::Auto => P::Despejado, P::Despejado => P::Lluvia, P::Lluvia => P::Tormenta, P::Tormenta => P::Auto }; } }
     else { u.etiqueta("La partida se guarda sola cada minuto", v2(t.x / 2.0, r.y + 296.0), 8.8, Alinear::Centro); }
     if salir { a.al_menu(m); }
 }
@@ -480,6 +485,7 @@ pub fn opciones(a: &mut App, m: &mut Motor) {
     let esc = m.entrada.pulsada(Tecla::Escape);
     let nivel = m.rendimiento.nivel;
     let mut o = a.op.clone();
+    let mut ir = false;
     let tac = m.entrada.tactil;
     let dist = o.calidad(m).0 * 16;
     let mut u = m.ui();
@@ -496,7 +502,7 @@ pub fn opciones(a: &mut App, m: &mut Motor) {
     c |= u.interruptor("Sombras del sol", rect(x1, r.y + 244.0, w, 28.0), &mut o.sombras);
     if tac { c |= u.interruptor("Volar hacia donde miro", rect(x1, r.y + 280.0, w, 28.0), &mut o.vuelo_libre); } else { c |= u.interruptor("Suavizar bordes", rect(x1, r.y + 280.0, w, 28.0), &mut o.suavizar); }
     if tac { c |= u.interruptor("Salto automático", rect(x1, r.y + 316.0, w, 28.0), &mut o.auto_salto); let modo = match (o.gestos, o.cruceta) { (true, false) => "Palanca y tocar", (true, true) => "Cruceta y tocar", (false, _) => "Palanca y mira al centro" };
-        if u.boton(&format!("Control: {modo}"), rect(x1, r.y + 350.0, w, 34.0), Estilo::Normal) { (o.gestos, o.cruceta) = match (o.gestos, o.cruceta) { (true, false) => (true, true), (true, true) => (false, false), _ => (true, false) }; c = true; } } else { c |= u.interruptor("Pantalla completa (F11)", rect(x1, r.y + 316.0, w, 28.0), &mut o.completa); }
+        if u.boton(&format!("Control: {modo}"), rect(x1, r.y + 350.0, w, 34.0), Estilo::Normal) { (o.gestos, o.cruceta) = match (o.gestos, o.cruceta) { (true, false) => (true, true), (true, true) => (false, false), _ => (true, false) }; c = true; } } else { c |= u.interruptor("Pantalla completa", rect(x1, r.y + 316.0, w, 28.0), &mut o.completa); if u.boton("Cambiar los controles", rect(x1, r.y + 350.0, w, 34.0), Estilo::Normal) { ir = true; } }
     u.etiqueta("Sonido y control", v2(x2, r.y + 76.0), 9.0, Alinear::Izquierda);
     c |= u.deslizador("Volumen general", rect(x2, r.y + 98.0, w, 36.0), &mut o.general, 0.0, 1.0, 0.05, pc);
     c |= u.deslizador("Música", rect(x2, r.y + 146.0, w, 36.0), &mut o.musica, 0.0, 1.0, 0.05, pc);
@@ -506,16 +512,91 @@ pub fn opciones(a: &mut App, m: &mut Motor) {
     let listo = u.boton("Listo", rect(r.x + 32.0, r.abajo() - 74.0, 636.0, 46.0), Estilo::Principal) || esc;
     a.op = o;
     if c { let op = a.op.clone(); op.aplicar(m); }
+    if ir { a.form.espero = None; a.pantalla = Pantalla::Controles; }
     if listo { a.op.guardar(); a.pantalla = a.vuelve; }
 }
+/// Cambiar teclas y clics: se elige una acción y se aprieta el control nuevo.
+pub fn controles(a: &mut App, m: &mut Motor) {
+    use crate::teclas::{Accion, Teclas, ACCIONES};
+    velo(m, 0.5);
+    let t = m.pintor.tamano();
+    let r = rect(t.x / 2.0 - 370.0, t.y / 2.0 - 262.0, 740.0, 524.0);
+    let nuevo = a.form.espero.and_then(|i| Teclas::apretado(&m.entrada).map(|e| (i, e)));
+    let esc = m.entrada.pulsada(Tecla::Escape);
+    if let Some((i, e)) = nuevo { a.op.teclas.poner(ACCIONES[i].0, e); a.form.espero = None; a.op.guardar(); m.entrada.tragar_clics(); }
+    let mut u = m.ui();
+    u.panel(r);
+    u.titulo("Controles", v2(r.x + 32.0, r.y + 28.0), 17.0, Alinear::Izquierda);
+    u.etiqueta("Toca una acción y aprieta la tecla o el clic que quieras", v2(r.x + 32.0, r.y + 60.0), 9.0, Alinear::Izquierda);
+    for (i, (acc, _, nombre, _)) in ACCIONES.iter().enumerate() {
+        let c = rect(r.x + 32.0 + (i / 8) as f32 * 345.0, r.y + 86.0 + (i % 8) as f32 * 42.0, 331.0, 36.0);
+        let (s, k) = u.zona(&format!("acc{i}"), c);
+        let si = a.form.espero == Some(i);
+        u.p.caja_redonda(c, 8.0, Color::hex(if si { 0x4a3324 } else if s { 0x2f444f } else { 0x203038 }).alfa(0.95));
+        if si { u.p.borde(c, 8.0, 2.0, COBRE); }
+        u.p.texto(nombre, v2(c.x + 14.0, c.y + 13.0), 9.2, CREMA, Alinear::Izquierda);
+        u.p.texto_peso(&if si { "Aprieta algo…".into() } else { a.op.teclas.de(*acc).nombre() }, v2(c.derecha() - 14.0, c.y + 13.0), 9.2, 0.5, COBRE, Alinear::Derecha);
+        if k && nuevo.is_none() { a.form.espero = Some(i); }
+    }
+    let y = r.abajo() - 66.0;
+    if u.boton("Invertir clics", rect(r.x + 32.0, y, 160.0, 42.0), Estilo::Normal) { let e = a.op.teclas.de(Accion::Colocar); a.op.teclas.poner(Accion::Romper, e); a.op.guardar(); }
+    if u.boton("Como vienen", rect(r.x + 202.0, y, 160.0, 42.0), Estilo::Normal) { a.op.teclas = Teclas::default(); a.form.espero = None; a.op.guardar(); }
+    let listo = u.boton("Listo", rect(r.x + 377.0, y, 331.0, 42.0), Estilo::Principal);
+    if esc && a.form.espero.is_some() { a.form.espero = None; } else if listo || esc { a.form.espero = None; a.pantalla = Pantalla::Opciones; }
+}
+/// Todo lo que sirve para saber cómo va el juego (F3).
 pub fn info(a: &App, m: &mut Motor) {
     let d = m.rendimiento.medida();
-    let (c, pend, b) = a.partida.mundo.estado();
-    let p = a.partida.jug.caja.pies;
-    let l = [format!("{:.0} fps · {:.1} ms (peor {:.1})", d.fps, d.ms, d.ms_peor), format!("{:.0}k triángulos · {} llamadas", a.dib.cuenta.0 as f32 / 1000.0, a.dib.cuenta.1), format!("{c} columnas · {:.0} MB · {pend} tareas", b as f32 / 1e6), format!("x {:.1}  y {:.1}  z {:.1}", p.x, p.y, p.z), format!("Calidad {:.1} · imagen {:.0} %", m.rendimiento.nivel, m.rendimiento.escala * 100.0), m.video.clone()];
-    let w = l.iter().map(|s| m.pintor.fuente.medir(s, 8.6)).fold(0.0, f32::max);
-    m.pintor.caja_redonda(rect(12.0, 12.0, w + 24.0, l.len() as f32 * 18.0 + 14.0), 9.0, Color::hex(0x101d23).alfa(0.75));
-    for (i, s) in l.iter().enumerate() { m.pintor.texto(s, v2(24.0, 23.0 + i as f32 * 18.0), 8.6, CREMA, Alinear::Izquierda); }
+    let p = &a.partida;
+    let (c, pend, b) = p.mundo.estado();
+    let q = p.jug.caja.pies;
+    let (x, y, z) = (q.x.floor() as i32, q.y.floor() as i32, q.z.floor() as i32);
+    // el 1 % más lento es lo que se siente como tirones
+    let mut o: Vec<f32> = a.cuadros.iter().copied().collect();
+    o.sort_by(f32::total_cmp);
+    let peor = o.get(o.len().saturating_sub(1 + o.len() / 100)).copied().unwrap_or(1.0).max(0.1);
+    let (w, h) = m.tamano();
+    let grados = p.jug.giro.to_degrees();
+    let rumbo = ["norte (-Z)", "este (+X)", "sur (+Z)", "oeste (-X)"][((grados + 45.0).rem_euclid(360.0) / 90.0) as usize % 4];
+    let v = p.jug.v;
+    let mira = p.mira.map_or("nada".into(), |i| format!("{} ({}, {}, {}) a {:.1}", def(p.mundo.leer(i.celda[0], i.celda[1], i.celda[2])).nombre, i.celda[0], i.celda[1], i.celda[2], i.distancia));
+    let (personas, bichos) = p.fauna.seres.iter().fold((0, 0), |(a, b), s| if s.vecino.is_some() { (a + 1, b) } else { (a, b + 1) });
+    let izq = [
+        concat!("Nalcaria ", env!("CARGO_PKG_VERSION"), " · motor Puelche").to_string(),
+        format!("{:.0} fps · {:.1} ms · 1 % más lento: {:.0} fps", d.fps, d.ms, 1000.0 / peor),
+        format!("Posición {:.2} / {:.2} / {:.2}", q.x, q.y, q.z),
+        format!("Columna {} {} · dentro {} {} {}", x >> 4, z >> 4, x & 15, y & 15, z & 15),
+        format!("Miras al {rumbo} · {:.0}° / {:.0}°", grados.rem_euclid(360.0), p.jug.inc.to_degrees()),
+        format!("Velocidad {:.2} m/s · vertical {:.2}", v2(v.x, v.z).largo(), v.y),
+        format!("{} · {}", p.mundo.bioma(x, z).nombre(), if p.sol() { "a cielo abierto" } else { "bajo techo" }),
+        format!("Apuntas a: {mira}"),
+        format!("Tiempo: {} {:.0} % · nubes {:.0} %", if p.clima.nieve { "nieve" } else { "lluvia" }, p.clima.fuerza * 100.0, p.clima.nubes * 100.0),
+        format!("Semilla {} · {}", p.semilla, p.modo.nombre()),
+    ];
+    let der = [
+        m.video.clone(),
+        format!("Pantalla {w}×{h} · imagen 3D al {:.0} %", m.rendimiento.escala * 100.0),
+        format!("{:.0}k triángulos · {} llamadas de dibujo", a.dib.cuenta.0 as f32 / 1000.0, a.dib.cuenta.1),
+        format!("{c} columnas cargadas · radio {}", p.mundo.radio),
+        format!("{:.0} MB en mallas · {pend} tareas en espera", b as f32 / 1e6),
+        format!("{personas} vecinos · {bichos} animales · {} chispas", p.chispas.len()),
+        format!("Calidad {} · nivel {:.1} de 10", if a.op.auto { "automática" } else { "manual" }, m.rendimiento.nivel * 10.0),
+        format!("Sombras {} · suavizado {}", if a.op.sombras { "sí" } else { "no" }, if a.op.suavizar { "sí" } else { "no" }),
+        format!("{} núcleos · {}", std::thread::available_parallelism().map_or(1, |n| n.get()), std::env::consts::OS),
+    ];
+    let t = m.pintor.tamano();
+    for (l, dcha) in [(&izq[..], false), (&der[..], true)] { for (i, s) in l.iter().enumerate() {
+        let w = m.pintor.fuente.medir(s, 8.6);
+        let (px, py) = (if dcha { t.x - w - 22.0 } else { 12.0 }, 10.0 + i as f32 * 19.0);
+        m.pintor.caja(rect(px, py, w + 10.0, 18.0), Color::hex(0x101d23).alfa(0.62));
+        m.pintor.texto(s, v2(px + 5.0, py + 5.0), 8.6, CREMA, Alinear::Izquierda);
+    } }
+    // gráfico de los últimos cuadros: verde fluido, amarillo regular, rojo tirón
+    let g = rect(12.0, t.y - 76.0, 184.0, 62.0);
+    m.pintor.caja(g, Color::hex(0x101d23).alfa(0.62));
+    for (i, ms) in a.cuadros.iter().enumerate() { let h = (ms * 1.2).min(58.0); m.pintor.caja(rect(g.x + 2.0 + i as f32, g.abajo() - 2.0 - h, 1.0, h), Color::hex(if *ms < 18.0 { 0x6cc37a } else if *ms < 34.0 { 0xe8c04a } else { 0xd8503f })); }
+    m.pintor.caja(rect(g.x, g.abajo() - 2.0 - 16.7 * 1.2, g.w, 1.0), CREMA.alfa(0.5));
+    m.pintor.texto("60 fps", v2(g.derecha() + 5.0, g.abajo() - 26.0), 7.4, CREMA.alfa(0.8), Alinear::Izquierda);
 }
 pub fn aviso(a: &mut App, m: &mut Motor) {
     if a.aviso.1 <= 0.0 { return; }

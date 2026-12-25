@@ -9,6 +9,8 @@ cargo test --release
 ${CARGO_WIN:-cargo-win} build --release; W=target/x86_64-pc-windows-gnu/release
 cp $W/nalcaria.exe $S/Nalcaria.exe; cp $W/Nalcaria-Launcher.exe $S/
 android/compilar.sh $S/Nalcaria.apk
+# «b1» es la forma en que el cargador y el código Java del APK hablan con el juego; si cambian, sube el número y se pedirá el APK completo
+cp target/apk/raiz/lib/arm64-v8a/libjuego_nalcaria.so $S/juego-arm64-b1.so; cp target/apk/raiz/lib/armeabi-v7a/libjuego_nalcaria.so $S/juego-armv7-b1.so
 [ "${1:-}" = --solo-compilar ] && exit 0
 [ -z "$(git status --porcelain)" ] || { echo "Hay cambios sin guardar en git"; exit 1; }
 git push origin HEAD

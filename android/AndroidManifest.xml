@@ -8,7 +8,7 @@
     <application android:label="Nalcaria" android:icon="@mipmap/icono" android:hasCode="true" android:allowBackup="true" android:isGame="true" android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
         <activity android:name="puelche.Actividad" android:label="Nalcaria" android:exported="true" android:launchMode="singleTask" android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation|locale|layoutDirection|fontScale">
-            <meta-data android:name="android.app.lib_name" android:value="juego_nalcaria" />
+            <meta-data android:name="android.app.lib_name" android:value="nalcaria" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

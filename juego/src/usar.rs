@@ -122,6 +122,7 @@ impl Partida {
             }
             return true;
         }
+        if trata { if let Some(t) = self.fauna.hablar(i, self.charla) { self.charla += 1; self.espera = 0.5; self.decir(t); return true; } }
         if trata { if let Some((gasta, da, t)) = self.fauna.tratar(i, self.bolsa.actual()) {
             if gasta && !self.libre { self.bolsa.gastar(); }
             if let Some((b, n)) = da { self.bolsa.agregar(b, n); m.audio.tocar(&son.tomar, Bus::Efectos, 0.4, 1.0); }
@@ -137,6 +138,8 @@ impl Partida {
         let b = self.b(i.celda);
         let punto = self.jug.ojo() + dir * i.distancia;
         let alto = punto.y - y as f32;
+        // la nieve se apila capa sobre capa
+        if es(q, F::Nevada) { let n = crate::clima::capas(b); if n > 0 && (n < 8 || i.cara[1] == 0) && n < 8 { return Some(vec![(i.celda, crate::clima::capa(n + 1))]); } }
         // dos losas iguales forman un bloque entero
         if let (Some((F::Losa, m)), true) = (familia(q), tipo(b) == q) { let arriba = estado(b) & OTRA > 0; if (i.cara[1] > 0 && !arriba) || (i.cara[1] < 0 && arriba) { return Some(vec![(i.celda, losa_entera(m))]); } }
         let c = if reemplazable(b) { i.celda } else { [x + i.cara[0], y + i.cara[1], z + i.cara[2]] };

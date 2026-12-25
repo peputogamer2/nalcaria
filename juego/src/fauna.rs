@@ -58,29 +58,9 @@ impl Especie {
 }
 /// Pueblo al que pertenece un vecino, según dónde queda la aldea.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Pueblo { Aymara, Lickanantay, Mapuche, Aonikenk }
+pub enum Pueblo { Aymara, Lickanantay, Mapuche, Aonikenk, Chileno, Venezolano, Haitiano, Peruano, Colombiano, Cuico }
 #[derive(Clone, Copy, Debug)]
 pub struct Vecino { pub pueblo: Pueblo, pub mujer: bool, pub oficio: Option<Tipo>, pub s: u64 }
-impl Vecino {
-    pub fn nombre(&self) -> &'static str {
-        let l: [&str; 4] = match (self.pueblo, self.mujer) {
-            (Pueblo::Mapuche, true) => ["Rayén", "Millaray", "Ayelén", "Sayén"], (Pueblo::Mapuche, false) => ["Nahuel", "Lautaro", "Antü", "Aukán"],
-            (Pueblo::Aymara, true) => ["Nayra", "Wara", "Sami", "Julia"], (Pueblo::Aymara, false) => ["Amaru", "Willka", "Santos", "Inti"],
-            (_, true) => ["Elena", "Rosa", "Carmen", "Ana"], (_, false) => ["Ramón", "Manuel", "José", "Eliseo"],
-        };
-        l[(self.s % 4) as usize]
-    }
-    pub fn oficio(&self) -> &'static str {
-        match (self.oficio, self.mujer) {
-            (Some(Tipo::Carabineros), true) => "carabinera", (Some(Tipo::Carabineros), _) => "carabinero", (Some(Tipo::Bomberos), true) => "bombera", (Some(Tipo::Bomberos), _) => "bombero", (Some(Tipo::Liceo), true) => "profesora del liceo", (Some(Tipo::Liceo), _) => "profesor del liceo",
-            (Some(Tipo::Municipalidad), true) => "alcaldesa", (Some(Tipo::Municipalidad), _) => "alcalde", (Some(Tipo::Posta), true) => "enfermera", (Some(Tipo::Posta), _) => "enfermero", (Some(Tipo::Almacen), true) => "almacenera", (Some(Tipo::Almacen), _) => "almacenero",
-            (_, m) => match (self.s >> 4) % 4 { 0 => if m { "agricultora" } else { "agricultor" }, 1 => if m { "tejedora" } else { "tejedor" }, 2 => "estudiante", _ => if m { "artesana" } else { "artesano" } },
-        }
-    }
-    pub fn pueblo(&self) -> &'static str { match self.pueblo { Pueblo::Aymara => "aymara", Pueblo::Lickanantay => "lickanantay", Pueblo::Mapuche => "mapuche", Pueblo::Aonikenk => "aónikenk" } }
-    pub fn saludo(&self) -> &'static str { match self.pueblo { Pueblo::Mapuche => "¡Mari mari!", Pueblo::Aymara => "¡Kamisaraki!", _ => "¡Buenas!" } }
-}
-
 pub struct Ser { /// Animal propio: lo alimentaste o nació de los tuyos. Se guarda con la partida.
     pub propio: bool, pub amor: f32, pub cria: f32, /// Descanso entre crías, y entre esquilas u ordeñas.
     pub descanso: f32, pub da: f32, vida: i32, pub dolor: f32, /// Para el jugador: inclinación de la cabeza y si está sentado.
@@ -169,12 +149,17 @@ fn huaso() -> Modelo {
 }
 fn persona(v: &Vecino) -> Modelo {
     let e = |n: usize, k: u32| ((v.s >> k) % n as u64) as usize;
-    let piel = [0xa8714d, 0xb67d57, 0x966343, 0xc08a63][e(4, 8)];
+    let piel = match v.pueblo {
+        Pueblo::Haitiano => [0x4a2f22, 0x5a3a2a, 0x3f281d, 0x6a4632], Pueblo::Colombiano | Pueblo::Venezolano => [0xa8714d, 0x6f4a35, 0xc99872, 0x8c5c40], Pueblo::Chileno => [0xc99872, 0xb67d57, 0xd6a884, 0xa8714d],
+        Pueblo::Cuico => [0xecc9ae, 0xf0d2ba, 0xe3b898, 0xe8c0a4], _ => [0xa8714d, 0xb67d57, 0x966343, 0xc08a63],
+    }[e(4, 8)];
     let pelo = [0x17110f, 0x241a16, 0x5c5652][e(3, 12) * (e(4, 30) == 0) as usize];
     let mayor = e(5, 20) == 0;
+    let pelo = if v.pueblo == Pueblo::Cuico { [0xc9a25e, 0x8a5f38, 0xdcbc7c][e(3, 12)] } else { pelo };
     let pelo = if mayor { 0xb9b4ae } else { pelo };
     let (mut torso, mut pierna) = ([0x4c6f8a, 0x7d4a5e, 0x5d7a55, 0x8a6a3f, 0x46506b, 0xb05a3c][e(6, 14)], [0x2f3a4f, 0x3c3834, 0x4b4238][e(3, 18)]);
-    match v.oficio { Some(Tipo::Carabineros) => { torso = 0x3f5a3c; pierna = 0x33482f; } Some(Tipo::Bomberos) => { torso = 0x9c2a24; pierna = 0x1f2024; } Some(Tipo::Posta) => { torso = 0xe9f0f2; pierna = 0x5a8fa6; } Some(Tipo::Municipalidad) => { torso = 0x2b3145; pierna = 0x2b3145; } _ => {} }
+    match v.oficio { Some(Tipo::Carabineros) => { torso = 0x3f5a3c; pierna = 0x33482f; } Some(Tipo::Bomberos) => { torso = 0x9c2a24; pierna = 0x1f2024; } Some(Tipo::Posta) => { torso = 0xe9f0f2; pierna = 0x5a8fa6; } Some(Tipo::Municipalidad) => { torso = 0x2b3145; pierna = 0x2b3145; } Some(Tipo::Garita) => { torso = 0x2c3a5a; pierna = 0x23262e; }
+        _ => match v.pueblo { Pueblo::Cuico => { torso = [0xf3f1ec, 0xbcd3ea, 0xf0c9d2][e(3, 14)]; pierna = [0xd8c7a3, 0x2f3a55, 0xece6d8][e(3, 18)]; } Pueblo::Haitiano => { torso = [0xd8a028, 0x2f6fb0, 0xc0392f, 0x3d8a5a][e(4, 14)]; } Pueblo::Colombiano | Pueblo::Venezolano => { torso = [0xe8b93a, 0x2b4f9c, 0xc4392f, 0xe9e4da][e(4, 14)]; } _ => {} } }
     let manga = torso;
     let mut m = vec![];
     for s in [-1.0f32, 1.0] {
@@ -199,6 +184,17 @@ fn persona(v: &Vecino) -> Modelo {
             Pueblo::Aymara if v.mujer => { c(pz([0.0, 1.71, 0.0], [0.27, 0.13, 0.27], 0x3a2b22)); c(pz([0.0, 1.66, 0.0], [0.42, 0.025, 0.42], 0x3a2b22)); m.push(pz([0.0, 1.12, 0.17], [0.46, 0.34, 0.10], 0xc23f6a)); m.push(pz([0.0, 1.16, 0.225], [0.47, 0.05, 0.01], 0xf0c04a)); m.push(pz([0.0, 1.06, 0.225], [0.47, 0.05, 0.01], 0x3f9a8a)); }
             Pueblo::Aymara => { c(pz([0.0, 1.70, 0.0], [0.34, 0.12, 0.34], 0xb8443f)); c(pz([0.0, 1.67, 0.0], [0.35, 0.03, 0.35], 0xf0c04a)); if e(2, 24) == 0 { m.push(pz([0.0, 1.08, 0.0], [0.60, 0.46, 0.34], 0x9a6a44)); } }
             Pueblo::Lickanantay => { c(pz([0.0, 1.72, 0.0], [0.28, 0.12, 0.28], 0xd8c08a)); c(pz([0.0, 1.665, 0.0], [0.54, 0.025, 0.54], 0xd8c08a)); if e(2, 24) == 0 { m.push(pz([0.0, 1.20, 0.0], [0.50, 0.16, 0.32], 0xb5603c)); } }
+            // gorro tricolor, de los que traen de allá
+            Pueblo::Venezolano => if e(2, 24) == 0 { c(pz([0.0, 1.70, 0.0], [0.345, 0.05, 0.345], 0x2b4f9c)); c(pz([0.0, 1.745, 0.0], [0.33, 0.05, 0.33], 0xe8b93a)); c(pz([0.0, 1.665, 0.0], [0.35, 0.03, 0.35], 0xc4392f)); c(pz([0.0, 1.66, -0.22], [0.27, 0.02, 0.13], 0x2b4f9c)); },
+            Pueblo::Haitiano => if v.mujer { c(pz([0.0, 1.68, 0.02], [0.36, 0.14, 0.34], [0xd8662a, 0x8a3a8c][e(2, 25)])); c(pz([0.0, 1.78, 0.04], [0.20, 0.10, 0.18], 0xe8b93a)); } else if e(2, 24) == 0 { c(pz([0.0, 1.71, 0.0], [0.34, 0.09, 0.34], 0xe8e0cc)); c(pz([0.0, 1.66, 0.0], [0.48, 0.02, 0.48], 0xe8e0cc)); },
+            Pueblo::Peruano => if e(2, 24) == 0 { c(pz([0.0, 1.69, 0.0], [0.345, 0.12, 0.345], 0xc4392f)); c(pz([0.0, 1.66, 0.0], [0.355, 0.03, 0.355], 0xf3f1ec)); for s in [-1.0, 1.0] { c(pz([s * 0.17, 1.52, 0.0], [0.02, 0.22, 0.14], 0xc4392f)); } } else { m.push(pz([0.0, 1.0, -0.135], [0.34, 0.50, 0.015], 0xf3f1ec)); },
+            Pueblo::Colombiano => if e(2, 24) == 0 { c(pz([0.0, 1.72, 0.0], [0.29, 0.12, 0.29], 0xf0e6cc)); c(pz([0.0, 1.69, 0.0], [0.30, 0.03, 0.30], 0x2a211c)); c(pz([0.0, 1.66, 0.0], [0.56, 0.022, 0.56], 0xf0e6cc)); },
+            Pueblo::Chileno => match e(3, 24) { 0 => { c(pz([0.0, 1.69, 0.0], [0.345, 0.08, 0.345], 0xc4392f)); c(pz([0.0, 1.66, -0.22], [0.27, 0.02, 0.13], 0x24428a)); } 1 => m.push(pz([0.0, 1.30, 0.0], [0.34, 0.09, 0.32], 0x4c6f8a)), _ => {} },
+            // chaleco sin mangas, suéter anudado al cuello y lentes de sol en la cabeza
+            Pueblo::Cuico => {
+                if v.mujer { c(pz([0.0, 1.62, -0.155], [0.27, 0.05, 0.02], 0x16181a)); c(pz([0.0, 1.70, 0.0], [0.34, 0.03, 0.30], pelo)); m.push(pz([0.0, 1.27, -0.135], [0.20, 0.03, 0.02], 0xf4efe2)); m.push(pz([0.34, 0.80, 0.0], [0.05, 0.20, 0.26], 0xb98a5a)); }
+                else { c(pz([0.0, 1.60, -0.155], [0.27, 0.05, 0.02], 0x16181a)); m.push(pz([0.0, 1.04, 0.0], [0.47, 0.46, 0.29], 0x24304a)); m.push(pz([0.0, 1.06, -0.15], [0.07, 0.44, 0.01], torso)); m.push(pz([0.0, 1.27, 0.03], [0.46, 0.07, 0.33], 0xd98f9c)); }
+            }
             Pueblo::Aonikenk => { c(pz([0.0, 1.61, 0.0], [0.345, 0.05, 0.345], 0x7c5a3c)); if e(2, 24) == 0 { m.push(pz([0.0, 0.98, 0.10], [0.56, 0.72, 0.18], 0xa07a52)); } else { m.push(pz([0.0, 1.30, 0.0], [0.34, 0.09, 0.32], 0x8a3a34)); } }
         },
     }
@@ -385,8 +381,7 @@ impl Fauna {
         if let Some(a) = m.gen.aldea_cercana(jx, jz, 1).filter(|a| (a.x - jx).abs() < 130 && (a.z - jz).abs() < 130) {
             // Cada edificio trae a su gente cuando queda cerca, y la guarda al alejarse: siempre es la misma.
             if self.pueblo != Some((a.x, a.z)) { self.pueblo = Some((a.x, a.z)); self.seres.retain(|s| s.casa.is_none()); self.puestas = vec![false; a.obras.len()]; }
-                let pueblo = match a.zona { Zona::Norte => if a.altiplano { Pueblo::Aymara } else { Pueblo::Lickanantay }, Zona::Centro | Zona::Sur => Pueblo::Mapuche, Zona::Patagonia => Pueblo::Aonikenk };
-                let mut poner = |v: &mut Vec<Ser>, az: &mut Azar, i: usize, e: Especie, x: i32, zz: i32, oficio: Option<Tipo>, vec: bool| if let Some(p) = Self::vereda(m, a.x + x, a.z + zz, a.y) { let ve = vec.then(|| Vecino { pueblo, mujer: az.suerte(0.5), oficio, s: az.u64() >> 6 }); let mut s = Ser::nuevo(e, p, ve, Some(p), z); s.obra = i; v.push(s); };
+                let mut poner = |v: &mut Vec<Ser>, az: &mut Azar, i: usize, e: Especie, x: i32, zz: i32, oficio: Option<Tipo>, vec: bool| { let cuico = a.obras[i].tipo == Tipo::Mansion; let pueblo = if cuico { Pueblo::Cuico } else { crate::vecinos::origen(a.zona, a.altiplano, az) }; if let Some(p) = Self::vereda(m, a.x + x, a.z + zz, a.y) { let ve = vec.then(|| Vecino { pueblo, mujer: az.suerte(0.5), oficio, s: az.u64() >> 6 }); let mut s = Ser::nuevo(e, p, ve, Some(p), z); s.obra = i; v.push(s); } };
                 for (i, o) in a.obras.iter().enumerate() {
                     let (cx, cz) = (a.x + o.x + o.w / 2, a.z + o.z + o.d / 2);
                     let d = v2((cx - jx) as f32, (cz - jz) as f32).largo();
@@ -396,11 +391,14 @@ impl Fauna {
                     let mut az = Azar::nuevo(hash2(m.gen.semilla ^ 7 ^ ((i as u64) << 40), a.x, a.z));
                     let (fx, fz) = (o.x + o.w / 2, o.z - 1);
                     match o.tipo {
-                        Tipo::Carabineros | Tipo::Bomberos | Tipo::Liceo | Tipo::Posta | Tipo::Almacen | Tipo::Municipalidad => poner(&mut self.seres, &mut az, i, Especie::Persona, fx, fz, Some(o.tipo), true),
-                        Tipo::Plaza => { for (dx, dz) in [(3, 4), (o.w - 4, 5), (4, o.d - 5), (o.w - 5, o.d - 4)] { poner(&mut self.seres, &mut az, i, Especie::Persona, o.x + dx, o.z + dz, None, true); } poner(&mut self.seres, &mut az, i, Especie::Quiltro, o.x + 6, o.z + 3, None, false); }
+                        Tipo::Carabineros | Tipo::Bomberos | Tipo::Liceo | Tipo::Posta | Tipo::Almacen | Tipo::Municipalidad | Tipo::Garita => poner(&mut self.seres, &mut az, i, Especie::Persona, fx, fz, Some(o.tipo), true),
+                        Tipo::Mansion => { for dx in [4, 8, o.w - 5] { poner(&mut self.seres, &mut az, i, Especie::Persona, o.x + dx, o.z - 4, None, true); } poner(&mut self.seres, &mut az, i, Especie::Gato, fx + 3, o.z - 3, None, false); }
+                        Tipo::Plaza => { for (dx, dz) in [(3, 4), (o.w - 4, 5), (4, o.d - 5), (o.w - 5, o.d - 4), (2, o.d / 2 + 3), (o.w - 3, o.d / 2 - 4)] { poner(&mut self.seres, &mut az, i, Especie::Persona, o.x + dx, o.z + dz, None, true); } poner(&mut self.seres, &mut az, i, Especie::Quiltro, o.x + 6, o.z + 3, None, false); }
                         Tipo::Huerta if o.d > 4 => { poner(&mut self.seres, &mut az, i, Especie::Persona, o.x + 3, o.z + 6, None, true); poner(&mut self.seres, &mut az, i, Especie::Gallina, fx, fz, None, false); poner(&mut self.seres, &mut az, i, Especie::Gallina, fx + 1, fz, None, false); }
                         Tipo::Corral => for k in 0..5 { poner(&mut self.seres, &mut az, i, match (a.zona, k) { (Zona::Norte, _) => Especie::Llama, (_, 3) => Especie::Vaca, (_, 4) => Especie::Chancho, _ => Especie::Oveja }, o.x + 4 + k * 2, o.z + 3 + k % 3, None, false); },
                         Tipo::Cancha | Tipo::Estacion => for k in 0..2 { poner(&mut self.seres, &mut az, i, Especie::Persona, fx - 1 + k * 3, o.z + o.d / 2, None, true); },
+                        // dos de cada tres casas tienen a alguien afuera; en el centro la entrada da al oriente
+                        Tipo::Casa | Tipo::Palafito if o.s % 3 != 0 => { let (x, zz) = if o.tipo == Tipo::Palafito || a.zona == Zona::Centro { (o.x + o.w + 1, o.z + o.d / 2) } else { (fx, fz - 1) }; poner(&mut self.seres, &mut az, i, Especie::Persona, x, zz, None, true); }
                         Tipo::Casa if o.s % 5 == 0 => poner(&mut self.seres, &mut az, i, if o.s % 2 == 0 { Especie::Gato } else { Especie::Quiltro }, fx, fz, None, false),
                         _ => {}
                     }
@@ -446,7 +444,7 @@ impl Fauna {
     /// Pegarle a un animal de granja. Devuelve lo que suelta si muere, o un aviso.
     pub fn golpear(&mut self, i: usize, dir: Vec3) -> Result<Option<Vec<(Bloque, u16)>>, String> {
         let s = &mut self.seres[i];
-        if s.vecino.is_some() { return Err("¡Oiga, tranquilo! Somos vecinos".into()); }
+        if let Some(v) = s.vecino { return Err(if v.pueblo == Pueblo::Cuico { format!("{}: «¡¿Tú sabes quién es mi papá?!»", v.nombre()) } else { "¡Oiga, tranquilo! Somos vecinos".into() }); }
         s.corre = 3.0; s.meta = dir.x.atan2(-dir.z); s.anda = true; s.reloj = 2.5;
         if s.e.aguante() == 0 { return Err(if matches!(s.e, Especie::Quiltro | Especie::Gato) { format!("{}: no le pegues, solo quiere compañía", s.e.nombre()) } else { format!("{}: especie silvestre, déjala en paz", s.e.nombre()) }); }
         s.vida -= 1; s.dolor = 0.25; s.v.y = 4.0;
@@ -454,6 +452,8 @@ impl Fauna {
         let s = self.seres.swap_remove(i);
         Ok(Some(if s.cria > 0.0 { vec![] } else { match s.e { Especie::Gallina => vec![(POLLO_CRUDO, 1)], Especie::Oveja => vec![(CARNE_CRUDA, 2), (LANA, 1)], Especie::Vaca => vec![(CARNE_CRUDA, 3), (CUERO, 1)], Especie::Chancho => vec![(CARNE_CRUDA, 3)], _ => vec![(CARNE_CRUDA, 2), (LANA, 1), (CUERO, 1)] } }))
     }
+    /// Conversar con un vecino: nombre y frase.
+    pub fn hablar(&self, i: usize, n: u32) -> Option<String> { self.seres[i].vecino.map(|v| format!("{}: «{}»", v.nombre(), v.frase(n))) }
     /// Usar algo con un animal: trigo para encariñarlo; sin trigo, esquilar u ordeñar. (se gastó el trigo, lo que dio, aviso)
     pub fn tratar(&mut self, i: usize, mano: Option<Bloque>) -> Option<(bool, Option<(Bloque, u16)>, String)> {
         let s = &mut self.seres[i];
@@ -503,7 +503,7 @@ impl Fauna {
             let lim = if s.e == Especie::Condor { 60.0 } else { max };
             (t > 0.0 && t < lim && (c - dir * t).largo() < s.alto * 0.5 + 0.12 + t * 0.02).then_some((t, s))
         }).min_by(|a, b| a.0.total_cmp(&b.0))?.1;
-        Some(match &s.vecino { Some(v) => (format!("{}, {}", v.nombre(), v.oficio()), format!("{} Soy {}.", v.saludo(), v.pueblo())), None => (if s.cria > 0.0 { format!("Cría de {}", s.e.nombre().to_lowercase()) } else { s.e.nombre().into() }, if s.amor > 0.0 { "Busca pareja".into() } else { s.e.dato().into() }) })
+        Some(match &s.vecino { Some(v) => (format!("{}, {}", v.nombre(), v.oficio()), v.saludo()), None => (if s.cria > 0.0 { format!("Cría de {}", s.e.nombre().to_lowercase()) } else { s.e.nombre().into() }, if s.amor > 0.0 { "Busca pareja".into() } else { s.e.dato().into() }) })
     }
 }
 

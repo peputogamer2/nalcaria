@@ -13,13 +13,27 @@ fn raiz() -> PathBuf { puelche::plataforma::carpeta_datos("Nalcaria") }
 fn ruta(e: &str) -> PathBuf { raiz().join("versiones").join(e).join(EXE) }
 fn fecha(f: &str) -> String { match f.split('-').collect::<Vec<_>>()[..] { [a, m, d] => format!("{d}-{m}-{a}"), _ => String::new() } }
 
-struct Lanzador { v: Vec<Version>, puesta: Vec<bool>, sel: usize, eligio: bool, busca: Option<Espera<(Vec<Version>, String)>>, baja: Option<(String, u64, Espera<()>)>, jugar_al_llegar: bool, estado: String, corre: f32, lista: f32, borrar: Option<String> }
+struct Lanzador { v: Vec<Version>, puesta: Vec<bool>, sel: usize, eligio: bool, busca: Option<Espera<(Vec<Version>, String)>>, baja: Option<(String, u64, Espera<()>)>, jugar_al_llegar: bool, estado: String, corre: f32, lista: f32, borrar: Option<String>, propio: Option<Espera<bool>> }
+
+/// El launcher se cambia a sí mismo: Windows no deja borrar un programa abierto, pero sí cambiarle el nombre.
+fn renovar(v: &Version) -> Result<bool, String> {
+    const YO: &str = "Nalcaria-Launcher.exe";
+    let (Some(f), true) = (v.archivo(YO), cfg!(windows) && red::comparar(&v.etiqueta, env!("CARGO_PKG_VERSION")).is_gt()) else { return Ok(false) };
+    let yo = std::env::current_exe().map_err(|e| e.to_string())?;
+    let (nuevo, viejo) = (yo.with_extension("nuevo"), yo.with_extension("viejo"));
+    red::bajar_archivo(f, &nuevo)?;
+    let _ = std::fs::remove_file(&viejo);
+    std::fs::rename(&yo, &viejo).map_err(|e| e.to_string())?;
+    if let Err(e) = std::fs::rename(&nuevo, &yo) { let _ = std::fs::rename(&viejo, &yo); return Err(e.to_string()); }
+    Ok(true)
+}
 
 impl Lanzador {
     fn nuevo() -> Lanzador {
         // sin internet se usa la última lista conocida
         let v = std::fs::read_to_string(raiz().join("versiones.json")).ok().and_then(|t| red::leer_versiones(&t, REPO).ok()).unwrap_or_default();
-        let mut l = Lanzador { v: vec![], puesta: vec![], sel: 0, eligio: false, busca: None, baja: None, jugar_al_llegar: false, estado: String::new(), corre: 0.0, lista: 0.0, borrar: None };
+        let mut l = Lanzador { v: vec![], puesta: vec![], sel: 0, eligio: false, busca: None, baja: None, jugar_al_llegar: false, estado: String::new(), corre: 0.0, lista: 0.0, borrar: None, propio: None };
+        if let Ok(y) = std::env::current_exe() { let _ = std::fs::remove_file(y.with_extension("viejo")); }
         l.poner(v); l.buscar(); l
     }
     fn buscar(&mut self) { self.estado = "Buscando versiones nuevas…".into(); self.busca = Some(Espera::nueva(|| red::versiones(REPO, &raiz()))); }
@@ -53,10 +67,12 @@ impl Lanzador {
         if let Some(r) = self.busca.as_ref().and_then(|b| b.lista()) {
             self.busca = None;
             match r {
-                Ok((v, t)) => { let _ = std::fs::write(raiz().join("versiones.json"), t); self.estado = if v.is_empty() { "Todavía no hay versiones publicadas".into() } else { String::new() }; self.poner(v); if self.puesta.first() == Some(&false) { self.bajar(0); } } // la última siempre queda lista
+                Ok((v, t)) => { let _ = std::fs::write(raiz().join("versiones.json"), t); if let (Some(n), None) = (v.first().cloned(), &self.propio) { self.propio = Some(Espera::nueva(move || renovar(&n))); } self.estado = if v.is_empty() { "Todavía no hay versiones publicadas".into() } else { String::new() }; self.poner(v); if self.puesta.first() == Some(&false) { self.bajar(0); } } // la última siempre queda lista
                 Err(e) => self.estado = e,
             }
         }
+        // ya hay un launcher nuevo en su lugar: abrirlo, si no se está bajando un juego
+        if self.baja.is_none() { if let Some(r) = self.propio.as_ref().and_then(|p| p.lista()) { self.propio = None; if let (Ok(true), Ok(y)) = (r, std::env::current_exe()) { let y = if y.extension().is_some_and(|e| e == "viejo") { y.with_extension("exe") } else { y }; if std::process::Command::new(y).spawn().is_ok() { m.salir(); } } } }
         if let Some((e, r)) = self.baja.as_ref().and_then(|b| Some((b.0.clone(), b.2.lista()?))) {
             self.baja = None; self.revisar();
             match r { Ok(()) => { self.estado.clear(); if std::mem::take(&mut self.jugar_al_llegar) { if let Some(i) = self.v.iter().position(|v| v.etiqueta == e) { self.jugar(i, m); } } } Err(x) => { self.estado = x; self.jugar_al_llegar = false; } }
@@ -86,6 +102,7 @@ fn fondo(p: &mut Pintor, t: Vec2) {
 impl Juego for Lanzador {
     fn cuadro(&mut self, m: &mut Motor) {
         self.pasos(m);
+        m.interfaz.mando = true;
         let t = m.pintor.tamano();
         m.limpiar(Color::hex(0x1c2b33));
         fondo(&mut m.pintor, t);
@@ -119,7 +136,7 @@ impl Juego for Lanzador {
             let mut u = m.ui();
             let q = rect(r.derecha() - 86.0, r.y + 13.0, 76.0, 28.0);
             let quitable = self.puesta[i] && self.baja.is_none();
-            let dentro = z.contiene(u.mouse);
+            let dentro = z.contiene(u.mouse) || u.en.con_mando;
             let (s, c) = if dentro && !(quitable && q.contiene(u.mouse)) { u.zona(&e, r) } else { (false, false) };
             u.p.caja_redonda(r, 9.0, Color::hex(if s { 0x2f444f } else { 0x203038 }));
             if i == self.sel { u.p.borde(r, 9.0, 2.0, COBRE); }
@@ -133,6 +150,7 @@ impl Juego for Lanzador {
         if self.sel > 0 { m.pintor.parrafo("Las versiones anteriores guardan sus mundos aparte, para no dañar los nuevos.", v2(36.0, t.y - 94.0), 8.2, 328.0, CREMA.alfa(0.6)); }
         if !self.estado.is_empty() { m.pintor.texto(&self.estado, v2(36.0, t.y - 58.0), 8.4, COBRE, Alinear::Izquierda); }
         if self.busca.is_none() && m.ui().boton("Buscar actualizaciones", rect(36.0, t.y - 44.0, 200.0, 32.0), Estilo::Fantasma) { self.buscar(); }
+        if m.ui().boton("Mis capturas", rect(240.0, t.y - 44.0, 124.0, 32.0), Estilo::Fantasma) { let d = raiz().join("capturas"); let _ = std::fs::create_dir_all(&d); let _ = std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" }).arg(d).spawn(); }
         // novedades de la versión elegida
         let r = rect(430.0, 28.0, t.x - 460.0, t.y - 56.0);
         m.ui().panel(r);

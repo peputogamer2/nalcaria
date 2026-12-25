@@ -1,10 +1,14 @@
 # 0.4.0
-- Se juega con mando, en PC y en celular. Conéctalo y listo: puedes mezclarlo con el teclado o los dedos.
-- Palancas para caminar y mirar, R2 rompe, L2 coloca o usa, A salta, B se agacha, Y abre el inventario y L3 corre.
-- Menús, inventario y baúles se recorren con la cruceta. A elige, B vuelve, X deja de a uno e Y mueve rápido.
-- Para escribir el nombre del mundo con mando aparece un teclado en pantalla.
-- Con mando en el celular se esconden los botones táctiles.
-- Si el mando se desconecta, el juego se pone en pausa.
+- Llueve y nieva de verdad según la zona: Chiloé pasa mojado, Atacama casi nunca. Hay truenos, y bajo techo no te mojas.
+- La nieve cae en capas que se juntan en el suelo y se derriten donde hace calor.
+- Vecinos nuevos: venezolanos, haitianos, peruanos, colombianos y chilenos, además de los pueblos originarios. Háblales con clic derecho.
+- Barrio alto: algunos pueblos tienen un condominio cerrado con mansiones, piscina y cuicos.
+- Puertas despejadas: las casas del centro ahora miran a la calle.
+- Mandos de Xbox, PlayStation y Switch, en PC y celular, también en los menús y el inventario.
+- Cambia todos los controles en Opciones, e invierte los clics si quieres.
+- F5 cambia la vista y F3 muestra rendimiento, posición, clima y un gráfico de cuadros.
+- Celular: desde esta versión el juego se actualiza solo y se reinicia, sin instalar otro APK. El botón de correr va sobre la palanca, como en Bedrock.
+- El launcher también se actualiza solo.
 
 # 0.3.0
 - Más de 300 objetos con forma propia: puertas que se abren, portones, cercos, ventanas, escaleras, losas, tejados y muebles.
