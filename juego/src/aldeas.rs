@@ -318,3 +318,8 @@ fn obra(p: &mut Pon, a: &Aldea, o: &Obra) {
     }
 }
 const TRONCO_ESPINO_: Bloque = TRONCO_QUILLAY;
+#[cfg(test)]
+mod lugares {
+    #[test] #[ignore]
+    fn plazas() { let g = crate::genera::Generador::con_version(2026, 2); for (x, z) in [(-954, 588), (-1347, 588), (173, -1349), (1324, -1330)] { if let Some(a) = g.aldea_cercana(x, z, 1) { for o in &a.obras { println!("OBRA {:?} {:?} {} {} {}x{} y{}", a.zona, o.tipo, o.x, o.z, o.w, o.d, a.y); } } } }
+}
