@@ -1,5 +1,50 @@
 [
  {
+  "tag_name": "v0.9.0",
+  "body": "- Redstone chilena: cables de cobre de siete colores que suben murallas y no se gastan con la distancia. Llevan números, no solo prendido y apagado\n- Palancas, botones, perilla, cuchilla, placas de presión y sensores de luz, movimiento, lluvia, baúl, bloques, ruido, láser y diana\n- Compuertas, retardos, memoria, contador, comparador, calculador, dado, antenas sin cable y un módulo que se programa en español, con ejemplos listos\n- Máquinas: pistón, pistón pegajoso, perforadora, colocadora, tiradora, aspiradora, embudo, correa, parlante, fabricadora automática y descrafteadora\n- Bloques LED de cualquier color y pantallas que se juntan en una sola: números, textos, letreros que pasan, reloj, barras y dibujos animados que pintas tú\n- Encogedor y agrandador: sirven con bloques, animales, vecinos, enemigos y contigo mismo, de un cuarto a cuatro veces el tamaño\n- La encogedora convierte un circuito entero en una maqueta de un bloque que sigue funcionando y se ve igual en chiquito. Puedes taparla con un bloque para esconderla\n- Planos: marca una construcción de hasta 32 por lado, guárdala y vuelve a hacerla donde quieras, en cualquier mundo, pagando los materiales\n- Todo se fabrica en Supervivencia: silicio de la arena, cobre y litio\n- Comandos: /dar, /tp, /modo, /hora, /clima, /invocar, /llenar y más, con sugerencias al escribir. En servidores son para administradores, y cada mundo los permite o no\n- Servidores dentro del launcher, sin otra app\n- Jugar con amigos de otras casas: el juego le pide permiso a tu router y te da un código corto para mandarles. También puedes poner tu propia dirección\n- Lo que llevas en la mano se rehízo: entero, iluminado y como en Minecraft, con los huevos, puertas y circuitos en dibujo con grosor y los bloques en 3D\n- Texturas nítidas de cerca: antes muchas tarjetas las mostraban borrosas. Además se rehicieron ladrillo, adobe, hielo, sal, nieve, cristal de litio, basalto, zinc, ventanas y otras\n- Arreglado: en modo Libre los enemigos de los huevos desaparecían al instante\n- Arreglado: las gallinas dejaban huevos puestos como flores. Ahora caen al suelo, y los que quedaron se limpian solos\n- Para jugar juntos todos tienen que tener esta versión",
+  "published_at": "2026-12-25T22:22:04Z",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "Nalcaria-Launcher.exe",
+    "size": 2438144,
+    "digest": "sha256:a56aca825b393b84e1ecfcc8a04dfef0554e91498aff7926cd024d19af06985d",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.9.0/Nalcaria-Launcher.exe"
+   },
+   {
+    "name": "Nalcaria-Servidor-linux",
+    "size": 3127104,
+    "digest": "sha256:1a880d856fcfce5f4d7344cea7f6c98d4eab1374096408861524d86d9fbcd326",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.9.0/Nalcaria-Servidor-linux"
+   },
+   {
+    "name": "Nalcaria.apk",
+    "size": 16843739,
+    "digest": "sha256:4f410b015f09a66c9de460a2fea20eff56e5823620dd2508a7cb4ed8c0c74a73",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.9.0/Nalcaria.apk"
+   },
+   {
+    "name": "Nalcaria.exe",
+    "size": 11163136,
+    "digest": "sha256:7426dd9893d2975303a4c7bc60852563f2af14762ad34811c0ddb21ad0ac2f15",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.9.0/Nalcaria.exe"
+   },
+   {
+    "name": "juego-arm64-b1.so",
+    "size": 10316840,
+    "digest": "sha256:f4fff9ed453a96f8fa0803dfbe0781997b2a05223c5f694d24e9d8a7650955a9",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.9.0/juego-arm64-b1.so"
+   },
+   {
+    "name": "juego-armv7-b1.so",
+    "size": 9674792,
+    "digest": "sha256:a020c43dbf0a2af4197afddabca9d34c71f99a9bd1cfd08a6731a0bec75818e2",
+    "browser_download_url": "https://raw.githubusercontent.com/peputogamer2/nalcaria/versiones/v0.9.0/juego-armv7-b1.so"
+   }
+  ]
+ },
+ {
   "tag_name": "v0.8.1",
   "body": "- Encendedor: prende fuego de verdad. Se contagia por madera, hojas, lana y pasto, enciende la tronadura y se apaga con agua o lluvia. Puertas, camas y baúles no se queman, y en Opciones puedes hacer que no se esparza\n- Animales, vecinos y criaturas se queman con lava, fuego y fogones, corren y se apagan en el agua. Lo que dejan queda asado\n- Tú también quedas ardiendo unos segundos si tocas fuego o lava\n- Al amanecer las criaturas de la noche arden al sol en vez de desaparecer de golpe\n- La pelota ahora es un objeto y no un ser: el botón de usar la patea, el de romper la recoge, y caminando la empujas. En la mano se ve en 3D\n- Letra nueva de bloques en todo el juego. Si prefieres la lisa, está en Opciones, y un paquete de texturas puede traer la suya\n- Bordes limpios de lejos: techos, ramas, rejas y cerros ya no se ven con dientes de sierra\n- Arreglado: la lava de los volcanes bajaba en cubos sueltos\n- Arreglado: animales y vecinos que quedaban metidos en los bloques, y la cabeza que atravesaba las murallas\n- Arreglado: los vecinos entran a su casa caminando por donde hay paso\n- Para jugar juntos todos tienen que tener esta versión",
   "published_at": "2026-12-25T20:26:05Z",
