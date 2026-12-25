@@ -5,10 +5,10 @@ use puelche::prelude::*;
 const COBRE: Color = Color::hex(0xe08a4c);
 const CREMA: Color = Color::hex(0xf4ecdc);
 
-pub struct Formulario { pub nombre: String, pub semilla: String, pub modo: Modo, pub busca: String, pub baja: f32, pub grupo: usize, pub mundos: Vec<(std::path::PathBuf, guardado::Ficha)>, pub borrar: Option<usize>, pub espera: u32, pub una: bool, pub posible: bool, pub pueblo: bool, /// Control que se está cambiando.
+pub struct Formulario { pub nombre: String, pub semilla: String, pub modo: Modo, pub dif: crate::vida::Dificultad, pub busca: String, pub baja: f32, pub grupo: usize, pub mundos: Vec<(std::path::PathBuf, guardado::Ficha)>, pub borrar: Option<usize>, pub espera: u32, pub una: bool, pub posible: bool, pub pueblo: bool, /// Control que se está cambiando.
     pub espero: Option<usize>, pub dir: String, pub clave: String, pub charla: String, /// Servidor elegido que pide clave.
     pub pide_clave: Option<String> }
-impl Default for Formulario { fn default() -> Self { Formulario { nombre: "Mi mundo".into(), semilla: String::new(), modo: Modo::Libre, busca: String::new(), baja: 0.0, grupo: 0, mundos: vec![], borrar: None, espera: 0, una: false, posible: true, pueblo: false, espero: None, dir: String::new(), clave: String::new(), charla: String::new(), pide_clave: None } } }
+impl Default for Formulario { fn default() -> Self { Formulario { nombre: "Mi mundo".into(), semilla: String::new(), modo: Modo::Libre, dif: Default::default(), busca: String::new(), baja: 0.0, grupo: 0, mundos: vec![], borrar: None, espera: 0, una: false, posible: true, pueblo: false, espero: None, dir: String::new(), clave: String::new(), charla: String::new(), pide_clave: None } } }
 
 fn logo(p: &mut Pintor, c: Vec2, k: f32) {
     // cerros y sol dentro de un sello
@@ -232,20 +232,15 @@ fn nuevo(a: &mut App, m: &mut Motor) {
     let e1 = u.campo("nombre", rect(x, y(230.0, 144.0), w, 42.0), &mut a.form.nombre, "Mi mundo", 24);
     u.etiqueta("Semilla (opcional)", v2(x, y(290.0, 196.0)), 9.0, Alinear::Izquierda);
     let e2 = u.campo("semilla", rect(x, y(308.0, 210.0), w, 42.0), &mut a.form.semilla, "Vacía = al azar", 24);
-    // tres modos lado a lado, con su explicación abajo
-    for (i, l) in [Modo::Libre, Modo::Exploracion, Modo::Supervivencia].into_iter().enumerate() {
-        let r = rect(x + i as f32 * 118.6, y(372.0, 268.0), 112.8, 52.0);
-        let (s, c) = u.zona(l.nombre(), r);
-        if c { a.form.modo = l; }
-        let si = a.form.modo == l;
-        u.p.caja_redonda(r, 9.0, Color::hex(if s { 0x2f444f } else { 0x203038 }).alfa(0.95));
-        if si { u.p.borde(r, 9.0, 2.0, COBRE); }
-        u.titulo(l.nombre(), v2(r.x + r.w / 2.0, r.y + 21.5), 9.0, Alinear::Centro);
-    }
-    let t = match a.form.modo { Modo::Libre => "Todos los bloques sin límite, y puedes volar. Para construir lo que quieras.", Modo::Exploracion => "Sin volar: junta materiales y fabrica en el taller. Nada te hace daño.", Modo::Supervivencia => "Cuida tu vida y tu hambre. Cosecha, cocina y ojo con las caídas y la lava." };
+    // tres modos lado a lado, con su explicación abajo; en Supervivencia, además la dificultad
+    let sup = a.form.modo == Modo::Supervivencia;
+    let ficha = |u: &mut Ui, n: &str, r: Rect, si: bool, tam: f32| { let (s, c) = u.zona(n, r); u.p.caja_redonda(r, 9.0, Color::hex(if s { 0x2f444f } else { 0x203038 }).alfa(0.95)); if si { u.p.borde(r, 9.0, 2.0, COBRE); } u.titulo(n, v2(r.x + r.w / 2.0, r.y + r.h / 2.0 - tam * 0.5), tam, Alinear::Centro); c };
+    for (i, l) in [Modo::Libre, Modo::Exploracion, Modo::Supervivencia].into_iter().enumerate() { let si = a.form.modo == l; if ficha(&mut u, l.nombre(), rect(x + i as f32 * 118.6, y(364.0, 260.0), 112.8, y(46.0, 36.0)), si, 9.0) { a.form.modo = l; } }
+    if sup { for (i, d) in crate::vida::Dificultad::TODAS.into_iter().enumerate() { let si = a.form.dif == d; if ficha(&mut u, d.nombre(), rect(x + i as f32 * 71.0, y(418.0, 302.0), 66.0, y(34.0, 32.0)), si, 7.2) { a.form.dif = d; } } }
+    let t = match a.form.modo { Modo::Libre => "Todos los bloques sin límite, y puedes volar. Para construir lo que quieras.", Modo::Exploracion => "Sin volar: junta materiales y fabrica en el taller. Nada te hace daño.", Modo::Supervivencia => a.form.dif.dato() };
     let col = u.e.tema.apagado;
-    u.p.parrafo(t, v2(x, y(438.0, 332.0)), 9.0, w, col);
-    u.interruptor("Empezar en un pueblo", rect(x, y(482.0, 366.0), w, 28.0), &mut a.form.pueblo);
+    u.p.parrafo(t, v2(x, if sup { y(460.0, 340.0) } else { y(424.0, 308.0) }), 8.6, w, col);
+    u.interruptor("Empezar en un pueblo", rect(x, y(490.0, 374.0), w, 28.0), &mut a.form.pueblo);
     let crear = u.boton("Crear y jugar", if b { rect(x, 414.0, 236.0, 50.0) } else { rect(x, 526.0, w, 50.0) }, Estilo::Principal) || e1 || e2;
     if u.boton("Volver", if b { rect(x + 246.0, 414.0, 104.0, 50.0) } else { rect(x, 586.0, w, 40.0) }, Estilo::Fantasma) { a.pantalla = if a.form.mundos.is_empty() { Pantalla::Inicio } else { Pantalla::Mundos }; }
     if crear {
@@ -258,7 +253,7 @@ fn nuevo(a: &mut App, m: &mut Motor) {
         let mut d = guardado::partidas().join(&base);
         let mut n = 2;
         while d.exists() { d = guardado::partidas().join(format!("{base}-{n}")); n += 1; }
-        a.partida = Partida::nueva(Some(d), nombre, semilla, a.form.modo);
+        a.partida = Partida::nueva(Some(d), nombre, semilla, a.form.modo); a.partida.dif = a.form.dif;
         if !a.form.pueblo { let v = a.partida.mundo.gen.inicio_libre(); a.partida.jug.caja.pies = v; a.partida.inicio = v; }
         a.partida.guardar();
         m.interfaz.soltar_foco();
@@ -303,7 +298,13 @@ pub fn muerte(a: &mut App, m: &mut Motor) {
     velo(m, 0.62);
     let c = m.pintor.tamano() / 2.0;
     m.pintor.texto_peso(a.partida.vida.causa, c - v2(0.0, 96.0), 22.0, 0.8, CREMA, Alinear::Centro);
-    m.pintor.texto("Tu bolsa sigue contigo", c - v2(0.0, 52.0), 10.0, CREMA.alfa(0.75), Alinear::Centro);
+    m.pintor.texto(if a.op.conserva { "Tu bolsa sigue contigo" } else { "Tus cosas quedaron donde caíste: tienes cinco minutos para ir a buscarlas" }, c - v2(0.0, 52.0), 10.0, CREMA.alfa(0.75), Alinear::Centro);
+    if a.partida.dif == crate::vida::Dificultad::Hardcore {
+        m.pintor.texto("Era tu única vida en este mundo", c - v2(0.0, 32.0), 10.0, COBRE, Alinear::Centro);
+        if m.ui().boton("Recorrerlo volando", rect(c.x - 150.0, c.y - 6.0, 300.0, 52.0), Estilo::Principal) { a.partida.fantasma(); a.pantalla = Pantalla::Jugando; }
+        if m.ui().boton("Salir al inicio", rect(c.x - 150.0, c.y + 58.0, 300.0, 44.0), Estilo::Normal) { a.partida.fantasma(); a.al_menu(m); }
+        return;
+    }
     if m.ui().boton("Volver al pueblo", rect(c.x - 150.0, c.y - 18.0, 300.0, 52.0), Estilo::Principal) { a.partida.revivir(); a.pantalla = Pantalla::Jugando; }
     if m.ui().boton("Guardar y salir al inicio", rect(c.x - 150.0, c.y + 46.0, 300.0, 44.0), Estilo::Normal) { a.partida.revivir(); a.al_menu(m); }
 }
@@ -313,7 +314,7 @@ pub fn creditos(a: &mut App, m: &mut Motor) {
     let t = m.pintor.tamano();
     a.form.baja += m.dt * 26.0;
     let horas = a.partida.reloj / 3600.0;
-    let l: Vec<(String, f32, Color)> = [("Las aguas bajaron", 26.0, CREMA), ("", 14.0, CREMA), ("Cai Cai Vilú volvió a dormir al fondo del mar,", 11.0, CREMA), ("y por primera vez en siglos la niebla dejó ver la ciudad.", 11.0, CREMA), ("Los guardias soltaron las lanzas. Nadie supo qué decir.", 11.0, CREMA), ("Así que alguien puso la tetera.", 11.0, COBRE), ("", 24.0, CREMA), ("NALCARIA", 22.0, COBRE), ("Un juego de Mateo Zapata", 12.0, CREMA), ("Hecho con el motor Puelche", 11.0, CREMA), ("", 14.0, CREMA), ("Inspirado en relatos de los pueblos mapuche, huilliche,", 9.5, CREMA), ("aymara, lickanantay y aónikenk, y en la mitología de Chiloé", 9.5, CREMA), ("", 14.0, CREMA)].into_iter().map(|(s, k, c)| (s.to_string(), k, c)).chain([(format!("Jugaste {:.0} h {:.0} min en «{}»", horas.floor(), horas.fract() * 60.0, a.partida.nombre), 10.0, CREMA), (String::new(), 14.0, CREMA), ("El mundo sigue siendo tuyo".into(), 13.0, COBRE)]).collect();
+    let l: Vec<(String, f32, Color)> = [("Las aguas bajaron", 26.0, CREMA), ("", 14.0, CREMA), ("Cai Cai Vilú volvió a dormir al fondo del mar,", 11.0, CREMA), ("y por primera vez en siglos la niebla dejó ver la ciudad.", 11.0, CREMA), ("Los guardias soltaron las lanzas. Nadie supo qué decir.", 11.0, CREMA), ("Así que alguien puso la tetera.", 11.0, COBRE), ("", 24.0, CREMA), ("NALCARIA", 22.0, COBRE), ("Un juego de Mateo Zapata", 12.0, CREMA), ("Hecho con el motor Puelche", 11.0, CREMA), ("Sonidos y parte de la música: gente que los regaló en Freesound (CC0)", 9.5, CREMA), ("", 14.0, CREMA), ("Inspirado en relatos de los pueblos mapuche, huilliche,", 9.5, CREMA), ("aymara, lickanantay y aónikenk, y en la mitología de Chiloé", 9.5, CREMA), ("", 14.0, CREMA)].into_iter().map(|(s, k, c)| (s.to_string(), k, c)).chain([(format!("Jugaste {:.0} h {:.0} min en «{}»", horas.floor(), horas.fract() * 60.0, a.partida.nombre), 10.0, CREMA), (String::new(), 14.0, CREMA), ("El mundo sigue siendo tuyo".into(), 13.0, COBRE)]).collect();
     let alto: f32 = l.iter().map(|q| q.1 * 2.3).sum();
     let mut y = (t.y * 0.8 - a.form.baja).max(t.y * 0.46 - alto / 2.0);
     for (s, k, c) in &l { if y > -40.0 && y < t.y { let f = ((t.y - y) / 90.0).clamp(0.0, 1.0); m.pintor.texto_peso(s, v2(t.x / 2.0, y), *k, if *k > 12.0 { 0.8 } else { 0.3 }, c.alfa(f), Alinear::Centro); } y += k * 2.3; }
@@ -368,14 +369,6 @@ pub fn hud(a: &mut App, m: &mut Motor) {
         let c = c0;
         if let Some((n, d)) = &p.ficha { let w = g.fuente.medir(n, 11.0).max(g.fuente.medir(d, 8.6)) + 28.0; let r = rect(c.x - w / 2.0, c.y + 34.0, w, if d.is_empty() { 28.0 } else { 46.0 }); g.caja_redonda(r, 9.0, Color::hex(0x101d23).alfa(0.72)); g.texto_peso(n, v2(c.x, r.y + 9.0), 11.0, 0.6, COBRE, Alinear::Centro); g.texto(d, v2(c.x, r.y + 28.0), 8.6, CREMA.alfa(0.9), Alinear::Centro); }
         if p.quema > 0.0 { let k = (p.quema * 2.0).min(1.0); g.degradado(rect(0.0, 0.0, t.x, t.y), Color::hex(0xff6a1a).alfa(0.25 * k), Color::hex(0xff3a0a).alfa(0.6 * k)); }
-        // bloque en la mano (en el celular ahí van los botones)
-        if let Some(b) = p.bolsa.actual().filter(|_| !m.entrada.tactil && p.vista == 0) {
-            let z = p.jug.paso * 1.496;
-            let v = v2(p.jug.v.x, p.jug.v.z).largo().min(5.0) / 5.0 * (!p.jug.vuela) as i32 as f32;
-            let baja = (1.0 - p.cambio_mano * 6.0).max(0.0) * 60.0;
-            let s = (p.golpe * std::f32::consts::PI).sin();
-            a.dib.icono(g, b, v2(t.x - 170.0 + z.sin() * 9.0 * v - s * 70.0, t.y - 92.0 + z.cos().abs() * 11.0 * v - s * 34.0 + baja), 74.0, 1.0);
-        }
     }
     // Brújula con el bioma
     let r = rect(c.x - 130.0, if m.entrada.tactil { 6.0 } else { 14.0 }, 260.0, 44.0);
@@ -402,7 +395,7 @@ pub fn hud(a: &mut App, m: &mut Motor) {
         }
         // jefe a la vista, y paso siguiente del camino
         if let Some((n, k)) = p.jefe() { let r = rect(c.x - 190.0, if tac { 62.0 } else { 78.0 }, 380.0, 12.0); g.texto_peso(n, v2(c.x, r.y - 17.0), 11.0, 0.7, CREMA, Alinear::Centro); g.caja_redonda(r.crecer(2.5), 8.0, Color::hex(0x0c1519).alfa(0.8)); g.caja_redonda(rect(r.x, r.y, (r.w * k).max(12.0), r.h), 6.0, Color::hex(0xc8303c)); }
-        else if p.modo == Modo::Supervivencia && !(p.hitos & 1 << 14 > 0 && p.reloj > 30.0) { let s = p.siguiente(); let w = g.fuente.medir(s, 8.6) + 40.0; let r = rect(c.x - w / 2.0, if tac { 54.0 } else { 78.0 } , w, 22.0); g.caja_redonda(r, 9.0, Color::hex(0x101d23).alfa(0.5)); g.circulo(v2(r.x + 14.0, r.y + 11.0), 3.6, COBRE); g.texto(s, v2(r.x + 26.0, r.y + 6.0), 8.6, CREMA.alfa(0.92), Alinear::Izquierda); }
+        else if a.op.indicaciones && p.modo == Modo::Supervivencia && !(p.hitos & 1 << 14 > 0 && p.reloj > 30.0) { let s = p.siguiente(); let w = g.fuente.medir(s, 8.6) + 40.0; let r = rect(c.x - w / 2.0, if tac { 54.0 } else { 78.0 } , w, 22.0); g.caja_redonda(r, 9.0, Color::hex(0x101d23).alfa(0.5)); g.circulo(v2(r.x + 14.0, r.y + 11.0), 3.6, COBRE); g.texto(s, v2(r.x + 26.0, r.y + 6.0), 8.6, CREMA.alfa(0.92), Alinear::Izquierda); }
         // carga del golpe
         if p.modo == Modo::Supervivencia { let k = p.tras_golpe * crate::utiles::golpe(p.bolsa.actual()).1; if k < 1.0 && p.bolsa.actual().is_some_and(|b| crate::utiles::util(b).is_some()) { let r = rect(c.x - 16.0, c.y + 18.0, 32.0, 4.0); g.caja_redonda(r, 2.0, Color::rgba(0, 0, 0, 120)); g.caja_redonda(rect(r.x, r.y, (32.0 * k).max(4.0), 4.0), 2.0, CREMA); } }
         if let Some(b) = p.bolsa.actual() { let k = (2.4 - p.cambio_mano).clamp(0.0, 1.0); if k > 0.0 { let s = def(b).nombre; g.texto_peso(s, v2(c.x + 1.0, cs[0].y - 34.0 - if p.modo == Modo::Supervivencia && !tac { 24.0 } else { 0.0 }), 11.0, 1.6, Color::rgba(0, 0, 0, 150).alfa(k * 0.6), Alinear::Centro); g.texto_peso(s, v2(c.x, cs[0].y - 35.0 - if p.modo == Modo::Supervivencia && !tac { 24.0 } else { 0.0 }), 11.0, 0.6, CREMA.alfa(k), Alinear::Centro); } }
@@ -599,9 +592,11 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
     let mo = m.mouse();
     if tac { if let (Some(g), true) = (globo, a.partida.bolsa.cursor.is_none()) { m.ui().globo(&g); } }
     else if let Some((q, n)) = a.partida.bolsa.cursor { a.dib.icono(&mut m.pintor, q, mo, 19.0, 1.0); if !libre && n > 1 { m.pintor.texto_peso(&n.to_string(), mo + v2(20.0, 8.0), 9.0, 0.7, CREMA, Alinear::Derecha); } } else if let Some(g) = globo { m.ui().globo(&g); }
+    let fuera = !rect(o.x, o.y, w, h).contiene(mo) && !tac;
+    if fuera && (m.entrada.boton_pulsado(Boton::Izquierdo) || m.entrada.boton_pulsado(Boton::Derecho)) { if let Some((q, n)) = a.partida.bolsa.cursor.take() { let k = if m.entrada.boton_pulsado(Boton::Derecho) { 1 } else { n }; if n > k { a.partida.bolsa.cursor = Some((q, n - k)); } a.partida.tirar_adelante(q, k); m.audio.tocar(&a.son.soltar, Bus::Interfaz, 0.5, 1.0); } }
     let escribe = m.interfaz.escribiendo();
     if cerrar || m.entrada.pulsada(Tecla::Escape) || (!escribe && a.op.teclas.pulsada(&m.entrada, crate::teclas::Accion::Inventario)) {
-        if let Some((q, n)) = a.partida.bolsa.cursor.take() { if !libre { let r = a.partida.bolsa.agregar(q, n); if r > 0 { a.partida.bolsa.cursor = Some((q, r)); } } }
+        if let Some((q, n)) = a.partida.bolsa.cursor.take() { if !libre { let r = a.partida.bolsa.agregar(q, n); if r > 0 { a.partida.tirar_adelante(q, r); } } }
         m.interfaz.soltar_foco();
         a.partida.cerrar_cofre();
         a.pantalla = Pantalla::Jugando;
@@ -610,7 +605,8 @@ pub fn inventario(a: &mut App, m: &mut Motor) {
 pub fn pausa(a: &mut App, m: &mut Motor) {
     velo(m, 0.5);
     let t = m.pintor.tamano();
-    let alto = if a.partida.libre { 432.0 } else { 340.0 };
+    let sup = a.partida.modo == Modo::Supervivencia;
+    let alto = if a.partida.libre { 432.0 } else if sup { 386.0 } else { 340.0 };
     let r = rect(t.x / 2.0 - 180.0, t.y / 2.0 - alto / 2.0, 360.0, alto);
     let esc = m.entrada.pulsada(Tecla::Escape) || m.entrada.mando().pulsado(BotonMando::Inicio);
     let mut u = m.ui();
@@ -626,6 +622,12 @@ pub fn pausa(a: &mut App, m: &mut Motor) {
         let f = a.partida.clima.fijo;
         if u.boton(&format!("Tiempo: {}", match f { P::Auto => "cambia solo", P::Despejado => "despejado", P::Lluvia => "lluvia o nieve", P::Tormenta => "tormenta" }), rect(r.x + 30.0, r.y + 330.0, 300.0, 38.0), Estilo::Normal) { a.partida.clima.fijo = match f { P::Auto => P::Despejado, P::Despejado => P::Lluvia, P::Lluvia => P::Tormenta, P::Tormenta => P::Auto }; } }
     let mut abre = false;
+    if sup {
+        use crate::vida::Dificultad as D; let d = a.partida.dif;
+        // en Hardcore no hay vuelta atrás, y en un servidor la elige quien administra
+        if d == D::Hardcore || conectado { u.etiqueta(&format!("Dificultad: {}", d.nombre()), v2(t.x / 2.0, r.y + 344.0), 9.4, Alinear::Centro); }
+        else if u.boton(&format!("Dificultad: {}", d.nombre()), rect(r.x + 30.0, r.y + 330.0, 300.0, 38.0), Estilo::Normal) { a.partida.dif = match d { D::Pacifico => D::Facil, D::Facil => D::Normal, D::Normal => D::Dificil, _ => D::Pacifico }; }
+    }
     if conectado {
         u.etiqueta(&match &a.servidor { Some(s) => format!("Abierto en {}:{}", crate::servidor::mi_ip().map_or("esta red".into(), |i| i.to_string()), s.puerto), None => format!("Conectado a {}", a.partida.nombre) }, v2(t.x / 2.0, r.y + 296.0), 9.4, Alinear::Centro);
     } else if !a.partida.libre { u.etiqueta("La partida se guarda sola cada minuto", v2(t.x / 2.0, r.y + 312.0), 8.8, Alinear::Centro); }
@@ -636,7 +638,7 @@ pub fn pausa(a: &mut App, m: &mut Motor) {
 pub fn opciones(a: &mut App, m: &mut Motor) {
     velo(m, 0.5);
     let t = m.pintor.tamano();
-    let r = rect(t.x / 2.0 - 350.0, t.y / 2.0 - 235.0, 700.0, 470.0);
+    let r = rect(t.x / 2.0 - 350.0, t.y / 2.0 - 247.0, 700.0, 494.0);
     let esc = m.entrada.pulsada(Tecla::Escape);
     let nivel = m.rendimiento.nivel;
     let mut o = a.op.clone();
@@ -664,7 +666,10 @@ pub fn opciones(a: &mut App, m: &mut Motor) {
     c |= u.deslizador("Efectos y ambiente", rect(x2, r.y + 194.0, w, 36.0), &mut o.efectos, 0.0, 1.0, 0.05, pc);
     c |= u.deslizador("Sensibilidad al mirar", rect(x2, r.y + 242.0, w, 36.0), &mut o.sens, 0.1, 3.0, 0.05, pc);
     if tac { c |= u.deslizador("Tamaño de los botones", rect(x2, r.y + 290.0, w, 36.0), &mut o.botones, 0.8, 1.3, 0.05, pc); c |= u.interruptor("Modo zurdo", rect(x2, r.y + 352.0, w, 28.0), &mut o.zurdo); } else { c |= u.interruptor("Balanceo al caminar", rect(x2, r.y + 298.0, w, 28.0), &mut o.balanceo); }
-    let listo = u.boton("Listo", rect(r.x + 32.0, r.abajo() - 74.0, 636.0, 46.0), Estilo::Principal) || esc;
+    u.etiqueta("Supervivencia", v2(x1, r.y + 398.0), 9.0, Alinear::Izquierda);
+    c |= u.interruptor("Indicaciones del camino", rect(x1 + 112.0, r.y + 389.0, 214.0, 28.0), &mut o.indicaciones);
+    c |= u.interruptor("Conservar la bolsa al morir", rect(x2, r.y + 389.0, w, 28.0), &mut o.conserva);
+    let listo = u.boton("Listo", rect(r.x + 32.0, r.abajo() - 62.0, 636.0, 42.0), Estilo::Principal) || esc;
     a.op = o;
     if c { let op = a.op.clone(); op.aplicar(m); }
     if ir { a.form.espero = None; a.pantalla = Pantalla::Controles; }
@@ -734,7 +739,7 @@ pub fn info(a: &App, m: &mut Motor) {
         format!("{:.0}k triángulos · {} llamadas de dibujo", a.dib.cuenta.0 as f32 / 1000.0, a.dib.cuenta.1),
         format!("{c} columnas cargadas · radio {}", p.mundo.radio),
         format!("{:.0} MB en mallas · {pend} tareas en espera", b as f32 / 1e6),
-        format!("{personas} vecinos · {bichos} animales · {} chispas", p.chispas.len()),
+        format!("{personas} vecinos · {bichos} animales · {} chispas", p.chispas.v.len()),
         format!("Calidad {} · nivel {:.1} de 10", if a.op.auto { "automática" } else { "manual" }, m.rendimiento.nivel * 10.0),
         format!("Sombras {} · suavizado {}", if a.op.sombras { "sí" } else { "no" }, if a.op.suavizar { "sí" } else { "no" }),
         format!("{} núcleos · {}", std::thread::available_parallelism().map_or(1, |n| n.get()), std::env::consts::OS),

@@ -4,7 +4,8 @@ use puelche::prelude::*;
 
 /// Lo que el jugador quiere hacer en este cuadro, venga del teclado o de los dedos.
 #[derive(Default, Clone, Copy, Debug)]
-pub struct Mando { pub chat: bool, pub lado: f32, pub frente: f32, pub salto: bool, pub salto_nuevo: bool, pub abajo: bool, pub correr: bool, pub volar: bool, pub mira: Vec2, pub romper: bool, pub romper_nuevo: bool, pub colocar: bool, pub colocar_nuevo: bool, pub tomar: bool, pub casilla: Option<usize>, pub inventario: bool, pub pausa: bool, pub vista: bool, pub vuelo_libre: bool, /// Dónde se está tocando el mundo, de -1 a 1 desde el centro.
+pub struct Mando { pub chat: bool, pub lado: f32, pub frente: f32, pub salto: bool, pub salto_nuevo: bool, pub abajo: bool, pub correr: bool, pub volar: bool, pub mira: Vec2, pub romper: bool, pub romper_nuevo: bool, pub colocar: bool, pub colocar_nuevo: bool, pub tomar: bool, pub casilla: Option<usize>, pub inventario: bool, pub pausa: bool, pub vista: bool, pub vuelo_libre: bool, /// Soltar uno, o todo lo que hay en la mano.
+    pub soltar: bool, pub soltar_todo: bool, /// Dónde se está tocando el mundo, de -1 a 1 desde el centro.
     pub punto: Option<Vec2> }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -56,7 +57,7 @@ pub fn de_mando(p: &puelche::entrada::Mando, corre: &mut bool, sens: f32, dt: f3
     let g = p.der * p.der.largo();
     let paso = (p.pulsado(R1) || p.pulsado(Derecha)) as i32 - (p.pulsado(L1) || p.pulsado(Izquierda)) as i32;
     Mando { lado: p.izq.x, frente: p.izq.y, salto: p.baja(A), salto_nuevo: p.pulsado(A), abajo: p.baja(B), correr: *corre, volar: p.pulsado(Arriba), mira: v2(g.x * 3.4, -g.y * 2.3) * (sens * dt),
-        romper: p.baja(R2), romper_nuevo: p.pulsado(R2), colocar: p.baja(L2), colocar_nuevo: p.pulsado(L2), tomar: p.pulsado(X), vista: p.pulsado(R3), casilla: (paso != 0).then(|| (mano as i32 + paso).rem_euclid(9) as usize), ..Default::default() }
+        romper: p.baja(R2), romper_nuevo: p.pulsado(R2), colocar: p.baja(L2), colocar_nuevo: p.pulsado(L2), tomar: p.pulsado(X), vista: p.pulsado(R3), soltar: p.pulsado(Abajo), casilla: (paso != 0).then(|| (mano as i32 + paso).rem_euclid(9) as usize), ..Default::default() }
 }
 impl Mando {
     /// Junta dos formas de jugar a la vez: nada impide usar mando y teclado.
@@ -64,7 +65,7 @@ impl Mando {
         let s = self;
         Mando { lado: (s.lado + o.lado).clamp(-1.0, 1.0), frente: (s.frente + o.frente).clamp(-1.0, 1.0), salto: s.salto || o.salto, salto_nuevo: s.salto_nuevo || o.salto_nuevo, abajo: s.abajo || o.abajo, correr: s.correr || o.correr, volar: s.volar || o.volar, vuelo_libre: s.vuelo_libre || o.vuelo_libre,
             mira: s.mira + o.mira, romper: s.romper || o.romper, romper_nuevo: s.romper_nuevo || o.romper_nuevo, colocar: s.colocar || o.colocar, colocar_nuevo: s.colocar_nuevo || o.colocar_nuevo, tomar: s.tomar || o.tomar,
-            casilla: o.casilla.or(s.casilla), inventario: s.inventario || o.inventario, pausa: s.pausa || o.pausa, vista: s.vista || o.vista, chat: s.chat || o.chat, punto: s.punto }
+            casilla: o.casilla.or(s.casilla), inventario: s.inventario || o.inventario, pausa: s.pausa || o.pausa, vista: s.vista || o.vista, soltar: s.soltar || o.soltar, soltar_todo: s.soltar_todo || o.soltar_todo, chat: s.chat || o.chat, punto: s.punto }
     }
 }
 impl Tactil {
@@ -104,6 +105,8 @@ impl Tactil {
             }
             let Some(i) = self.dedos.iter().position(|q| q.0 == d.id) else { continue };
             match self.dedos[i].1 {
+                // dejar el dedo sobre una casilla suelta lo que tiene, como en Bedrock
+                Uso::Casilla(k) => if d.edad > 0.6 && !d.soltado && (p - self.dedos[i].2).largo() < 26.0 { m.casilla = Some(k); m.soltar_todo = true; self.dedos[i].1 = Uso::Camara; },
                 Uso::Palanca => if let Some((base, pos)) = &mut self.palanca {
                     *pos = p;
                     let v = *pos - *base;

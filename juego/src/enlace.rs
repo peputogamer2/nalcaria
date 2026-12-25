@@ -1,75 +1,45 @@
 //! El lado del jugador en multijugador: conectarse, buscar servidores y mantener la partida al día.
 use crate::{bloques::*, enemigos::*, fauna::*, genera::ALTO, guardado::Ficha, inventario::*, muebles, partida::{Modo, Partida}, protocolo::*, servidor::cofre_de, sonidos::Sonidos};
 use puelche::prelude::*;
-use std::{collections::HashMap, net::*, sync::mpsc::*, time::{Duration, Instant}};
+use std::{collections::HashMap, net::SocketAddr, time::Instant};
 
-pub struct Enlace { tx: Sender<Vec<u8>>, rx: Receiver<Dice>, flujo: TcpStream, pub id: u32, pub servidor: String, pub gente: Vec<(u32, String)>, pub chat: std::collections::VecDeque<(String, f32)>, copia: HashMap<[i32; 3], [Pila; COFRE]>, reloj_yo: f32, reloj_ficha: f32, reloj_cofres: f32, pub cortado: Option<String>, pub radio: i32, version: u32, /// Dónde aparecer al entrar a la otra dimensión.
+pub struct Enlace { c: Conexion<Dice>, pub id: u32, pub servidor: String, pub gente: Vec<(u32, String)>, pub chat: std::collections::VecDeque<(String, f32)>, copia: HashMap<[i32; 3], [Pila; COFRE]>, reloj_yo: f32, reloj_ficha: f32, reloj_cofres: f32, pub cortado: Option<String>, pub radio: i32, version: u32, /// Dónde aparecer al entrar a la otra dimensión.
     pub destino: Option<Vec3>, pub pvp: bool, despierta: bool, avisa_sueno: bool }
-pub struct Bienvenida { semilla: u64, version: u32, modo: Modo, ficha: String, hora: f32, reloj: f32 }
+pub struct Bienvenida { semilla: u64, version: u32, modo: Modo, ficha: String, hora: f32, reloj: f32, dif: u8 }
 /// Se conecta a `dir` («nombre», «1.2.3.4» o con «:puerto»). Demora: va en otro hilo.
 pub fn conectar(dir: &str, nombre: &str, llave: u64, clave: &str) -> Result<(Enlace, Bienvenida), String> {
-    let dir = dir.trim();
-    let d = if dir.rsplit_once(':').is_some_and(|(_, p)| p.parse::<u16>().is_ok()) { dir.to_string() } else { format!("{dir}:{PUERTO}") };
-    let v: Vec<SocketAddr> = d.to_socket_addrs().map_err(|_| format!("No encuentro «{dir}». Revisa la dirección"))?.collect();
-    let mut s = v.iter().find_map(|a| TcpStream::connect_timeout(a, Duration::from_secs(6)).ok()).ok_or_else(|| format!("Nadie contesta en {d}. ¿Está abierto el servidor?"))?;
-    let _ = s.set_nodelay(true); let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
-    let e = |_| "Se cortó la conexión".to_string();
-    mandar(&mut s, &Pide::Hola { protocolo: PROTOCOLO, nombre: nombre.into(), llave, clave: clave.into() }.bytes()).map_err(e)?;
-    let (id, b, servidor, radio, pvp) = match Dice::leer(&recibir(&mut s, 1 << 20).map_err(e)?) {
-        Some(Dice::Bienvenido { id, semilla, version, modo, radio, nombre, ficha, hora, reloj, pvp }) => { let mut f = Ficha::default(); f.poner("modo", modo); (id, Bienvenida { semilla, version, modo: Modo::de(&f), ficha, hora, reloj }, nombre, radio as i32, pvp) }
-        Some(Dice::Adios { t }) => return Err(t),
+    let (d, c) = Conexion::abrir(dir, PUERTO, &Pide::Hola { protocolo: PROTOCOLO, nombre: nombre.into(), llave, clave: clave.into() })?;
+    let (id, b, servidor, radio, pvp) = match d {
+        Dice::Bienvenido { id, semilla, version, modo, radio, nombre, ficha, hora, reloj, pvp, dif } => { let mut f = Ficha::default(); f.poner("modo", modo); (id, Bienvenida { semilla, version, modo: Modo::de(&f), ficha, hora, reloj, dif }, nombre, radio as i32, pvp) }
+        Dice::Adios { t } => return Err(t),
         _ => return Err("Ahí no hay un servidor de Nalcaria".into()),
     };
-    let _ = s.set_read_timeout(Some(Duration::from_secs(30))); let _ = s.set_write_timeout(Some(Duration::from_secs(12)));
-    let (mut r, mut w) = (s.try_clone().map_err(e)?, s.try_clone().map_err(e)?);
-    let (tx, srx) = channel::<Vec<u8>>();
-    let (rtx, rx) = channel();
-    std::thread::spawn(move || { for b in srx { if mandar(&mut w, &b).is_err() { break; } } let _ = w.shutdown(Shutdown::Both); });
-    std::thread::spawn(move || { while let Ok(b) = recibir(&mut r, 1 << 20) { let Some(m) = Dice::leer(&b) else { break }; if rtx.send(m).is_err() { return; } } let _ = rtx.send(Dice::Adios { t: "Se perdió la conexión con el servidor".into() }); });
-    Ok((Enlace { tx, rx, flujo: s, id, servidor, gente: vec![], chat: Default::default(), copia: HashMap::new(), reloj_yo: 0.0, reloj_ficha: 5.0, reloj_cofres: 0.0, cortado: None, radio, version: b.version, destino: None, pvp, despierta: false, avisa_sueno: false }, b))
+    Ok((Enlace { c, id, servidor, gente: vec![], chat: Default::default(), copia: HashMap::new(), reloj_yo: 0.0, reloj_ficha: 5.0, reloj_cofres: 0.0, cortado: None, radio, version: b.version, destino: None, pvp, despierta: false, avisa_sueno: false }, b))
 }
 impl Enlace {
-    pub fn pide(&self, m: Pide) { let _ = self.tx.send(m.bytes()); }
+    pub fn pide(&self, m: Pide) { self.c.mandar(&m); }
     pub fn nombre(&self, id: u32) -> &str { self.gente.iter().find(|g| g.0 == id).map_or("", |g| &g.1) }
     pub fn anota(&mut self, t: String) { self.chat.push_back((t, 0.0)); if self.chat.len() > 60 { self.chat.pop_front(); } }
 }
-// al soltar el envío, el hilo termina de mandar lo pendiente y recién ahí cierra
-impl Drop for Enlace { fn drop(&mut self) { self.pide(Pide::Chao { }); let _ = self.flujo.shutdown(Shutdown::Read); } }
+impl Drop for Enlace { fn drop(&mut self) { self.pide(Pide::Chao { }); } }
 
 /// Servidor encontrado en la red o guardado en la lista.
 #[derive(Clone, Debug, Default)]
 pub struct Visto { pub dir: String, pub nombre: String, pub hay: u32, pub max: u32, pub clave: bool, pub modo: String, pub mismo: bool, pub ms: f32, pub hace: f32, pub local: bool }
 /// Pregunta por servidores en la red de la casa y a los guardados.
-pub struct Buscador { u: Option<UdpSocket>, pub vistos: Vec<Visto>, reloj: f32, enviado: Instant, guardados: Vec<(String, Receiver<Option<SocketAddr>>, Option<SocketAddr>)> }
-impl Default for Buscador { fn default() -> Self { Buscador { u: None, vistos: vec![], reloj: 0.0, enviado: Instant::now(), guardados: vec![] } } }
+pub struct Buscador { radar: Radar, pub vistos: Vec<Visto> }
+impl Default for Buscador { fn default() -> Self { Buscador { radar: Radar::nuevo(SELLO, PUERTO), vistos: vec![] } } }
 impl Buscador {
-    pub fn seguir(&mut self, v: &[String]) {
-        self.guardados = v.iter().map(|d| { let (tx, rx) = channel(); let q = if d.rsplit_once(':').is_some_and(|(_, p)| p.parse::<u16>().is_ok()) { d.clone() } else { format!("{d}:{PUERTO}") }; std::thread::spawn(move || { let _ = tx.send(q.to_socket_addrs().ok().and_then(|mut v| v.find(|a| a.is_ipv4()))); }); (d.clone(), rx, None) }).collect();
-        self.reloj = 0.0; self.vistos.clear();
-    }
+    pub fn seguir(&mut self, v: &[String]) { self.radar.seguir(v); self.vistos.clear(); }
     pub fn mirar(&mut self, dt: f32) {
-        if self.u.is_none() { self.u = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok().filter(|u| u.set_broadcast(true).is_ok() && u.set_nonblocking(true).is_ok()); }
-        let Some(u) = &self.u else { return };
         for v in &mut self.vistos { v.hace += dt; }
         self.vistos.retain(|v| v.hace < 7.0);
-        for g in &mut self.guardados { if g.2.is_none() { if let Ok(a) = g.1.try_recv() { g.2 = a; } } }
-        self.reloj -= dt;
-        if self.reloj < 0.0 {
-            self.reloj = 2.0; self.enviado = Instant::now();
-            let mut b = [0u8; 128]; b[..9].copy_from_slice(b"NALCARIA?");
-            let _ = u.send_to(&b, (Ipv4Addr::BROADCAST, PUERTO)); let _ = u.send_to(&b, (Ipv4Addr::LOCALHOST, PUERTO));
-            if let Some(i) = crate::servidor::mi_ip() { let o = i.octets(); let _ = u.send_to(&b, (Ipv4Addr::new(o[0], o[1], o[2], 255), PUERTO)); }
-            for g in &self.guardados { if let Some(a) = g.2 { let _ = u.send_to(&b, a); } }
-        }
-        let mut b = [0u8; 256];
-        for _ in 0..40 { let Ok((n, de)) = u.recv_from(&mut b) else { break };
-            let Ok(t) = std::str::from_utf8(&b[..n]) else { continue };
-            let Some(t) = t.strip_prefix("NALCARIA!") else { continue };
-            let p: Vec<&str> = t.splitn(6, '|').collect(); if p.len() < 6 { continue; }
-            let guardado = self.guardados.iter().find(|g| g.2 == Some(de)).map(|g| g.0.clone());
+        for e in self.radar.mirar(dt) {
+            let de: SocketAddr = e.de;
+            let p: Vec<&str> = e.ficha.splitn(6, '|').collect(); if p.len() < 6 { continue; }
             // el mismo servidor contesta por la red y por este equipo: basta con uno
             if de.ip().is_loopback() && self.vistos.iter().any(|v| v.local && v.nombre == p[5] && !v.dir.starts_with("127.")) { continue; }
-            let v = Visto { local: guardado.is_none(), dir: guardado.unwrap_or(if de.port() == PUERTO { de.ip().to_string() } else { de.to_string() }), nombre: p[5].chars().filter(|c| !c.is_control()).collect(), hay: p[1].parse().unwrap_or(0), max: p[2].parse().unwrap_or(0), clave: p[3] == "1", modo: p[4].into(), mismo: p[0].parse() == Ok(PROTOCOLO), ms: self.enviado.elapsed().as_secs_f32() * 1000.0, hace: 0.0 };
+            let v = Visto { local: e.guardado.is_none(), dir: e.guardado.unwrap_or(if de.port() == PUERTO { de.ip().to_string() } else { de.to_string() }), nombre: p[5].chars().filter(|c| !c.is_control()).collect(), hay: p[1].parse().unwrap_or(0), max: p[2].parse().unwrap_or(0), clave: p[3] == "1", modo: p[4].into(), mismo: p[0].parse() == Ok(PROTOCOLO), ms: e.ms, hace: 0.0 };
             if !de.ip().is_loopback() { self.vistos.retain(|o| !(o.dir.starts_with("127.") && o.nombre == v.nombre)); }
             if self.vistos.len() < 60 { match self.vistos.iter_mut().find(|o| o.dir == v.dir) { Some(o) => *o = v, None => self.vistos.push(v) } }
         }
@@ -79,7 +49,7 @@ impl Partida {
     /// Partida que vive en un servidor.
     pub fn conectada(e: Enlace, b: Bienvenida) -> Partida {
         let mut p = Partida::con_version(None, e.servidor.clone(), b.semilla, b.modo, b.version);
-        p.hora = b.hora;
+        p.hora = b.hora; p.dif = crate::vida::Dificultad::de(b.dif);
         let f = Ficha::de_texto(&b.ficha);
         let dim: u32 = f.num("dimension", 0);
         p.remota = Some(Box::new(e));
@@ -100,7 +70,7 @@ impl Partida {
         let t0 = Instant::now();
         while t0.elapsed().as_micros() < 5000 {
             let Some(r) = &mut self.remota else { return };
-            let Ok(d) = r.rx.try_recv() else { break };
+            let d = match r.c.llega() { Llega::Mensaje(d) => d, Llega::Nada => break, Llega::Cortada => { if r.cortado.is_none() { r.cortado = Some("Se perdió la conexión con el servidor".into()); } return; } };
             match d {
                 Dice::Bienvenido { .. } => {}
                 Dice::Adios { t } => { if r.cortado.is_none() { r.pide(Pide::Ficha { t: String::new() }); r.cortado = Some(t); } return; }
@@ -133,6 +103,20 @@ impl Partida {
                     if sube { self.llego(dim); }
                 }
                 Dice::Explota { p, fuerza } => if p.largo() < 3e7 { self.mundo.estallar(p, fuerza.clamp(0.0, 60.0)); },
+                Dice::Objetos { v } => {
+                    let o = &mut self.objetos.v;
+                    o.retain(|o| v.iter().any(|d| d.id == o.id));
+                    for d in v { if !muebles::existe(d.b) { continue; } match o.iter_mut().find(|o| o.id == d.id) {
+                        Some(o) => { let q = d.p - o.s.caja.pies; o.s.caja.pies += if q.largo() > 2.0 { q } else { q * 0.3 }; o.s.v = d.v; o.n = d.n; o.s.suelo = false; }
+                        None => o.push(crate::objetos::Objeto { id: d.id, b: d.b, n: d.n, s: Suelto::nuevo(d.p, d.v), espera: 0.0, luz: (1.0, 0.0) }),
+                    } }
+                }
+                Dice::Toma { id, b, n } => if muebles::existe(b) {
+                    if let Some(i) = self.objetos.v.iter().position(|o| o.id == id) { let o = self.objetos.v.remove(i); self.objetos.vuelan.push((b, o.s.caja.pies + v3(0.0, 0.2, 0.0), 0.0)); }
+                    let r = if self.libre { 0 } else { self.bolsa.agregar(b, n) }; let t = self.azar.entre(0.9, 1.5); m.audio.tocar(&son.recoger, Bus::Efectos, 0.35, t);
+                    if r > 0 { self.tirar_adelante(b, r); }
+                }
+                Dice::Dificultad { n } => self.dif = crate::vida::Dificultad::de(n),
                 Dice::Amanece { } => r.despierta = true,
             }
         }

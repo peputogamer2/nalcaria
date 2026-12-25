@@ -57,11 +57,14 @@ impl Jugador {
         let lado = v3(self.giro.cos(), 0.0, self.giro.sin());
         let mut d = frente * o.frente + lado * o.lado;
         if d.largo() > 1.0 { d = d.unitario(); }
+        // nadar de verdad: con la cabeza bajo el agua y corriendo se avanza hacia donde se mira
+        let bucea = self.ojos_en_agua && self.corre && !self.vuela; let en_red = leer(p + v3(0.0, 0.2, 0.0)) == TELARANA || leer(p + v3(0.0, 1.0, 0.0)) == TELARANA;
         // Volar hacia donde se mira: para subir basta mirar arriba y avanzar.
         let mira_y = if o.vuelo_libre && self.vuela && self.inc.abs() > 0.2 { self.inc.sin() * o.frente } else { 0.0 };
-        let vel = if self.vuela { self.velocidad_vuelo * if self.corre { 2.0 } else { 1.0 } } else if self.en_lava { 0.9 } else if self.en_agua { if self.corre { 3.9 } else { 2.4 } } else if self.agachado { 1.295 } else if self.corre { 5.612 } else { 4.317 };
+        let vel = if self.vuela { self.velocidad_vuelo * if self.corre { 2.0 } else { 1.0 } } else if en_red { 0.65 } else if self.en_lava { 0.9 } else if self.en_agua { if bucea { 5.6 * self.inc.cos() } else if self.corre { 2.6 } else { 2.0 } } else if self.agachado { 1.295 } else if self.corre { 5.612 } else { 4.317 };
+        let hielo = self.suelo && matches!(leer(p - v3(0.0, 0.2, 0.0)), HIELO | HIELO_AZUL);
         // En el suelo se responde al instante; en el aire se conserva el impulso y solo se corrige.
-        let agarre = if self.vuela { if d.largo() > 0.05 { 6.0 } else { 9.0 } } else if self.en_agua || self.en_lava { 5.0 } else if self.suelo { 12.1 } else { 1.9 };
+        let agarre = if self.vuela { if d.largo() > 0.05 { 6.0 } else { 9.0 } } else if self.en_agua || self.en_lava { 4.5 } else if hielo { 2.3 } else if self.suelo { 12.1 } else { 1.9 };
         let k = 1.0 - (-agarre * dt).exp();
         self.v.x += (d.x * vel - self.v.x) * k;
         self.v.z += (d.z * vel - self.v.z) * k;
@@ -74,9 +77,10 @@ impl Jugador {
             self.v.y += (y - self.v.y) * (1.0 - (-8.0 * dt).exp());
         } else if self.en_agua || self.en_lava {
             let f = if self.en_lava { 0.45 } else { 1.0 };
-            let y = if o.salto { 3.6 } else if o.abajo { -3.6 } else { -0.9 } * f;
+            let y = if bucea { self.inc.sin() * 5.6 + o.salto as i32 as f32 * 2.0 } else if o.salto { 2.8 } else if o.abajo { -3.0 } else { -1.0 } * f;
             self.v.y += (y - self.v.y) * (1.0 - (-4.0 * dt).exp());
         } else {
+            if en_red && self.v.y < -1.0 { self.v.y = -1.0; }
             self.v.y = ((self.v.y - 32.0 * dt) * (-0.4 * dt).exp()).max(-60.0);
             if (o.salto && self.suelo) || (self.quiere_salto > 0.0 && self.borde > 0.0) {
                 self.v.y = SALTO; self.suelo = false; self.borde = 0.0; self.quiere_salto = 0.0;
@@ -93,7 +97,7 @@ impl Jugador {
         }
         // escala de mano: se sube avanzando o saltando, y se baja despacio
         let trepa = !self.vuela && [0.1, 0.9].iter().any(|h| crate::muebles::es(leer(self.caja.pies + v3(0.0, *h, 0.0)), crate::muebles::F::Escala));
-        if trepa { let y = if o.salto || o.frente > 0.1 { 3.2 } else if self.agachado { 0.0 } else { -2.6 }; self.v.y = if y > 0.0 { y } else { self.v.y.max(y) }; delta.y = self.v.y * dt; }
+        if trepa { let y = if o.salto || o.frente > 0.1 { 2.35 } else if self.agachado { 0.0 } else { -3.0 }; self.v.y = if y > 0.0 { y } else { self.v.y.max(y) }; delta.y = self.v.y * dt; }
         let mut sv = std::mem::take(&mut self.solidos);
         let c = self.caja.mover_entre(delta, if self.vuela { 0.0 } else { 0.6 }, self.suelo, &mut sv, |a, b, v| m.solidos(a, b, v));
         self.solidos = sv;

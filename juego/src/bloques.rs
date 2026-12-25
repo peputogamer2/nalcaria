@@ -227,6 +227,11 @@ bloques! {
     TRONADURA_CHUQUI "Tronadura de Chuqui" TronaduraChuqui TronaduraChuqui TronaduraChuqui Cubo 0 0.3 Metal Construccion false;
     FURIA_CHERUFE "Furia del Cherufe" FuriaCherufe FuriaCherufe FuriaCherufe Cubo 11 0.8 Metal Construccion false;
     CHISPERO "Chispero" Chispero Chispero Chispero Planta 0 0.0 Metal Herramientas false;
+    CHORIPAN "Choripán" Choripan Choripan Choripan Planta 0 0.0 Hojas Comida false;
+    LONGANIZA "Longaniza" Longaniza Longaniza Longaniza Planta 0 0.0 Hojas Comida false;
+    LONGANIZA_ASADA "Longaniza asada" LonganizaAsada LonganizaAsada LonganizaAsada Planta 0 0.0 Hojas Comida false;
+    SEMILLAS "Semillas de trigo" Semillas Semillas Semillas Planta 0 0.0 Hojas Comida false;
+    SURCO "Tierra arada" Surco Tierra Tierra Cubo 0 0.6 Tierra Terreno false;
 }
 /// Una ficha por tipo: primero los bloques comunes y luego cada familia de muebles con sus materiales.
 static DEFS: LazyLock<Vec<Def>> = LazyLock::new(|| (0..TIPOS as Bloque).map(|b| {

@@ -1,3 +1,22 @@
+# 0.7.0
+- Llegó el choripán: marraqueta, longaniza asada y pebre. Es la mejor comida del juego
+- Todas las texturas rehechas: baldosa hidráulica, maderas, piedras, hojas, techos, comidas, herramientas y plantas
+- Animales y personas con pelaje, plumas, lana y ropa
+- Al matar un animal o enemigo, lo que suelta queda girando en el suelo y lo recoges al pasar
+- Suelta lo que llevas con Q (Ctrl+Q la pila entera), arrastrándolo fuera de la bolsa o manteniendo el dedo sobre la casilla
+- Mano y objetos en primera persona, con animaciones al pegar, cambiar, colocar y comer
+- Hambre y vida con las reglas de Minecraft: la comida dura harto más y la vida se recupera sola si estás satisfecho
+- Dificultades: Pacífico, Fácil, Normal, Difícil y Hardcore, con una sola vida
+- Nado, escalas, hielo y telarañas con velocidades de Minecraft
+- Pueblos tan separados como las aldeas de Minecraft, solo en mundos nuevos
+- Baúles, barriles y roperos con cosas según la zona, y pirquenes abandonados bajo tierra
+- Semillas y tierra arada con la echona: cosecha y vuelve a plantar
+- Sonidos grabados de verdad para pasos, golpes, animales, puertas, lluvia, truenos, mar, fuego y cuevas
+- Música nueva: once temas propios de piano, cuerdas y cajita de música, y ocho grabados que regalaron sus autores
+- Cielo nocturno sin líneas ni cuadrados
+- Opciones para apagar las indicaciones de supervivencia y para conservar la bolsa al morir
+- La app de servidores permite elegir la dificultad
+
 # 0.6.0
 - Multijugador: juega en la red de tu casa con «Abrir a la red» en la pausa, o entra a cualquier servidor por su dirección.
 - App para hostear: se abre desde el launcher, con ajustes, clave, lista de jugadores y órdenes. También hay versión sin ventana para un servidor Linux arrendado.

@@ -1,0 +1,65 @@
+# Sonidos y música de terceros
+
+Todos son CC0 (dominio público) y vienen de Freesound, encontrados con Openverse. No piden crédito, pero igual va: gracias.
+
+- «Foot_grass_4.wav», de mitchanary — https://freesound.org/s/505139/
+- «snd_footsteps_grass.wav», de drowsyprincess — https://freesound.org/s/463854/
+- «GravelFootstep003.wav», de loscolt890 — https://freesound.org/s/443276/
+- «Footsteps, Solid Wood, Female Socks, Jumping.wav», de SpliceSound — https://freesound.org/s/148796/
+- «WoodType_1_Footstep_MensDressShoe_.wav», de monte32 — https://freesound.org/s/405115/
+- «Steps_Fine_Snow_Or_Sand_Strong_29», de BlondPanda — https://freesound.org/s/778568/
+- «Footstep in the snow_02 [RAW]», de cabled_mess — https://freesound.org/s/384422/
+- «SnowSteps.wav», de edschaefer — https://freesound.org/s/380041/
+- «sandwalking_step1.wav», de BranndyBottle — https://freesound.org/s/464699/
+- «sand_footsteps», de RNAn_SoundDesign — https://freesound.org/s/725875/
+- «dig.wav», de zepurple — https://freesound.org/s/540264/
+- «Digging in wet course sand (2)», de f3bbbo — https://freesound.org/s/651293/
+- «shoveling-dirt», de JeffPearson — https://freesound.org/s/849840/
+- «Stone hit», de CamoMano — https://freesound.org/s/431019/
+- «Pickaxe3», de NoisyRedFox — https://freesound.org/s/760567/
+- «stonehit3.wav», de aerror — https://freesound.org/s/350748/
+- «Chopping wood 01», de micahlg — https://freesound.org/s/421928/
+- «Chopping wood 02», de micahlg — https://freesound.org/s/421929/
+- «Chop.ogg», de egomassive — https://freesound.org/s/536736/
+- «Breaking Glass 1», de Za-Games — https://freesound.org/s/540450/
+- «Glass Smash 3», de magnuswaker — https://freesound.org/s/528260/
+- «door_open.mp3», de Cepagrave — https://freesound.org/s/476911/
+- «door wood old open hall echo.flac», de kyles — https://freesound.org/s/637493/
+- «Cow - Moo 1 - 96kHz.wav», de JarredGibb — https://freesound.org/s/233130/
+- «Cow - Moo 4 - 96kHz.wav», de JarredGibb — https://freesound.org/s/233127/
+- «Cow - Moo 2 - 96kHz.wav», de JarredGibb — https://freesound.org/s/233129/
+- «Ewe baa», de satoristudios3 — https://freesound.org/s/677221/
+- «sheep 3.mp3», de esperar — https://freesound.org/s/171149/
+- «Ewe Shetland Sheep», de satoristudios3 — https://freesound.org/s/692896/
+- «Chicken clucking 2», de MBPL — https://freesound.org/s/668804/
+- «Chicken», de D4XX — https://freesound.org/s/607245/
+- «chicken sound - clucking.wav», de chanyatenn — https://freesound.org/s/424076/
+- «Pig - Grunt 3 - 96kHz.wav», de JarredGibb — https://freesound.org/s/233171/
+- «Pig - Grunt 4 - 96kHz.wav», de JarredGibb — https://freesound.org/s/233172/
+- «Pig - Grunt 2 - 96kHz.wav», de JarredGibb — https://freesound.org/s/233170/
+- «Single bark of a dog», de exe2be — https://freesound.org/s/535457/
+- «Dog bark 2», de Sadiquecat — https://freesound.org/s/850823/
+- «female cat short meoow», de Lupsi — https://freesound.org/s/448018/
+- «catmeow1», de Yoyodaman234 — https://freesound.org/s/156643/
+- «Crunch», de dev9998 — https://freesound.org/s/719966/
+- «Bite 2.wav», de HenKonen — https://freesound.org/s/682095/
+- «Apple Bite», de phatcorns — https://freesound.org/s/250106/
+- «thunder4.wav», de BeroundSound — https://freesound.org/s/693877/
+- «Thunder.wav», de Stumber — https://freesound.org/s/348076/
+- «Heavy_Rain_Loop.wav», de Rubaoliva — https://freesound.org/s/624645/
+- «Crackling Flames (loop)», de NickTayloe — https://freesound.org/s/813328/
+- «crickets_chirping.wav», de C-V — https://freesound.org/s/521129/
+- «Ocean gentle waves on beach fizzing bubbles.wav», de jackmichaelking — https://freesound.org/s/517945/
+- «Dripping water», de Electroviolence — https://freesound.org/s/234554/
+- «Small Puddle Splash», de Robo9418 — https://freesound.org/s/841834/
+- «Rock splash», de KalanaJ — https://freesound.org/s/763619/
+- «Clang.ogg», de egomassive — https://freesound.org/s/536781/
+- «Basic Metal Clang Free», de AardsReal — https://freesound.org/s/842171/
+- «Peaceful Piano Loop», de archtects — https://freesound.org/s/577461/
+- «MorningDue Piano», de Bigvegie — https://freesound.org/s/582038/
+- «mellow_chill_song23», de bainmack — https://freesound.org/s/632681/
+- «COTTAGECORE», de lindseysewell — https://freesound.org/s/512929/
+- «Returning To The Surface», de cookies policy — https://freesound.org/s/568369/
+- «Hope», de PSOVOD — https://freesound.org/s/417928/
+- «Late Spring», de Serkor09 — https://freesound.org/s/654840/
+- «Ambient Wave 48», de Erokia — https://freesound.org/s/496757/

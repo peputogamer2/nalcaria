@@ -31,7 +31,7 @@ impl Especie {
     pub fn botin(self, z: &mut Azar) -> Vec<(Bloque, u16)> {
         let n = |z: &mut Azar, a, b| z.entero(a, b) as u16;
         let v = match self {
-            Especie::Gallina => vec![(POLLO_CRUDO, 1)], Especie::Oveja => vec![(CARNE_CRUDA, 2), (LANA, 1)], Especie::Vaca => vec![(CARNE_CRUDA, 3), (CUERO, n(z, 1, 3))], Especie::Chancho => vec![(CARNE_CRUDA, 3)], Especie::Llama => vec![(CARNE_CRUDA, 2), (LANA, 1), (CUERO, 1)],
+            Especie::Gallina => vec![(POLLO_CRUDO, 1)], Especie::Oveja => vec![(CARNE_CRUDA, n(z, 1, 3)), (LANA, 1)], Especie::Vaca => vec![(CARNE_CRUDA, n(z, 1, 4)), (CUERO, n(z, 0, 3))], Especie::Chancho => vec![(CARNE_CRUDA, n(z, 1, 4)), (LONGANIZA, n(z, 0, 3))], Especie::Llama => vec![(CARNE_CRUDA, 2), (LANA, 1), (CUERO, 1)],
             Especie::Lanza => vec![(COMPLETO, n(z, 0, 2)), (LINGOTE_PLATA, z.suerte(0.2) as u16)], Especie::TueTue => vec![(LANA, n(z, 0, 2))], Especie::Calchona => vec![(LANA, n(z, 1, 4))], Especie::Chupacabras => vec![(CUERO, n(z, 1, 3))],
             Especie::Culebron => vec![(LINGOTE_ORO, n(z, 0, 3)), (CUERO, 1)], Especie::Trauco => vec![(PALO, n(z, 1, 4)), (HACHA_PIEDRA, if z.suerte(0.15) { 60 } else { 0 })], Especie::Imbunche => vec![(CUERO, 1), (LINGOTE_PLATA, z.suerte(0.35) as u16)],
             Especie::Anchimallen => vec![(CARBON, n(z, 1, 3))], Especie::Camahueto => vec![(CARNE_CRUDA, 3), (LINGOTE_PLATA, n(z, 1, 4))], Especie::Soldado => vec![(LINGOTE_HIERRO, n(z, 0, 3)), (LINGOTE_ORO, z.suerte(0.3) as u16)],
@@ -166,7 +166,9 @@ impl Fauna {
     }
     /// Hace aparecer enemigos según la hora, el lugar y la dimensión.
     pub(crate) fn amenazas(&mut self, m: &Mundo, jug: Vec3, z: &mut Azar) {
-        if !self.peligro { return; }
+        // en Pacífico los enemigos se van al tiro
+        if !self.peligro { self.seres.retain(|s| s.e.fuerza().is_none() || s.e.jefe()); return; }
+        let q = self.cuantos; let hasta = |n: usize| (n as f32 * q).round() as usize;
         let n = self.seres.iter().filter(|s| s.e.fuerza().is_some() && (s.p - jug).largo() < 70.0).count();
         let (jx, jz) = (jug.x as i32, jug.z as i32);
         let (a, r) = (z.entre(0.0, TAU), z.entre(17.0, 42.0));
@@ -175,30 +177,30 @@ impl Fauna {
             MINCHE => {
                 let t = v3(TEMPLO.0 as f32 + 0.5, 41.0, TEMPLO.1 as f32 + 0.5);
                 if self.jefe_vivo && (t - jug).largo() < 46.0 && !self.seres.iter().any(|s| s.e == Especie::Cherufe) { self.uno(Especie::Cherufe, t, z); }
-                if n < 7 && z.suerte(0.10) { if let Some(p) = Self::suelo(m, x, zz) { self.uno(if z.suerte(0.6) { Especie::Anchimallen } else { Especie::Imbunche }, p, z); } }
+                if n < hasta(7) && z.suerte(0.10 * q) { if let Some(p) = Self::suelo(m, x, zz) { self.uno(if z.suerte(0.6) { Especie::Anchimallen } else { Especie::Imbunche }, p, z); } }
                 return;
             }
             CESARES => {
                 let t = v3(PLAZA.0 as f32 + 0.5, 84.0, PLAZA.1 as f32 + 0.5);
                 if self.jefe_vivo && (t - jug).largo() < 48.0 && !self.seres.iter().any(|s| s.e == Especie::CaiCai) { self.uno(Especie::CaiCai, t, z); }
-                if n < 6 && z.suerte(0.09) { if let Some(p) = Self::suelo(m, x, zz).filter(|p| p.y < 72.0) { self.uno(Especie::Soldado, p, z); } }
+                if n < hasta(6) && z.suerte(0.09 * q) { if let Some(p) = Self::suelo(m, x, zz).filter(|p| p.y < 72.0) { self.uno(Especie::Soldado, p, z); } }
                 return;
             }
             _ => {}
         }
         // cuevas: siempre es de noche
         if jug.y < m.superficie(jx, jz) as f32 - 9.0 {
-            if n < 5 && z.suerte(0.07) {
+            if n < hasta(5) && z.suerte(0.07 * q) {
                 let (x, zz, y0) = (jx + z.entero(-15, 16), jz + z.entero(-15, 16), jug.y as i32 + z.entero(-4, 5));
                 let libre = |y: i32| !solido(m.leer(x, y, zz)) && !liquido(m.leer(x, y, zz));
                 if (jx - x).abs() + (jz - zz).abs() > 9 { if let Some(y) = (y0 - 5..y0 + 5).find(|y| opaco(m.leer(x, y - 1, zz)) && libre(*y) && libre(y + 1)) { self.uno(if z.suerte(0.7) { Especie::Imbunche } else { Especie::Chupacabras }, v3(x as f32 + 0.5, y as f32, zz as f32 + 0.5), z); } }
             }
             return;
         }
-        if !self.noche || n >= 8 || !z.suerte(0.085) { return; }
+        if !self.noche || n >= hasta(8) || !z.suerte(0.085 * q) { return; }
         if let Some(a) = m.gen.aldea_cercana(x, zz, 1).filter(|a| a.contiene(x, zz)) {
             // donde hay condominio hay guardias y cámaras: casi no se aparecen
-            let tope = if a.barrio { 1 } else { 5 };
+            let tope = if a.barrio { 1 } else { hasta(5) };
             if zz - a.z > crate::aldeas::Z1 || self.seres.iter().filter(|s| s.e == Especie::Lanza).count() >= tope { return; }
             if let Some(p) = Self::vereda(m, x, zz, a.y).filter(|p| m.superficie(p.x as i32, p.z as i32) as f32 <= p.y + 0.5) { self.uno(Especie::Lanza, p, z); }
             return;

@@ -74,7 +74,8 @@ pub enum Pueblo { Aymara, Lickanantay, Mapuche, Aonikenk, Chileno, Venezolano, H
 impl Pueblo { pub const TODOS: [Pueblo; 10] = [Pueblo::Aymara, Pueblo::Lickanantay, Pueblo::Mapuche, Pueblo::Aonikenk, Pueblo::Chileno, Pueblo::Venezolano, Pueblo::Haitiano, Pueblo::Peruano, Pueblo::Colombiano, Pueblo::Cuico]; }
 #[derive(Clone, Copy, Debug)]
 pub struct Vecino { pub pueblo: Pueblo, pub mujer: bool, pub oficio: Option<Tipo>, pub s: u64 }
-pub struct Ser { /// Animal propio: lo alimentaste o nació de los tuyos. Se guarda con la partida.
+pub struct Ser { /// Lo que se le ve en la mano, y avance del golpe que está dando (1 es quieto).
+    pub en_mano: Bloque, pub golpea: f32, /// Animal propio: lo alimentaste o nació de los tuyos. Se guarda con la partida.
     pub propio: bool, pub amor: f32, pub cria: f32, /// Descanso entre crías, y entre esquilas u ordeñas.
     pub descanso: f32, pub da: f32, pub vida: f32, pub dolor: f32, /// Para el jugador: inclinación de la cabeza y si está sentado.
     mira: f32, sentado: bool, semilla: u64, pub e: Especie, pub p: Vec3, pub v: Vec3, pub giro: f32, pub meta: f32, pub reloj: f32, pub anda: bool, pub fase: f32, pub paso: f32, pub corre: f32, pub vecino: Option<Vecino>, casa: Option<Vec3>, come: f32, pub voz: f32, modelo: Modelo, pub alto: f32, /// Edificio del pueblo que lo trajo.
@@ -258,8 +259,11 @@ pub(crate) fn modelo(e: Especie, v: Option<&Vecino>, s: u64) -> (Modelo, f32) {
 
 #[derive(Clone, Copy)]
 #[repr(C)]
-pub struct VSer { p: Vec3, n: Vec3, c: Color }
-pub const VSER: &[Atributo] = &[Atributo::F(3), Atributo::F(3), Atributo::Color];
+pub struct VSer { pub p: Vec3, pub n: Vec3, pub c: Color, /// Lugar en el dibujo y capa de textura; una capa negativa es un pelaje de `Pelo`.
+    pub t: [f32; 3] }
+pub const VSER: &[Atributo] = &[Atributo::F(3), Atributo::F(3), Atributo::Color, Atributo::F(3)];
+/// Patrones que dibuja el sombreador sobre las cajas.
+pub mod pelo { pub const PELO: f32 = -1.0; pub const PLUMA: f32 = -2.0; pub const LANA: f32 = -3.0; pub const TELA: f32 = -4.0; pub const PIEL: f32 = -5.0; pub const MANCHAS: f32 = -6.0; pub const ESCAMA: f32 = -7.0; pub const LISO: f32 = -8.0; }
 
 impl Ser {
     /// Solo para otros jugadores: van agachados.
@@ -271,7 +275,7 @@ impl Ser {
     fn con(e: Especie, p: Vec3, vecino: Option<Vecino>, casa: Option<Vec3>, z: &mut Azar, s: u64) -> Ser {
         let (modelo, alto) = modelo(e, vecino.as_ref(), s);
         let giro = z.entre(0.0, TAU);
-        Ser { propio: false, amor: 0.0, cria: 0.0, descanso: 0.0, da: 0.0, vida: e.fuerza().map_or(e.aguante() as f32, |f| f.vida), dolor: 0.0, mira: 0.0, sentado: false, semilla: s, e, p, v: Vec3::CERO, giro, meta: giro, reloj: z.entre(0.0, 3.0), anda: false, fase: z.entre(0.0, 9.0), paso: 0.0, corre: 0.0, vecino, casa, come: 0.0, voz: z.entre(2.0, 20.0), modelo, alto, obra: (0, 0, 0), id: 0, ataque: 0.0, tiro: 2.5, cama: None, dentro: false, dormido: false, va: p, foco: -1.0, entra: 0.0, frente: Vec3::CERO, enojo: false, susto: 0.0, camino: 0.0, lleva: None }
+        Ser { en_mano: 0, golpea: 1.0, propio: false, amor: 0.0, cria: 0.0, descanso: 0.0, da: 0.0, vida: e.fuerza().map_or(e.aguante() as f32, |f| f.vida), dolor: 0.0, mira: 0.0, sentado: false, semilla: s, e, p, v: Vec3::CERO, giro, meta: giro, reloj: z.entre(0.0, 3.0), anda: false, fase: z.entre(0.0, 9.0), paso: 0.0, corre: 0.0, vecino, casa, come: 0.0, voz: z.entre(2.0, 20.0), modelo, alto, obra: (0, 0, 0), id: 0, ataque: 0.0, tiro: 2.5, cama: None, dentro: false, dormido: false, va: p, foco: -1.0, entra: 0.0, frente: Vec3::CERO, enojo: false, susto: 0.0, camino: 0.0, lleva: None }
     }
     /// Paso recto desde la vereda hacia adentro de la casa, según hacia dónde mira la puerta.
     fn umbral(&self) -> Vec3 { self.frente * 3.4 }
@@ -369,18 +373,42 @@ impl Ser {
         self.p = c.pies;
     }
     /// Agrega los triángulos del modelo, ya puestos en su lugar respecto de la cámara.
+    /// Con qué se dibuja cada parte: pelo, plumas, lana, tela, piel…
+    fn pelaje(&self, q: &Pieza3) -> f32 {
+        use Especie::*;
+        if q.t.x.max(q.t.y).max(q.t.z) < 0.09 || (q.t.x.min(q.t.y).min(q.t.z) < 0.03 && q.t.x.max(q.t.y).max(q.t.z) < 0.2) { return pelo::LISO; }
+        let gris = { let c = Color::hex(q.color).vec3(); (c.x + c.y + c.z) / 3.0 };
+        match self.e {
+            Persona | Lanza | Soldado => { let c = Color::hex(q.color).vec3(); let piel = c.x > c.y * 1.18 && c.y > c.z * 1.12 && q.t.x < 0.32; if piel { pelo::PIEL } else if matches!(q.a, Anim::Cabeza) { pelo::PELO } else { pelo::TELA } }
+            Oveja | Llama | Calchona => if matches!(q.a, Anim::Pata(_)) { pelo::PELO } else { pelo::LANA },
+            Vaca => if matches!(q.a, Anim::Pata(_)) || gris < 0.12 { pelo::PELO } else { pelo::MANCHAS },
+            Chancho => pelo::PIEL, Culebron | CaiCai => pelo::ESCAMA, Cherufe | Anchimallen => pelo::LANA,
+            Condor | Gallina | Loica | Chucao | Queltehue | TueTue => if matches!(q.a, Anim::Pata(_)) { pelo::LISO } else { pelo::PLUMA },
+            Flamenco | Pinguino | Nandu => if matches!(q.a, Anim::Pata(_)) { pelo::LISO } else { pelo::PLUMA },
+            _ => pelo::PELO,
+        }
+    }
+    /// Dónde está la mano derecha, para poner ahí lo que lleva.
+    fn mano(&self, o: Vec3) -> (Mat4, Mat4) {
+        let anda = v2(self.v.x, self.v.z).largo().min(2.0) / 2.0;
+        let rx = self.brazo_derecho((self.paso * 2.0).sin() * 0.55 * (anda * 1.6).min(1.0));
+        let g = Mat4::rotar_y(-self.giro) * Mat4::rotar_x(rx);
+        (Mat4::trasladar(o) * Mat4::rotar_y(-self.giro) * Mat4::trasladar(v3(0.27, 1.24, 0.0)) * Mat4::rotar_x(rx) * Mat4::trasladar(v3(0.015, -0.49, -0.02)), g)
+    }
+    fn brazo_derecho(&self, rx: f32) -> f32 { let b = if self.en_mano != 0 { rx * 0.6 + 0.32 } else { rx }; if self.golpea > 0.0 && self.golpea < 1.0 { b + (self.golpea.sqrt() * PI).sin() * 1.5 } else { b } }
     fn dibujar(&self, s: &mut Vec<VSer>, ojo: Vec3, luz: f32, foco: f32, tiempo: f32) {
         let (sg, cg) = self.giro.sin_cos();
         let o = self.p - ojo;
         let esc = if self.cria > 0.0 { 0.5 } else { 1.0 };
         let anda = v2(self.v.x, self.v.z).largo().min(2.0) / 2.0;
-        for q in &self.modelo {
+        for (iq, q) in self.modelo.iter().enumerate() {
+            let pat = self.pelaje(q);
             let (mut rx, mut ry, mut rz) = (0.0f32, 0.0f32, 0.0f32);
             match q.a {
                 Anim::Fijo => {}
                 Anim::Pata(_) if self.sentado => rx = 1.45,
                 Anim::Pata(f) => rx = (self.paso * 2.0 + f).sin() * 0.65 * (anda * 1.6).min(1.0),
-                Anim::Brazo(f) => { rx = (self.paso * 2.0 + f).sin() * 0.55 * (anda * 1.6).min(1.0); }
+                Anim::Brazo(f) => { rx = (self.paso * 2.0 + f).sin() * 0.55 * (anda * 1.6).min(1.0); if q.piv.x > 0.0 { rx = self.brazo_derecho(rx); } }
                 Anim::Cabeza => { let c = self.come * if self.vecino.is_some() { 0.0 } else { 0.9 + 0.1 * (tiempo * 5.0 + self.fase).sin() }; rx = -c + self.mira + (self.fase * 0.7).sin() * 0.05; ry = (self.fase * 0.37).sin() * 0.35 * (1.0 - self.come); }
                 Anim::Cola => ry = (tiempo * if self.e == Especie::Quiltro { 14.0 } else { 2.2 } + self.fase).sin() * 0.4,
                 Anim::Ala(l) => rz = l * (0.12 + (self.paso * 2.2).sin() * 0.28),
@@ -392,28 +420,45 @@ impl Ser {
             let col = Color::hex(q.color).vec3().mezcla(v3(1.0, 0.25, 0.2), if self.dolor > 0.0 { 0.55 } else { 0.0 }) * luz;
             for (n, u, w) in [(v3(1., 0., 0.), v3(0., 0., -1.), Vec3::ARRIBA), (v3(-1., 0., 0.), v3(0., 0., 1.), Vec3::ARRIBA), (Vec3::ARRIBA, v3(1., 0., 0.), v3(0., 0., -1.)), (v3(0., -1., 0.), v3(1., 0., 0.), v3(0., 0., 1.)), (v3(0., 0., 1.), v3(1., 0., 0.), Vec3::ARRIBA), (v3(0., 0., -1.), v3(-1., 0., 0.), Vec3::ARRIBA)] {
                 let nn = mundo(gira(n));
+                // cada caja lleva píxeles enteros, para que el dibujo calce con sus bordes
+                let (du, dw) = ((u.por(q.t).largo() * 20.0).round().max(1.0), (w.por(q.t).largo() * 20.0).round().max(1.0)); let corr = (iq * 13) as f32;
                 for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
                     let v = c + (n + u * a + w * b).por(h);
                     // el pelaje se oscurece un poco hacia abajo, para dar volumen
                     let k = 0.86 + 0.14 * (b * 0.5 + 0.5);
-                    s.push(VSer { p: o + mundo(gira(v) + q.piv) * esc, n: nn, c: Color::de_vec3(col * k).alfa(foco) });
+                    s.push(VSer { p: o + mundo(gira(v) + q.piv) * esc, n: nn, c: Color::de_vec3(col * k).alfa(foco), t: [corr + (a * 0.5 + 0.5) * du, corr + (b * 0.5 + 0.5) * dw, pat] });
                 }
             }
         }
     }
 }
 
-pub struct Fauna { pub seres: Vec<Ser>, z: Azar, reloj: f32, pub v: Vec<VSer>, voces: Vec<Sonido>, pueblos: std::collections::HashMap<(i32, i32), Vec<bool>>, turno: u32, sig: u32,
+/// Luz de faroles y lámparas que llega a un lugar, de 0 a 1.
+pub fn foco_en(m: &Mundo, p: Vec3) -> f32 {
+    let (x, y, z) = (p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32); let mut mejor = 0;
+    for j in -3..=5i32 { for k in -8..=8i32 { for i in -8..=8i32 { let b = m.leer(x + i, y + j, z + k); if b != AIRE { let l = luz(b) as i32 - i.abs() - j.abs() - k.abs(); if l > mejor { mejor = l; } } } } }
+    (mejor as f32 / 14.0).min(1.0).powf(1.3)
+}
+pub struct Fauna { pub seres: Vec<Ser>, z: Azar, reloj: f32, pub v: Vec<VSer>, /// Lo que lleva cada persona en la mano: dónde va, su giro, qué es y su luz.
+    pub manos: Vec<(Mat4, Mat4, Bloque, f32, f32)>, voces: Vec<[Sonido; 3]>, pueblos: std::collections::HashMap<(i32, i32), Vec<bool>>, turno: u32, sig: u32,
     /// Es de noche; hay enemigos (Supervivencia); el jefe de esta dimensión sigue vivo.
-    pub noche: bool, pub peligro: bool, pub jefe_vivo: bool, pub golpes: Vec<(u32, Recibido)>, pub tiros: Vec<Tiro>, pub humos: Vec<Vec3>, pub flechados: Vec<(u32, u32, f32, Vec3)>, /// Otros jugadores, dibujados como personas; y si se pueden pegar entre ellos.
+    pub noche: bool, pub peligro: bool, pub cuantos: f32, pub jefe_vivo: bool, pub golpes: Vec<(u32, Recibido)>, pub tiros: Vec<Tiro>, pub humos: Vec<Vec3>, pub flechados: Vec<(u32, u32, f32, Vec3)>, /// Otros jugadores, dibujados como personas; y si se pueden pegar entre ellos.
     pub otros: Vec<Ser>, pub pvp: bool,
     pub huevos: Vec<[i32; 3]>, pub nacidos: Vec<Vec3>, yo: Option<Ser> }
+/// Voces grabadas de los animales de campo y de casa. Los silvestres siguen sintetizados.
+fn grabada(e: Especie) -> Option<[Sonido; 3]> {
+    use crate::sonidos::{grab, tres};
+    Some(match e { Especie::Vaca => tres!("vaca"), Especie::Oveja => tres!("oveja"), Especie::Gallina => tres!("gallina"), Especie::Chancho => tres!("chancho"), Especie::Quiltro => [grab!("perro1"), grab!("perro2"), grab!("perro1")], Especie::Gato => [grab!("gato1"), grab!("gato2"), grab!("gato1")], _ => return None })
+}
 impl Fauna {
+    /// Queja al recibir un golpe: su propia voz, más aguda y más fuerte.
+    pub fn quejar(&mut self, audio: &Audio, e: Especie, p: Vec3) { let (i, t) = (self.z.entero(0, 3) as usize, self.z.entre(1.12, 1.3)); audio.tocar_en(&self.voces[e as usize][i], Bus::Efectos, 0.7, t, p, 26.0); }
     /// Pone al jugador en escena para verlo desde afuera; `None` en primera persona.
-    pub fn verme(&mut self, como: Option<(Vec3, f32, f32, Vec3, f32, bool, f32)>) {
+    pub fn verme(&mut self, como: Option<(Vec3, f32, f32, Vec3, f32, bool, f32)>, en_mano: Bloque, golpea: f32) {
         let Some((p, giro, inc, v, paso, sentado, dolor)) = como else { self.yo = None; return };
         if self.yo.is_none() { let mut s = Ser::con(Especie::Oveja, p, None, None, &mut Azar::nuevo(1), 0); s.e = Especie::Persona; s.modelo = huaso(0); s.alto = 1.78; s.fase = 0.0; self.yo = Some(s); }
         let s = self.yo.as_mut().unwrap();
+        (s.en_mano, s.golpea) = (en_mano, golpea);
         (s.p, s.giro, s.mira, s.v, s.paso, s.sentado, s.dolor) = (p, giro, inc * 0.7, v, paso, sentado, dolor);
     }
     /// Lo que se manda a un jugador: los seres que tiene cerca.
@@ -451,7 +496,7 @@ impl Fauna {
             s.fase += dt; s.paso += v2(s.p.x - antes.x, s.p.z - antes.z).largo().min(1.0) * 3.4 / s.alto.max(0.3).sqrt();
             if s.e.modo() == Modo::Aire { s.paso += dt * 2.0; }
             s.voz -= dt;
-            if s.voz < 0.0 && s.vecino.is_none() && s.id < 1 << 31 { s.voz = self.z.entre(7.0, 28.0); audio.tocar_en(&self.voces[s.e as usize], Bus::Ambiente, 0.5, self.z.entre(0.92, 1.1), s.p, 30.0); }
+            if s.voz < 0.0 && s.vecino.is_none() && s.id < 1 << 31 { s.voz = self.z.entre(7.0, 28.0); audio.tocar_en(&self.voces[s.e as usize][self.z.entero(0, 3) as usize], Bus::Ambiente, 0.5, self.z.entre(0.92, 1.1), s.p, 30.0); }
         }
     }
     /// Los cuerpos no se atraviesan: cuánto empujan los que están encima, como en Minecraft.
@@ -464,7 +509,7 @@ impl Fauna {
         let i = self.otros.iter().position(|s| s.id == id).unwrap_or_else(|| { let mut s = Ser::con(Especie::Oveja, d.p, None, None, &mut self.z, d.id as u64); s.e = Especie::Persona; s.modelo = huaso(d.id); s.alto = 1.78; s.id = id; self.otros.push(s); self.otros.len() - 1 });
         let s = &mut self.otros[i];
         let m = |k: u8| d.marcas >> k & 1 > 0;
-        s.va = d.p - v3(0.0, if m(1) { 0.24 } else { 0.0 }, 0.0); s.v = d.v; s.meta = d.giro; s.mira = d.inc * 0.7; s.sentado = m(1); s.dormido = m(2); s.dolor = if m(4) { 0.2 } else { 0.0 }; s.vida = d.salud; s.dentro = m(6); s.susto = m(0) as u8 as f32;
+        s.va = d.p - v3(0.0, if m(1) { 0.24 } else { 0.0 }, 0.0); s.v = d.v; s.meta = d.giro; s.mira = d.inc * 0.7; s.sentado = m(1); s.dormido = m(2); s.dolor = if m(4) { 0.2 } else { 0.0 }; s.vida = d.salud; s.dentro = m(6); s.susto = m(0) as u8 as f32; s.en_mano = if crate::muebles::existe(d.mano) { d.mano } else { 0 }; if m(3) && s.golpea >= 1.0 { s.golpea = 0.0; }
         if s.dormido { s.va.y += 0.6; }
     }
     pub fn otro_en_mira(&self, ojo: Vec3, dir: Vec3, max: f32) -> Option<(u32, Vec3, f32)> { self.otros.iter().filter(|s| !s.dentro).filter_map(|s| Solido { min: s.p - v3(0.35, 0.0, 0.35), max: s.p + v3(0.35, 1.85, 0.35) }.rayo(ojo, dir).filter(|h| h.0 < max).map(|h| (s.id & !(1 << 31), s.p, h.0))).min_by(|a, b| a.2.total_cmp(&b.2)) }
@@ -484,14 +529,14 @@ impl Fauna {
         for (n3, u, w) in [(v3(1., 0., 0.), v3(0., 0., -1.), Vec3::ARRIBA), (v3(-1., 0., 0.), v3(0., 0., 1.), Vec3::ARRIBA), (Vec3::ARRIBA, v3(1., 0., 0.), v3(0., 0., -1.)), (v3(0., -1., 0.), v3(1., 0., 0.), v3(0., 0., 1.)), (v3(0., 0., 1.), v3(1., 0., 0.), Vec3::ARRIBA), (v3(0., 0., -1.), v3(-1., 0., 0.), Vec3::ARRIBA)] {
             let cara = lo + t * 0.5 + n3.por(t) * 0.5 + n3 * 0.004;
             if cara.punto(n3) >= 0.0 { continue; } // de espaldas
-            for (x, y) in &FISURA[..n.min(FISURA.len())] { for (a, b) in [(0, 0), (1, 0), (1, 1), (0, 1)] { let q = u.por(t) * ((x + a) as f32 / 16.0 - 0.5) + w.por(t) * ((y + b) as f32 / 16.0 - 0.5); self.v.push(VSer { p: cara + q, n: n3, c: c.alfa(0.0) }); } }
+            for (x, y) in &FISURA[..n.min(FISURA.len())] { for (a, b) in [(0, 0), (1, 0), (1, 1), (0, 1)] { let q = u.por(t) * ((x + a) as f32 / 16.0 - 0.5) + w.por(t) * ((y + b) as f32 / 16.0 - 0.5); self.v.push(VSer { p: cara + q, n: n3, c: c.alfa(0.0), t: [0.0, 0.0, pelo::LISO] }); } }
         }
     }
     pub fn nueva(s: u64) -> Fauna {
-        let voces = TODAS.iter().map(|e| { let (hz, fin, largo, ruido) = e.voz(); if hz == 0.0 { return std::sync::Arc::new(vec![0.0; 2]); }
+        let voces = TODAS.iter().map(|e| { if let Some(v) = grabada(*e) { return v; } let v = (|| { let (hz, fin, largo, ruido) = e.voz(); if hz == 0.0 { return std::sync::Arc::new(vec![0.0; 2]); }
             let r = |t: f32, k: f32| (t, Receta { onda: if hz > 900.0 { Onda::Seno } else { Onda::Sierra }, hz: hz * k, hz_final: fin * k, largo, ruido, corte: (hz * 4.5).min(9000.0), corte_final: (fin * 3.0).min(7000.0), resonancia: 0.35, vibrato: 0.03, volumen: 0.45, env: Envolvente { ataque: 0.02, caida: largo, sosten: 0.5, soltar: largo * 0.4 }, semilla: hz as u64 }.muestras());
-            match e { Especie::Chucao => capas(&[r(0.0, 0.8), r(0.3, 1.0), r(0.5, 1.25), r(0.72, 0.9), r(0.95, 0.8)]), Especie::Queltehue | Especie::Quiltro | Especie::Gallina | Especie::Degu => capas(&[r(0.0, 1.0), r(largo + 0.08, 1.06), r(largo * 2.0 + 0.18, 0.97)]), Especie::Loica => capas(&[r(0.0, 1.0), r(0.25, 1.2)]), _ => capas(&[r(0.0, 1.0)]) } }).collect();
-        Fauna { seres: vec![], z: Azar::nuevo(s ^ 0xFA), reloj: 0.0, v: vec![], voces, pueblos: Default::default(), turno: 0, sig: 1, noche: false, peligro: false, jefe_vivo: true, golpes: vec![], tiros: vec![], humos: vec![], flechados: vec![], otros: vec![], pvp: false, huevos: vec![], nacidos: vec![], yo: None }
+            match e { Especie::Chucao => capas(&[r(0.0, 0.8), r(0.3, 1.0), r(0.5, 1.25), r(0.72, 0.9), r(0.95, 0.8)]), Especie::Queltehue | Especie::Quiltro | Especie::Gallina | Especie::Degu => capas(&[r(0.0, 1.0), r(largo + 0.08, 1.06), r(largo * 2.0 + 0.18, 0.97)]), Especie::Loica => capas(&[r(0.0, 1.0), r(0.25, 1.2)]), _ => capas(&[r(0.0, 1.0)]) } })(); [v.clone(), v.clone(), v] }).collect();
+        Fauna { seres: vec![], z: Azar::nuevo(s ^ 0xFA), reloj: 0.0, v: vec![], manos: vec![], voces, pueblos: Default::default(), turno: 0, sig: 1, noche: false, peligro: false, cuantos: 1.0, jefe_vivo: true, golpes: vec![], tiros: vec![], humos: vec![], flechados: vec![], otros: vec![], pvp: false, huevos: vec![], nacidos: vec![], yo: None }
     }
     pub(crate) fn id(&mut self) -> u32 { self.sig += 1; self.sig }
     /// `blancos` son los jugadores: cada ser reacciona al más cercano.
@@ -507,7 +552,7 @@ impl Fauna {
             let d = s.p - jug;
             if d.punto(d) < 40.0 * 40.0 || s.e.jefe() { s.mover(m, &ent, jug, dt, &mut z); } else if (self.turno as usize + i) % 3 == 0 { s.mover(m, &ent, jug, (dt * 3.0).min(0.1), &mut z); }
             s.voz -= dt;
-            if s.voz < 0.0 { s.voz = z.entre(7.0, 28.0); if let (None, Some(audio)) = (s.vecino, audio) { audio.tocar_en(&self.voces[s.e as usize], Bus::Ambiente, 0.5, z.entre(0.92, 1.1), s.p, if s.e == Especie::Condor { 60.0 } else { 30.0 }); } }
+            if s.voz < 0.0 { s.voz = z.entre(7.0, 28.0); if let (None, Some(audio)) = (s.vecino, audio) { audio.tocar_en(&self.voces[s.e as usize][z.entero(0, 3) as usize], Bus::Ambiente, 0.5, z.entre(0.92, 1.1), s.p, if s.e == Especie::Condor { 60.0 } else { 30.0 }); } }
         }
         self.pelear(m, blancos, dt, &mut z);
         self.reproducir(blancos[0].1, &mut z, dt);
@@ -681,15 +726,12 @@ impl Fauna {
     }
     /// Junta los modelos visibles en un solo búfer.
     pub fn armar(&mut self, m: &Mundo, cam: &Camara, aspecto: f32, tiempo: f32) {
-        self.v.clear();
+        self.v.clear(); self.manos.clear();
         // la luz de faroles y lámparas que le llega a cada uno: se mide por turnos
         self.turno = self.turno.wrapping_add(1);
         for (i, s) in self.seres.iter_mut().chain(&mut self.otros).chain(&mut self.yo).enumerate() {
             if (s.foco >= 0.0 && (self.turno as usize + i) % 24 != 0) || (s.p - cam.ojo).largo() > 60.0 { continue; }
-            let (x, y, z) = (s.p.x.floor() as i32, (s.p.y + 0.9).floor() as i32, s.p.z.floor() as i32);
-            let mut mejor = 0;
-            for j in -3..=5i32 { for k in -8..=8i32 { for i in -8..=8i32 { let b = m.leer(x + i, y + j, z + k); if b != AIRE { let l = luz(b) as i32 - i.abs() - j.abs() - k.abs(); if l > mejor { mejor = l; } } } } }
-            s.foco = (mejor as f32 / 14.0).min(1.0).powf(1.3);
+            s.foco = foco_en(m, s.p + v3(0.0, 0.9, 0.0));
         }
         let fr = Frustum::de(&cam.matriz_local(aspecto));
         for s in self.seres.iter().chain(&self.otros).chain(&self.yo) {
@@ -700,12 +742,13 @@ impl Fauna {
             let techo = (y + 1..y + 14).any(|y| opaco(m.leer(x, y, z)));
             // las criaturas de fuego brillan solas
             s.dibujar(&mut self.v, cam.ojo, if techo && s.foco < 0.1 { 0.6 } else { 1.0 }, if matches!(s.e, Especie::Anchimallen | Especie::Cherufe) { 1.0 } else { s.foco }, tiempo);
+            if s.en_mano != 0 && !s.dormido { let (a, g) = s.mano(o); self.manos.push((a, g, s.en_mano, if techo && s.foco < 0.1 { 0.6 } else { 1.0 }, s.foco)); }
         }
         for t in &self.tiros {
             let o = t.p - cam.ojo;
             let (r, c) = [(0.24, 0xff8a20), (0.24, 0x5ac0e8), (0.11, 0x8b8f96)][t.clase as usize % 3];
             let c = Color::de_vec3(Color::hex(c).vec3() * if t.clase == 0 { 1.6 } else { 1.0 });
-            for (n, u, w) in [(v3(1., 0., 0.), v3(0., 0., -1.), Vec3::ARRIBA), (v3(-1., 0., 0.), v3(0., 0., 1.), Vec3::ARRIBA), (Vec3::ARRIBA, v3(1., 0., 0.), v3(0., 0., -1.)), (v3(0., -1., 0.), v3(1., 0., 0.), v3(0., 0., 1.)), (v3(0., 0., 1.), v3(1., 0., 0.), Vec3::ARRIBA), (v3(0., 0., -1.), v3(-1., 0., 0.), Vec3::ARRIBA)] { for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] { self.v.push(VSer { p: o + (n + u * a + w * b) * r, n, c }); } }
+            for (n, u, w) in [(v3(1., 0., 0.), v3(0., 0., -1.), Vec3::ARRIBA), (v3(-1., 0., 0.), v3(0., 0., 1.), Vec3::ARRIBA), (Vec3::ARRIBA, v3(1., 0., 0.), v3(0., 0., -1.)), (v3(0., -1., 0.), v3(1., 0., 0.), v3(0., 0., 1.)), (v3(0., 0., 1.), v3(1., 0., 0.), Vec3::ARRIBA), (v3(0., 0., -1.), v3(-1., 0., 0.), Vec3::ARRIBA)] { for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] { self.v.push(VSer { p: o + (n + u * a + w * b) * r, n, c, t: [a * 4.0 + 4.0, b * 4.0 + 4.0, if t.clase == 2 { pelo::PIEL } else { pelo::PLUMA }] }); } }
         }
     }
     /// A quién se está mirando: nombre y descripción.

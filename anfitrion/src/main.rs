@@ -1,6 +1,6 @@
 //! App para hostear: elige un mundo, ajusta y enciende. Con `--consola CARPETA` corre sin ventana, para un equipo arrendado.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
-use juego_nalcaria::{protocolo::nombre_valido, servidor::{self, Ajustes, Estado, Mango, Modo}};
+use juego_nalcaria::{protocolo::nombre_valido, servidor::{self, Ajustes, Dificultad, Estado, Mango, Modo}};
 use puelche::prelude::*;
 use std::path::{Path, PathBuf};
 
@@ -83,10 +83,11 @@ impl Juego for App {
                 u.etiqueta("Puerto", v2(x, 130.0), 9.0, Alinear::Izquierda); u.campo("puerto", rect(x, 146.0, 100.0, 38.0), &mut self.puerto, "25700", 5);
                 u.etiqueta("Clave (opcional)", v2(x + 114.0, 130.0), 9.0, Alinear::Izquierda); u.campo("clave", rect(x + 114.0, 146.0, w - 114.0, 38.0), &mut a.clave, "Sin clave", 30);
                 for (i, (o, n)) in [(Modo::Supervivencia, "Supervivencia"), (Modo::Exploracion, "Exploración"), (Modo::Libre, "Libre")].into_iter().enumerate() { if u.boton(n, rect(x + i as f32 * 111.0, 198.0, 107.0, 36.0), if a.modo == o { Estilo::Principal } else { Estilo::Normal }) { a.modo = o; } }
-                u.interruptor("Los jugadores pueden pegarse", rect(x, 246.0, w, 28.0), &mut a.pvp);
-                u.deslizador("Jugadores", rect(x, 300.0, w, 34.0), &mut self.max, 1.0, 60.0, 1.0, |v| format!("{v:.0}"));
-                u.deslizador("Distancia que se ve", rect(x, 356.0, w, 34.0), &mut self.radio, 4.0, 14.0, 1.0, |v| format!("{:.0} bloques", v * 16.0));
-                u.etiqueta("Administradores (nombres separados por coma)", v2(x, 402.0), 9.0, Alinear::Izquierda); u.campo("admins", rect(x, 418.0, w, 38.0), &mut self.admin, "mateo, …", 120);
+                u.interruptor("Los jugadores pueden pegarse", rect(x, 242.0, w, 28.0), &mut a.pvp);
+                for (i, d) in Dificultad::TODAS.into_iter().enumerate() { if u.boton(d.nombre(), rect(x + i as f32 * 66.4, 276.0, 63.4, 30.0), if a.dif == d { Estilo::Principal } else { Estilo::Normal }) { a.dif = d; } }
+                u.deslizador("Jugadores", rect(x, 322.0, w, 34.0), &mut self.max, 1.0, 60.0, 1.0, |v| format!("{v:.0}"));
+                u.deslizador("Distancia que se ve", rect(x, 372.0, w, 34.0), &mut self.radio, 4.0, 14.0, 1.0, |v| format!("{:.0} bloques", v * 16.0));
+                u.etiqueta("Administradores (nombres separados por coma)", v2(x, 416.0), 9.0, Alinear::Izquierda); u.campo("admins", rect(x, 430.0, w, 36.0), &mut self.admin, "mateo, …", 120);
             }
         }
         if m.ui().boton(if anda { "Guardar y apagar" } else { "Encender servidor" }, rect(x, t.y - 92.0, w, 54.0), if anda { Estilo::Peligro } else { Estilo::Principal }) {

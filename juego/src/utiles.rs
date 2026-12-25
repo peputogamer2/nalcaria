@@ -48,9 +48,9 @@ pub fn romper(b: Bloque, mano: Option<Bloque>) -> (f32, bool) {
 /// Lo que cae al romper en Supervivencia: puede no ser el mismo bloque.
 pub fn suelta(b: Bloque, z: &mut Azar) -> Vec<(Bloque, u16)> {
     match tipo(b) {
-        PASTO => vec![(TIERRA, 1)], VETA_CARBON => vec![(CARBON, z.entero(1, 3) as u16)], CRISTAL => vec![(LITIO, 1)], CALICHE => vec![(SALITRE, z.entero(2, 5) as u16)], VETA_LAPIS => vec![(LAPIS, z.entero(2, 5) as u16)],
+        PASTO | SURCO => vec![(TIERRA, 1)], VETA_CARBON => vec![(CARBON, z.entero(1, 3) as u16)], CRISTAL => vec![(LITIO, 1)], CALICHE => vec![(SALITRE, z.entero(2, 5) as u16)], VETA_LAPIS => vec![(LAPIS, z.entero(2, 5) as u16)],
         // el pasto y los árboles también dan de comer
-        HIERBA | COIRON => if z.suerte(0.16) { vec![(TRIGO, 1)] } else { vec![] }, HOJAS_ARAUCARIA => if z.suerte(0.22) { vec![(PINON, z.entero(1, 4) as u16)] } else if z.suerte(0.1) { vec![(PALO, 1)] } else { vec![] },
+        HIERBA | COIRON => if z.suerte(0.14) { vec![(SEMILLAS, 1)] } else { vec![] }, HOJAS_ARAUCARIA => if z.suerte(0.22) { vec![(PINON, z.entero(1, 4) as u16)] } else if z.suerte(0.1) { vec![(PALO, 1)] } else { vec![] },
         COPAO => vec![(RUMPA, z.entero(1, 3) as u16)], HUIRO => vec![(COCHAYUYO, 1)], HOJAS_ARRAYAN => if z.suerte(0.1) { vec![(FRUTILLA, 1)] } else { vec![] },
         q if def(q).forma == Figura::Hoja => if z.suerte(0.12) { vec![(PALO, 1)] } else { vec![] },
         q if def(q).forma == Figura::Vidrio => vec![], HIELO | HIELO_AZUL => vec![], TELARANA => vec![(LANA, 1)],
@@ -73,6 +73,7 @@ pub static UTILES: LazyLock<Vec<Receta>> = LazyLock::new(|| {
         for (c, (n, palos)) in [(3, 2), (3, 2), (1, 2), (2, 2), (2, 1)].into_iter().enumerate() { v.push(r(&[(m, n), (PALO, palos)], PICOTA_LENGA + k as u16 * 5 + c as u16, 99, None)); }
     }
     v.extend([
+        r(&[(PAN, 1), (LONGANIZA_ASADA, 1), (PEBRE, 1)], CHORIPAN, 2, None), r(&[(PAN, 1), (LONGANIZA_ASADA, 1)], CHORIPAN, 1, None), r(&[(CARNE_CRUDA, 1), (AJI, 1)], LONGANIZA, 2, None), r(&[(CARNE_CRUDA, 1), (MERKEN, 1)], LONGANIZA, 3, None),
         r(&[(CUERO, 6)], MANTA_CUERO, 99, None), r(&[(LINGOTE_COBRE, 8)], CORAZA_COBRE, 99, None), r(&[(LINGOTE_HIERRO, 8)], CORAZA_HIERRO, 99, None), r(&[(LITIO, 8), (LINGOTE_PLATA, 2)], CORAZA_LITIO, 99, None),
         r(&[(ROCA, 3), (CUERO, 1), (LANA, 1)], BOLEADORAS, 8, None), r(&[(ROCA, 3), (LINGOTE_PLATA, 1), (LANA, 1)], BOLEADORAS, 24, None),
         r(&[(ROCA, 8)], muebles::mueble(F::Horno, 0), 1, None), r(&[(LINGOTE_HIERRO, 3)], BALDE, 1, None), r(&[(LINGOTE_HIERRO, 1), (ROCA, 1)], CHISPERO, 99, None),

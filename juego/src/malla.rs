@@ -201,7 +201,9 @@ fn hacer(v: &Vecindad, m: &mut Mesa) -> Triangulos {
                 let j = i + paso(*dir);
                 let (r, c, l) = leer(j);
                 // caras tapadas o entre bloques iguales transparentes no se dibujan
-                if tapa[tipo(r) as usize] || (d.forma != Figura::Cubo && (r == q || (es_liq && tipo(r) == tipo(q)))) { continue; }
+                if tapa[tipo(r) as usize] || (d.forma != Figura::Cubo && d.forma != Figura::Hoja && (r == q || (es_liq && tipo(r) == tipo(q)))) { continue; }
+                // entre hojas solo se dibuja lo que se alcanza a ver por los claros de la de afuera
+                if d.forma == Figura::Hoja && r != AIRE && fichas[tipo(r) as usize].forma == Figura::Hoja && !CARAS.iter().any(|c| { let k = leer(j + paso(c.0)).0; k == AIRE }) { continue; }
                 if tipo(q) == AGUA && (r == HUIRO || (r != AIRE && n != 2 && fichas[tipo(r) as usize].forma != Figura::Planta)) { continue; }
                 max_cielo = max_cielo.max(c);
                 let t = [d.lado, d.lado, d.arriba, d.abajo, d.lado, d.lado][n] as u32;

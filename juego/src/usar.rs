@@ -45,7 +45,7 @@ impl Partida {
                 self.estado_de(c, |e| e ^ ACTIVO);
                 // las puertas dobles se mueven juntas
                 if matches!(f, F::Puerta | F::Porton) { let d = frente(e + 1); for s in [-1, 1] { let k = [c[0] + d[0] * s, c[1], c[2] + d[2] * s]; let o = self.b(k); if familia(o).is_some_and(|q| q.0 == f) && estado(o) & (GIRO | ACTIVO) == e & (GIRO | ACTIVO) && (f == F::Porton || estado(o) & ESPEJO != e & ESPEJO) { self.estado_de(k, |e| e ^ ACTIVO); } } }
-                sonar(if f == F::Cortina { &son.cajon } else { &son.puerta }, 0.7, if e & ACTIVO > 0 { 0.85 } else { 1.05 });
+                sonar(if f == F::Cortina { &son.cajon } else if e & ACTIVO > 0 { &son.cierra } else { &son.puerta }, 0.6, 1.0);
             }
             Uso::Sentarse(h) => { if self.asiento.is_none() { let v = self.jug.caja.pies; self.asiento = Some((v3(q.x, c[1] as f32 + h / 16.0 - 0.52, q.z), v)); self.jug.v = Vec3::CERO; self.jug.vuela = false; self.decir(if m.entrada.tactil || m.entrada.con_mando { "Mueve la palanca para levantarte" } else { "Camina o salta para levantarte" }); sonar(&son.cajon, 0.3, 1.3); if f == F::Bano { sonar(&son.chorro, 0.5, 0.7); } } }
             Uso::Dormir => {
@@ -54,7 +54,7 @@ impl Partida {
                 self.inicio = self.jug.caja.pies; // desde ahora se despierta aquí
                 if (0.23..0.76).contains(&self.hora) { self.decir("Todavía es de día. Si te pasa algo, despertarás aquí"); } else { self.dormir = 0.01; }
             }
-            Uso::Guardar | Uso::Basurero => { self.cofre = Some(self.raiz_de(c)); sonar(&son.cajon, 0.6, 1.0); }
+            Uso::Guardar | Uso::Basurero => { let r = self.raiz_de(c); if let Some(e) = &self.remota { e.pide(crate::protocolo::Pide::Abre { c: r }); } else { self.mundo.surtir(r); } self.cofre = Some(r); sonar(&son.cajon, 0.6, 1.0); }
             Uso::Prender => {
                 let on = estado(b) & ACTIVO == 0;
                 self.estado_de(c, |e| e ^ ACTIVO);
@@ -75,10 +75,11 @@ impl Partida {
             Uso::Cosechar => {
                 let (Some(n), Some(da)) = (etapa(b), cosecha(b)) else { return false };
                 if n < 3 { self.decir(["Recién sembrado", "Va creciendo", "Le falta poco"][n as usize]); return true; }
-                let k = self.azar.entero(2, 4) as u16;
-                if self.bolsa.agregar(da, k) > 0 { self.decir("No te queda espacio en la bolsa"); return true; }
+                // una se queda para volver a sembrar
+                let k = self.azar.entero(1, 4) as u16;
+                let p = v3(c[0] as f32 + 0.5, c[1] as f32 + 0.4, c[2] as f32 + 0.5); self.esparcir(da, k, p); if da == TRIGO { let n = self.azar.entero(0, 3) as u16; if n > 0 { self.esparcir(SEMILLAS, n, p); } }
                 self.mundo.poner(&[(c, en_etapa(b, 0))]); // queda sembrado de nuevo
-                sonar(&son.tomar, 0.6, 1.0); let t = format!("+{k} {}", def(da).nombre); self.decir(t);
+                son.tocar(&m.audio, Material::Hojas, p, 0.7);
             }
             Uso::Espejo => { let t = if self.modo == partida::Modo::Supervivencia && self.vida.salud < 8.0 { "Te ves cansado: come algo y descansa" } else { "Te ves bien" }; self.decir(t); }
         }
@@ -103,7 +104,7 @@ impl Partida {
             if self.dormir > 3.0 { self.dormir = 0.0; self.decir("Buenos días"); }
         }
         for c in std::mem::take(&mut self.fauna.huevos) { if self.b(c) == AIRE && muebles::sostiene(self.mundo.leer(c[0], c[1] - 1, c[2])) && !(-3..=3).any(|x| (-3..=3).any(|z| self.mundo.leer(c[0] + x, c[1], c[2] + z) == HUEVO)) { self.mundo.poner(&[(c, HUEVO)]); } }
-        for p in std::mem::take(&mut self.fauna.nacidos) { for _ in 0..12 { let z = &mut self.azar; self.chispas.push(crate::dibujo::Chispa { p: p + v3(z.entre(-0.4, 0.4), z.entre(0.3, 0.9), z.entre(-0.4, 0.4)), v: v3(0.0, z.entre(4.0, 7.0), 0.0), vida: z.entre(0.5, 1.0), tam: 0.06, c: Color::hex(0xe8506a) }); } m.audio.tocar_en(&son.listo, Bus::Efectos, 0.5, 1.4, p, 20.0); }
+        for p in std::mem::take(&mut self.fauna.nacidos) { for _ in 0..12 { let z = &mut self.azar; self.chispas.agregar(Particula { p: p + v3(z.entre(-0.4, 0.4), z.entre(0.3, 0.9), z.entre(-0.4, 0.4)), v: v3(0.0, z.entre(4.0, 7.0), 0.0), vida: z.entre(0.5, 1.0), tam: 0.06, c: Color::hex(0xe8506a), ..Default::default() }); } m.audio.tocar_en(&son.listo, Bus::Efectos, 0.5, 1.4, p, 20.0); }
         // humo de lo que está encendido cerca
         if self.azar.suerte((dt * 40.0).min(1.0)) {
             let z = &mut self.azar;
@@ -122,7 +123,7 @@ impl Partida {
             self.golpe = 1.0; self.espera = 0.05;
             let e = self.fauna.seres[i].e;
             let (dano, empuje, critico) = self.fuerza_golpe();
-            m.audio.tocar_en(&son.golpe_animal, Bus::Efectos, 0.6, 1.0, p, 20.0);
+            m.audio.tocar_en(&son.golpe_animal, Bus::Efectos, 0.6, 1.0, p, 20.0); self.fauna.quejar(&m.audio, e, p);
             if let Some(r) = &self.remota { r.pide(crate::protocolo::Pide::Pega { id: self.fauna.seres[i].id, dir, dano, empuje }); if critico { self.chispear(dib, [p.x.floor() as i32, (p.y + 1.0).floor() as i32, p.z.floor() as i32], ORO_PULIDO, 9); } return true; }
             let r = self.fauna.golpear(i, dir, dano, empuje);
             if r.is_ok() { self.desgastar(1.0); }
@@ -158,7 +159,7 @@ impl Partida {
         if let (Some((F::Losa, m)), true) = (familia(q), tipo(ahi) == q) { return Some(vec![(c, losa_entera(m))]); }
         if !reemplazable(ahi) || q == ahi || !dentro(c[1]) { return None; }
         // sembrar: lo comestible de la huerta, puesto sobre tierra o pasto
-        if let (Some(s), true) = (semilla(q), matches!(en([0, -1, 0]), TIERRA | PASTO)) { return Some(vec![(c, s), ([c[0], c[1] - 1, c[2]], TIERRA)]); }
+        if let (Some(s), true) = (semilla(q), matches!(en([0, -1, 0]), TIERRA | PASTO | SURCO)) { let mut v = vec![(c, s)]; if en([0, -1, 0]) == PASTO { v.push(([c[0], c[1] - 1, c[2]], TIERRA)); } return Some(v); }
         if def(q).forma == Figura::Planta && !(sostiene(en([0, -1, 0])) || (q == HUIRO && en([0, -1, 0]) == HUIRO)) { return None; }
         if def(q).forma != Figura::Mueble { return Some(vec![(c, q)]); }
         let mira = ((self.jug.giro / std::f32::consts::FRAC_PI_2).round() as i32 + 2).rem_euclid(4) as u16; // el frente queda hacia el jugador
@@ -182,14 +183,8 @@ impl Partida {
     pub fn estorba(&self, v: &[([i32; 3], Bloque)]) -> bool { let (a, b) = (self.jug.caja.min(), self.jug.caja.max()); let mut s = vec![]; for (c, q) in v { solidos(*q, *c, |dx, dz| self.mundo.leer(c[0] + dx, c[1], c[2] + dz), &mut s); } s.iter().any(|s| s.toca(a, b)) }
     /// Levantarse: vuelve a donde estaba antes de sentarse.
     pub fn parar(&mut self) { if let Some((_, v)) = self.asiento.take() { self.jug.caja.pies = v; self.jug.v = Vec3::CERO; } }
-    /// Contenido de un mueble que se va a romper: pasa a la bolsa. Falso si no cabe.
-    pub fn vaciar(&mut self, c: [i32; 3]) -> bool {
-        let c = self.raiz_de(c);
-        let Some(p) = self.mundo.cofres.get(&c) else { return true };
-        let mut o = self.bolsa.clone();
-        for (b, n) in p.iter().flatten() { if o.agregar(*b, *n) > 0 { return false; } }
-        self.bolsa = o; self.mundo.cofres.remove(&c); true
-    }
+    /// Contenido de un mueble que se rompe: queda tirado en el suelo.
+    pub fn vaciar(&mut self, c: [i32; 3]) { let c = self.raiz_de(c); if self.remota.is_none() { self.mundo.surtir(c); } if let Some(p) = self.mundo.cofres.remove(&c) { for (b, n) in p.into_iter().flatten() { self.esparcir(b, n, v3(c[0] as f32 + 0.5, c[1] as f32 + 0.5, c[2] as f32 + 0.5)); } } }
     /// Cierra el baúl abierto; el basurero bota lo que tenga.
     pub fn cerrar_cofre(&mut self) { if let Some(c) = self.cofre.take() { if es(self.b(c), F::Basurero) || self.mundo.cofres.get(&c).is_some_and(|p| p.iter().all(|p| p.is_none())) { self.mundo.cofres.remove(&c); } } }
     pub fn cofres_a_texto(&self) -> String { self.mundo.cofres.iter().map(|(c, p)| format!("{} {} {}|{}\n", c[0], c[1], c[2], pilas_a_texto(p))).collect() }

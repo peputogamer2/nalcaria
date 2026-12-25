@@ -16,7 +16,8 @@ fn recortar(b: &mut Bloques) { let n = b.iter().rposition(|q| *q != AIRE).map_or
 enum Listo { Columna(Col, Box<Columna>, bool), Malla(Col, u32, u32, Box<Triangulos>) }
 struct Grupo { faltan: usize, partes: Vec<(Col, u32, Box<Triangulos>)> }
 
-pub struct Mundo {
+pub struct Mundo { /// Muebles del mundo que ya se abrieron: no se vuelven a llenar.
+    pub saqueados: std::collections::HashSet<[i32; 3]>,
     pub gen: Arc<Generador>, pub dir: Option<PathBuf>, cols: HashMap<Col, Columnas>, en_camino: HashSet<Col>, tx: Sender<Listo>, rx: Receiver<Listo>, tareas: Tareas,
     pub radio: i32, espiral: Vec<Col>, grupos: HashMap<u32, Grupo>, sig_grupo: u32, mallas_en_camino: usize, pub citas: crate::fluidos::Citas, pub mechas: crate::tronadura::Mechas,
     /// Siembras que todavía crecen.
@@ -35,7 +36,7 @@ fn partir(x: i32, z: i32) -> (Col, usize, usize) { ((x >> 4, z >> 4), (x & 15) a
 impl Mundo {
     pub fn nuevo(semilla: u64, version: u32, dir: Option<PathBuf>, radio: i32) -> Mundo {
         let (tx, rx) = channel();
-        let mut m = Mundo { gen: Arc::new(Generador::con_version(semilla, version)), dir, cols: HashMap::new(), en_camino: HashSet::new(), tx, rx, tareas: Tareas::nuevas(0), radio: 0, espiral: vec![], grupos: HashMap::new(), sig_grupo: 1, mallas_en_camino: 0, citas: Default::default(), mechas: Default::default(), vapor: vec![], tiempo: 0.0, cofres: HashMap::new(), matas: HashSet::new(), reloj_matas: 0.0, mudo: false, remoto: false, pedidos: vec![], cambios: None, quieto: false };
+        let mut m = Mundo { saqueados: Default::default(), gen: Arc::new(Generador::con_version(semilla, version)), dir, cols: HashMap::new(), en_camino: HashSet::new(), tx, rx, tareas: Tareas::nuevas(0), radio: 0, espiral: vec![], grupos: HashMap::new(), sig_grupo: 1, mallas_en_camino: 0, citas: Default::default(), mechas: Default::default(), vapor: vec![], tiempo: 0.0, cofres: HashMap::new(), matas: HashSet::new(), reloj_matas: 0.0, mudo: false, remoto: false, pedidos: vec![], cambios: None, quieto: false };
         m.cambiar_radio(radio);
         m
     }
@@ -115,7 +116,9 @@ impl Mundo {
             let Some(e) = muebles::etapa(b).filter(|e| *e < 3) else { fuera.push(*p); continue };
             if v.len() >= 12 || !z.suerte(0.08) { continue; }
             let agua = (-4..=4).step_by(2).any(|x| (-4..=4).step_by(2).any(|k| self.leer(p[0] + x, p[1] - 1, p[2] + k) == AGUA));
-            if agua || z.suerte(0.5) { v.push((*p, muebles::en_etapa(b, e + 1))); }
+            // la tierra arada rinde el doble, y con agua cerca otro tanto
+            let arada = self.leer(p[0], p[1] - 1, p[2]) == SURCO;
+            if z.suerte(if agua { 1.0 } else { 0.5 } * if arada { 1.0 } else { 0.6 }) { v.push((*p, muebles::en_etapa(b, e + 1))); }
         }
         for p in fuera { self.matas.remove(&p); }
         if !v.is_empty() { self.poner(&v); }

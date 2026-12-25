@@ -2,24 +2,26 @@
 //! Sirve igual dentro del juego (red local), en la app para hostear y en un equipo arrendado sin pantalla.
 use crate::{bloques::*, clima::Clima, enemigos::*, fauna::*, genera::VERSION, guardado::*, inventario::*, mundo::{Col, Mundo}, muebles, protocolo::*};
 pub use crate::partida::Modo;
+pub use puelche::red::juego::mi_ip;
+pub use crate::vida::Dificultad;
 use puelche::prelude::*;
-use std::{collections::{HashMap, HashSet, VecDeque}, io::Write, net::*, path::PathBuf, sync::{atomic::*, mpsc::*, Arc, Mutex}, time::{Duration, Instant}};
+use std::{collections::{HashMap, HashSet, VecDeque}, net::*, path::PathBuf, sync::{atomic::*, mpsc::*, Arc, Mutex}, time::{Duration, Instant}};
 
 #[derive(Clone, Debug)]
-pub struct Ajustes { pub dir: PathBuf, pub nombre: String, pub puerto: u16, pub clave: String, pub max: usize, pub pvp: bool, pub radio: i32, pub modo: Modo, pub semilla: u64, pub admins: Vec<String>, /// Llave del dueño cuando se abre desde el juego: manda sin estar en la lista, y sus cosas vuelven a su partida.
+pub struct Ajustes { pub dir: PathBuf, pub nombre: String, pub puerto: u16, pub clave: String, pub max: usize, pub pvp: bool, pub radio: i32, pub modo: Modo, pub dif: Dificultad, pub semilla: u64, pub admins: Vec<String>, /// Llave del dueño cuando se abre desde el juego: manda sin estar en la lista, y sus cosas vuelven a su partida.
     pub anfitrion: Option<u64>, /// Escuchar solo en este equipo.
     pub solo_aqui: bool }
 impl Ajustes {
-    pub fn en(dir: PathBuf) -> Ajustes { Ajustes { dir, nombre: "Servidor de Nalcaria".into(), puerto: PUERTO, clave: String::new(), max: 12, pvp: true, radio: 8, modo: Modo::Supervivencia, semilla: 0, admins: vec![], anfitrion: None, solo_aqui: false } }
+    pub fn en(dir: PathBuf) -> Ajustes { Ajustes { dir, nombre: "Servidor de Nalcaria".into(), puerto: PUERTO, clave: String::new(), max: 12, pvp: true, radio: 8, modo: Modo::Supervivencia, dif: Dificultad::Normal, semilla: 0, admins: vec![], anfitrion: None, solo_aqui: false } }
     /// Lee `servidor.txt`; lo que falte queda de fábrica.
     pub fn leer(dir: PathBuf) -> Ajustes {
         let f = Ficha::leer(&dir.join("servidor.txt"));
         let d = Self::en(dir);
-        Ajustes { nombre: f.texto("nombre").filter(|t| !t.is_empty()).unwrap_or(&d.nombre).chars().take(40).collect(), puerto: f.num("puerto", d.puerto), clave: f.texto("clave").unwrap_or("").into(), max: f.num("jugadores", d.max).clamp(1, 60), pvp: f.num("pvp", d.pvp), radio: f.num("radio", d.radio).clamp(4, 14), modo: f.texto("modo").map_or(d.modo, |_| Modo::de(&f)), semilla: f.num("semilla", 0), admins: f.texto("admins").unwrap_or("").split(',').map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).collect(), ..d }
+        Ajustes { nombre: f.texto("nombre").filter(|t| !t.is_empty()).unwrap_or(&d.nombre).chars().take(40).collect(), puerto: f.num("puerto", d.puerto), clave: f.texto("clave").unwrap_or("").into(), max: f.num("jugadores", d.max).clamp(1, 60), pvp: f.num("pvp", d.pvp), radio: f.num("radio", d.radio).clamp(4, 14), modo: f.texto("modo").map_or(d.modo, |_| Modo::de(&f)), dif: Dificultad::de(f.num("dificultad", d.dif as u8)), semilla: f.num("semilla", 0), admins: f.texto("admins").unwrap_or("").split(',').map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).collect(), ..d }
     }
     pub fn guardar(&self) -> std::io::Result<()> {
         let mut f = Ficha::default();
-        f.poner("nombre", &self.nombre); f.poner("puerto", self.puerto); f.poner("clave", &self.clave); f.poner("jugadores", self.max); f.poner("pvp", self.pvp); f.poner("radio", self.radio); f.poner("modo", self.modo.clave()); f.poner("semilla", self.semilla); f.poner("admins", self.admins.join(","));
+        f.poner("nombre", &self.nombre); f.poner("puerto", self.puerto); f.poner("clave", &self.clave); f.poner("jugadores", self.max); f.poner("pvp", self.pvp); f.poner("radio", self.radio); f.poner("modo", self.modo.clave()); f.poner("dificultad", self.dif as u8); f.poner("semilla", self.semilla); f.poner("admins", self.admins.join(","));
         f.guardar(&self.dir.join("servidor.txt"))
     }
 }
@@ -34,45 +36,24 @@ impl Mango {
 }
 impl Drop for Mango { fn drop(&mut self) { self.parar(); } }
 
-type Aviso = Arc<Vec<u8>>;
-enum Evento { Entra(u32, TcpStream, SyncSender<Aviso>, String, u64, String, u32), Dice(u32, Pide), Sale(u32) }
-struct Cliente { id: u32, nombre: String, llave: u64, tx: SyncSender<Aviso>, flujo: TcpStream, dim: u32, p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32, ubicado: bool, ficha: String, pide: VecDeque<Col>, admin: bool, clima: Clima, cuenta: u32, golpe: Instant, chat: f32, dormido: f32, fuera: bool, ip: IpAddr }
-impl Cliente { fn di(&mut self, b: &Aviso) { if self.tx.try_send(b.clone()).is_err() { self.fuera = true; } } fn dice(&mut self, d: Dice) { self.di(&Arc::new(d.bytes())); } }
-struct Sala { dim: u32, mundo: Mundo, fauna: Fauna, tocadas: HashMap<[i32; 3], (u32, f32)> }
+struct Cliente { id: u32, nombre: String, llave: u64, cable: Enchufe, dim: u32, p: Vec3, v: Vec3, giro: f32, inc: f32, marcas: u8, mano: u16, salud: f32, ubicado: bool, ficha: String, pide: VecDeque<Col>, admin: bool, clima: Clima, cuenta: u32, golpe: Instant, chat: f32, dormido: f32, fuera: bool, sin_objetos: bool }
+impl Cliente { fn di(&mut self, b: &Aviso) { if !self.cable.mandar(b) { self.fuera = true; } } fn dice(&mut self, d: Dice) { self.di(&aviso(&d)); } }
+struct Sala { dim: u32, mundo: Mundo, fauna: Fauna, objetos: crate::objetos::Objetos, tocadas: HashMap<[i32; 3], (u32, f32)> }
 
 pub struct Servidor { a: Ajustes, semilla: u64, version: u32, hora: f32, reloj: f32, jefes: u8, salas: Vec<Sala>, gente: Vec<Cliente>, estado: Arc<Mutex<Estado>>, z: Azar, vetados: HashSet<String>, ficha0: Ficha, tic: u32 }
 
-fn escuchar(a: &Ajustes) -> std::io::Result<TcpListener> { let ip = if a.solo_aqui { Ipv4Addr::LOCALHOST } else { Ipv4Addr::UNSPECIFIED }; let l = TcpListener::bind((ip, a.puerto))?; l.set_nonblocking(true)?; Ok(l) }
 /// Echa a andar el servidor en su propio hilo. Si el puerto está ocupado, lo dice aquí mismo.
 pub fn iniciar(mut a: Ajustes) -> Result<Mango, String> {
-    let l = escuchar(&a).map_err(|e| if e.kind() == std::io::ErrorKind::AddrInUse { format!("El puerto {} ya está ocupado: ¿hay otro servidor abierto?", a.puerto) } else { format!("No se pudo abrir el puerto {}: {e}", a.puerto) })?;
-    a.puerto = l.local_addr().map_or(a.puerto, |d| d.port());
+    let ip = if a.solo_aqui { Ipv4Addr::LOCALHOST } else { Ipv4Addr::UNSPECIFIED };
+    let l = Puerta::abrir(ip, a.puerto, Reglas::default(), |m| matches!(m, Pide::Hola { .. })).map_err(|e| if e.kind() == std::io::ErrorKind::AddrInUse { format!("El puerto {} ya está ocupado: ¿hay otro servidor abierto?", a.puerto) } else { format!("No se pudo abrir el puerto {}: {e}", a.puerto) })?;
+    a.puerto = l.puerto;
     let puerto = a.puerto;
-    let udp = if a.solo_aqui { None } else { UdpSocket::bind((Ipv4Addr::UNSPECIFIED, puerto)).ok().filter(|u| u.set_nonblocking(true).is_ok()) };
+    let udp = if a.solo_aqui { None } else { Faro::abrir(puerto, SELLO) };
     let (estado, parar) = (Arc::new(Mutex::new(Estado { andando: true, ..Default::default() })), Arc::new(AtomicBool::new(false)));
     let (tx, rx) = channel();
     let (e, p) = (estado.clone(), parar.clone());
     let hilo = std::thread::Builder::new().name("servidor".into()).spawn(move || Servidor::nuevo(a, e).correr(l, udp, p, rx)).map_err(|e| e.to_string())?;
     Ok(Mango { estado, parar, ordenes: tx, hilo: Some(hilo), puerto })
-}
-fn atender(id: u32, mut s: TcpStream, tx: Sender<Evento>) {
-    let _ = s.set_nodelay(true); let _ = s.set_nonblocking(false);
-    let _ = s.set_read_timeout(Some(Duration::from_secs(10))); let _ = s.set_write_timeout(Some(Duration::from_secs(12)));
-    // lo primero es presentarse, y en pocos bytes
-    let Some(Pide::Hola { protocolo, nombre, llave, clave }) = recibir(&mut s, 512).ok().and_then(|b| Pide::leer(&b)) else { return };
-    let (Ok(mut w), Ok(copia)) = (s.try_clone(), s.try_clone()) else { return };
-    let (stx, srx) = sync_channel::<Aviso>(6000);
-    std::thread::spawn(move || { for b in srx { if mandar(&mut w, &b).is_err() { break; } } let _ = w.flush(); let _ = w.shutdown(Shutdown::Both); });
-    if tx.send(Evento::Entra(id, copia, stx, nombre, llave, clave, protocolo)).is_err() { return; }
-    let _ = s.set_read_timeout(Some(Duration::from_secs(40)));
-    let (mut n, mut t) = (0, Instant::now());
-    while let Ok(b) = recibir(&mut s, 64 << 10) {
-        let Some(m) = Pide::leer(&b) else { break };
-        // nadie que esté jugando manda tanto
-        n += 1; if t.elapsed().as_secs() >= 2 { n = 0; t = Instant::now(); } else if n > 900 { break; }
-        if tx.send(Evento::Dice(id, m)).is_err() { return; }
-    }
-    let _ = tx.send(Evento::Sale(id));
 }
 impl Servidor {
     fn nuevo(a: Ajustes, estado: Arc<Mutex<Estado>>) -> Servidor {
@@ -82,7 +63,7 @@ impl Servidor {
             f.poner("nombre", &a.nombre); f.poner("semilla", if a.semilla == 0 { revolver(azar) % 1_000_000_000 } else { a.semilla }); f.poner("version", VERSION); f.poner("modo", a.modo.clave());
         }
         let vetados = std::fs::read_to_string(a.dir.join("vetados.txt")).unwrap_or_default().lines().map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty()).collect();
-        let a = Ajustes { modo: if a.anfitrion.is_some() { Modo::de(&f) } else { a.modo }, ..a };
+        let a = Ajustes { modo: if a.anfitrion.is_some() { Modo::de(&f) } else { a.modo }, dif: if a.anfitrion.is_some() { Dificultad::de(f.num("dificultad", 2)) } else { a.dif }, ..a };
         let mut s = Servidor { semilla: f.num("semilla", 1), version: f.num("version", 1), hora: f.num("hora", 0.36f32).rem_euclid(1.0), reloj: f.num("jugado", 0.0f32), jefes: f.num("jefes", 0), a, salas: vec![], gente: vec![], estado, z: Azar::nuevo(5), vetados, ficha0: f, tic: 0 };
         s.sala(0);
         s
@@ -97,11 +78,13 @@ impl Servidor {
         let mut fauna = Fauna::nueva(self.semilla ^ dim as u64);
         fauna.de_texto(&std::fs::read_to_string(d.join("animales.txt")).unwrap_or_default());
         fauna.jefe_vivo = self.jefes & if dim == MINCHE { 1 } else { 2 } == 0; fauna.pvp = self.a.pvp;
-        self.salas.push(Sala { dim, mundo, fauna, tocadas: HashMap::new() });
+        mundo.saqueados_de(&std::fs::read_to_string(d.join("saqueados.txt")).unwrap_or_default());
+        let mut objetos = crate::objetos::Objetos::default(); objetos.de_texto(&std::fs::read_to_string(d.join("suelto.txt")).unwrap_or_default());
+        self.salas.push(Sala { dim, mundo, fauna, objetos, tocadas: HashMap::new() });
         self.salas.len() - 1
     }
     fn archivo(&self, nombre: &str) -> PathBuf { self.a.dir.join("jugadores").join(format!("j_{}.txt", nombre.to_lowercase())) }
-    fn a_todos(&mut self, d: Dice) { let b = Arc::new(d.bytes()); for c in &mut self.gente { c.di(&b); } }
+    fn a_todos(&mut self, d: Dice) { let b = aviso(&d); for c in &mut self.gente { c.di(&b); } }
     fn avisa(&mut self, t: impl Into<String>) { let t = t.into(); self.anota(t.clone()); self.a_todos(Dice::Chat { t }); }
     fn lista(&mut self) { let v = self.gente.iter().map(|c| (c.id, c.nombre.clone())).collect(); self.a_todos(Dice::Gente { v }); self.estado.lock().unwrap().gente = self.gente.iter().map(|c| c.nombre.clone()).collect(); }
     fn guardar(&mut self) {
@@ -109,7 +92,7 @@ impl Servidor {
             s.mundo.guardar();
             let d = s.mundo.dir.clone().unwrap();
             let cofres: String = s.mundo.cofres.iter().map(|(c, p)| cofre_a(c, p)).collect();
-            for (a, t) in [("cofres.txt", cofres), ("animales.txt", s.fauna.a_texto())] { if let Err(e) = escribir_seguro(&d.join(a), t.as_bytes()) { eprintln!("No se pudo guardar {a}: {e}"); } }
+            for (a, t) in [("cofres.txt", cofres), ("animales.txt", s.fauna.a_texto()), ("suelto.txt", s.objetos.a_texto()), ("saqueados.txt", s.mundo.saqueados_a())] { if let Err(e) = escribir_seguro(&d.join(a), t.as_bytes()) { eprintln!("No se pudo guardar {a}: {e}"); } }
         }
         for (k, v) in [("hora", self.hora), ("jugado", self.reloj)] { self.ficha0.poner(k, v); }
         self.ficha0.poner("jefes", self.jefes);
@@ -123,32 +106,23 @@ impl Servidor {
         // lo del dueño vuelve también a su partida de un jugador
         if self.a.anfitrion == Some(c.llave) { for l in c.ficha.clone().lines() { if let Some((k, v)) = l.split_once('=') { if !matches!(k, "semilla" | "version" | "modo" | "libre" | "nombre" | "hora" | "jugado" | "jefes" | "llave") { self.ficha0.poner(k, v); } } } let _ = self.ficha0.guardar(&self.a.dir.join("mundo.txt")); }
     }
-    fn correr(mut self, l: TcpListener, udp: Option<UdpSocket>, parar: Arc<AtomicBool>, ordenes: Receiver<String>) {
-        let (tx, rx) = channel::<Evento>();
-        let mut sig = 1u32;
+    fn correr(mut self, mut l: Puerta<Pide>, faro: Option<Faro>, parar: Arc<AtomicBool>, ordenes: Receiver<String>) {
         self.anota(format!("«{}» escuchando en el puerto {}", self.a.nombre, self.a.puerto));
         let (mut antes, mut guardado) = (Instant::now(), Instant::now());
-        let vivos: Arc<Mutex<HashMap<IpAddr, u32>>> = Default::default();
         while !parar.load(Ordering::Relaxed) {
             let t0 = Instant::now();
-            for _ in 0..8 { let Ok((s, d)) = l.accept() else { break };
-                // pocas conexiones por dirección, para que nadie llene el servidor solo
-                let mut v = vivos.lock().unwrap(); let n = v.entry(d.ip()).or_insert(0);
-                if *n >= 10 || self.gente.len() > self.a.max + 8 { continue; }
-                *n += 1; drop(v);
-                let (id, tx, vivos) = (sig, tx.clone(), vivos.clone()); sig += 1;
-                let _ = std::thread::Builder::new().stack_size(256 << 10).spawn(move || { atender(id, s, tx); let mut v = vivos.lock().unwrap(); if let Some(n) = v.get_mut(&d.ip()) { *n -= 1; if *n == 0 { v.remove(&d.ip()); } } });
-            }
-            if let Some(u) = &udp { self.responder(u); }
-            while let Ok(e) = rx.try_recv() { match e {
-                Evento::Entra(id, s, tx, nombre, llave, clave, protocolo) => self.entra(id, s, tx, nombre, llave, clave, protocolo),
-                Evento::Dice(id, m) => if let Some(i) = self.gente.iter().position(|c| c.id == id) { self.oye(i, m); },
-                Evento::Sale(id) => if let Some(i) = self.gente.iter().position(|c| c.id == id) { self.gente[i].fuera = true; },
+            l.aceptar(self.gente.len() <= self.a.max + 8);
+            if let Some(f) = &faro { f.contestar(|| { let nombre: String = self.a.nombre.chars().take(24).collect(); format!("{PROTOCOLO}|{}|{}|{}|{}|{}", self.gente.len(), self.a.max, !self.a.clave.is_empty() as u8, self.a.modo.clave(), nombre) }); }
+            while let Some(e) = l.suceso() { match e {
+                Suceso::Entra(c, Pide::Hola { protocolo, nombre, llave, clave }) => self.entra(c, nombre, llave, clave, protocolo),
+                Suceso::Entra(..) => {}
+                Suceso::Dice(id, m) => if let Some(i) = self.gente.iter().position(|c| c.id == id) { self.oye(i, m); },
+                Suceso::Sale(id) => if let Some(i) = self.gente.iter().position(|c| c.id == id) { self.gente[i].fuera = true; },
             } }
             while let Ok(o) = ordenes.try_recv() { let r = self.orden(&o); for l in r.lines() { self.anota(l); } }
             let dt = antes.elapsed().as_secs_f32().min(0.2); antes = Instant::now();
             self.paso(dt);
-            while let Some(i) = self.gente.iter().position(|c| c.fuera) { self.guardar_jugador(i); let c = self.gente.remove(i); let _ = c.flujo.shutdown(Shutdown::Read); self.avisa(format!("{} se fue", c.nombre)); self.lista(); }
+            while let Some(i) = self.gente.iter().position(|c| c.fuera) { self.guardar_jugador(i); let c = self.gente.remove(i); c.cable.cerrar(); self.avisa(format!("{} se fue", c.nombre)); self.lista(); }
             if guardado.elapsed().as_secs() > 60 { guardado = Instant::now(); self.guardar(); }
             let ms = t0.elapsed().as_secs_f32() * 1000.0;
             { let mut e = self.estado.lock().unwrap(); e.ms += (ms - e.ms) * 0.1; e.columnas = self.salas.iter().map(|s| s.mundo.estado().0).sum(); }
@@ -157,22 +131,14 @@ impl Servidor {
         // dar un momento para que lleguen las últimas fichas
         self.a_todos(Dice::Adios { t: "El servidor se cerró".into() });
         let t = Instant::now();
-        while t.elapsed().as_millis() < 300 && !self.gente.is_empty() { while let Ok(e) = rx.try_recv() { if let Evento::Dice(id, m @ Pide::Ficha { .. }) = e { if let Some(i) = self.gente.iter().position(|c| c.id == id) { self.oye(i, m); } } } std::thread::sleep(Duration::from_millis(20)); }
+        while t.elapsed().as_millis() < 300 && !self.gente.is_empty() { while let Some(e) = l.suceso() { if let Suceso::Dice(id, m @ Pide::Ficha { .. }) = e { if let Some(i) = self.gente.iter().position(|c| c.id == id) { self.oye(i, m); } } } std::thread::sleep(Duration::from_millis(20)); }
         self.guardar();
         self.anota("Servidor cerrado y mundo guardado");
         let mut e = self.estado.lock().unwrap(); e.andando = false; e.gente.clear();
     }
-    /// Contesta a quien busca servidores. La pregunta tiene que pesar tanto como la respuesta: así no sirve para atacar a otros.
-    fn responder(&self, u: &UdpSocket) {
-        let mut b = [0u8; 256];
-        for _ in 0..16 { let Ok((n, de)) = u.recv_from(&mut b) else { return }; if n < 128 || !b.starts_with(b"NALCARIA?") { continue; }
-            let nombre: String = self.a.nombre.chars().take(24).collect();
-            let mut r = format!("NALCARIA!{PROTOCOLO}|{}|{}|{}|{}|{}", self.gente.len(), self.a.max, !self.a.clave.is_empty() as u8, self.a.modo.clave(), nombre).into_bytes(); r.truncate(128);
-            let _ = u.send_to(&r, de); }
-    }
-    fn entra(&mut self, id: u32, s: TcpStream, tx: SyncSender<Aviso>, nombre: String, llave: u64, clave: String, protocolo: u32) {
-        let echa = |t: String| { let _ = tx.try_send(Arc::new(Dice::Adios { t }.bytes())); };
-        let Ok(ip) = s.peer_addr().map(|a| a.ip()) else { return };
+    fn entra(&mut self, cable: Enchufe, nombre: String, llave: u64, clave: String, protocolo: u32) {
+        let echa = |t: String| { cable.mandar(&aviso(&Dice::Adios { t })); };
+        let (id, ip) = (cable.id, cable.ip);
         let mio = self.a.anfitrion == Some(llave);
         if protocolo != PROTOCOLO { return echa(if protocolo < PROTOCOLO { "Tu juego es más antiguo que el servidor: actualízalo".into() } else { "El servidor es más antiguo que tu juego: hay que actualizarlo".into() }); }
         if !nombre_valido(&nombre) { return echa("Ese nombre no sirve: usa de 2 a 16 letras o números".into()); }
@@ -190,8 +156,8 @@ impl Servidor {
         let dim = f.num("dimension", 0u32); let dim = if dim == MINCHE || dim == CESARES { dim } else { 0 };
         let _ = self.sala(dim);
         let admin = mio || self.a.admins.contains(&nombre.to_lowercase());
-        let mut c = Cliente { id, nombre: nombre.clone(), llave, tx, flujo: s, dim, p: Vec3::CERO, v: Vec3::CERO, giro: 0.0, inc: 0.0, marcas: 0, mano: 0, salud: 20.0, ubicado: false, ficha: String::new(), pide: VecDeque::new(), admin, clima: Clima::default(), cuenta: 0, golpe: Instant::now(), chat: 0.0, dormido: 0.0, fuera: false, ip };
-        c.dice(Dice::Bienvenido { id, semilla: self.semilla, version: self.version, modo: self.a.modo.clave().into(), radio: self.a.radio as u8, nombre: self.a.nombre.clone(), ficha, hora: self.hora, reloj: self.reloj, pvp: self.a.pvp });
+        let mut c = Cliente { id, nombre: nombre.clone(), llave, cable, dim, p: Vec3::CERO, v: Vec3::CERO, giro: 0.0, inc: 0.0, marcas: 0, mano: 0, salud: 20.0, ubicado: false, ficha: String::new(), pide: VecDeque::new(), admin, clima: Clima::default(), cuenta: 0, golpe: Instant::now(), chat: 0.0, dormido: 0.0, fuera: false, sin_objetos: false };
+        c.dice(Dice::Bienvenido { id, semilla: self.semilla, version: self.version, modo: self.a.modo.clave().into(), radio: self.a.radio as u8, nombre: self.a.nombre.clone(), ficha, hora: self.hora, reloj: self.reloj, pvp: self.a.pvp, dif: self.a.dif as u8 });
         self.gente.push(c);
         self.avisa(format!("{nombre} entró")); self.lista();
     }
@@ -214,9 +180,11 @@ impl Servidor {
                 // si otro tocó lo mismo recién, el resultado se le cuenta también a quien lo puso
                 let t = self.reloj;
                 let choque = bien.iter().any(|(q, _)| s.tocadas.get(q).is_some_and(|o| o.0 != id && t - o.1 < 1.5));
+                // un baúl que nadie había abierto bota lo que traía
+                for (q, b) in &bien { if *b == AIRE && s.mundo.surtir(*q) { if let Some(p) = s.mundo.cofres.remove(q) { for (b, n) in p.into_iter().flatten() { s.objetos.esparcir(b, n, v3(q[0] as f32 + 0.5, q[1] as f32 + 0.5, q[2] as f32 + 0.5), &mut self.z); } } } }
                 for (q, _) in &bien { s.tocadas.insert(*q, (id, t)); }
                 s.mundo.poner_de_red(&bien);
-                let b = Arc::new(Dice::Puso { v: bien }.bytes());
+                let b = aviso(&Dice::Puso { v: bien });
                 for o in &mut self.gente { if o.dim == dim && (o.id != id || choque) { o.di(&b); } }
             }
             Pide::Pega { id: ser, dir, dano, empuje } => {
@@ -257,7 +225,7 @@ impl Servidor {
                 let s = &mut self.salas[k];
                 let mut v = [None; COFRE]; pilas_de_texto(&t, &mut v);
                 if v.iter().all(|p| p.is_none()) { s.mundo.cofres.remove(&q); } else { s.mundo.cofres.insert(q, v); }
-                let b = Arc::new(Dice::Cofre { c: q, t: pilas_a_texto(&v) }.bytes());
+                let b = aviso(&Dice::Cofre { c: q, t: pilas_a_texto(&v) });
                 for o in &mut self.gente { if o.dim == dim && o.id != id { o.di(&b); } }
             }
             Pide::Viaja { dim } => {
@@ -266,6 +234,10 @@ impl Servidor {
                 c.pide.clear(); c.dim = dim; c.ubicado = false; c.dice(Dice::Entra { dim, version });
                 let _ = self.sala(dim);
             }
+            // el servidor es dueño de lo que hay en el suelo: así nadie lo recoge dos veces
+            Pide::Suelta { b, n, p: q, v } => if cerca(q, 14.0) && v.largo() < 30.0 && (1..=MAX).contains(&n) { self.salas[k].objetos.soltar(b, n, q, v, if v.largo() > 5.2 { 2.0 } else { 0.5 }); },
+            Pide::Abre { c: q } => if cerca(v3(q[0] as f32, q[1] as f32, q[2] as f32), 10.0) && self.salas[k].mundo.surtir(q) { let t = pilas_a_texto(&self.salas[k].mundo.cofres[&q]); self.a_todos(Dice::Cofre { c: q, t }); },
+            Pide::Recoge { id: o } => { let v = &mut self.salas[k].objetos.v; if let Some(j) = v.iter().position(|q| q.id == o && q.espera <= 0.0 && (q.s.caja.pies - p).largo() < 5.0) { let q = v.remove(j); c.dice(Dice::Toma { id: q.id, b: q.b, n: q.n }); } }
             Pide::Chao { } => c.fuera = true,
         }
     }
@@ -277,11 +249,12 @@ impl Servidor {
             Ok(None) => c.dice(Dice::Botin { e: e as u8, p: q, v: vec![], muere: false }),
             Ok(Some(v)) => {
                 let nombre = c.nombre.clone();
-                c.dice(Dice::Botin { e: e as u8, p: q, v, muere: true });
+                c.dice(Dice::Botin { e: e as u8, p: q, v: vec![], muere: true });
+                if let Some(s) = self.salas.iter_mut().find(|s| s.dim == dim) { for (b, n) in v { s.objetos.esparcir(b, n, q + v3(0.0, 0.5, 0.0), &mut self.z); } }
                 let Some(j) = crate::aventura::JEFES.iter().find(|j| j.1 == e) else { return };
                 self.jefes |= j.0;
                 if let Some(s) = self.salas.iter_mut().find(|s| s.dim == dim) { s.fauna.jefe_vivo = false; s.fauna.tiros.clear(); }
-                let b = Arc::new(Dice::Jefe { e: e as u8 }.bytes());
+                let b = aviso(&Dice::Jefe { e: e as u8 });
                 for o in &mut self.gente { if o.dim == dim { o.di(&b); } }
                 self.avisa(format!("{nombre} dio el último golpe a {}", e.nombre()));
             }
@@ -293,17 +266,18 @@ impl Servidor {
         let (a, resto) = o.split_once(' ').unwrap_or((o, "")); let resto = resto.trim();
         let busca = |s: &Servidor, n: &str| s.gente.iter().position(|c| c.nombre.to_lowercase() == n.to_lowercase());
         match a {
-            "ayuda" => "/lista · /dia · /noche · /decir TEXTO · /echar NOMBRE · /vetar NOMBRE · /perdonar NOMBRE · /admin NOMBRE · /pvp si|no · /guardar".into(),
+            "ayuda" => "/lista · /dia · /noche · /decir TEXTO · /echar NOMBRE · /vetar NOMBRE · /perdonar NOMBRE · /admin NOMBRE · /pvp si|no · /dificultad NOMBRE · /guardar".into(),
             "lista" => if self.gente.is_empty() { "No hay nadie conectado".into() } else { format!("Conectados ({}/{}): {}", self.gente.len(), self.a.max, self.gente.iter().map(|c| c.nombre.as_str()).collect::<Vec<_>>().join(", ")) },
             "dia" | "noche" => { self.hora = if a == "dia" { 0.3 } else { 0.85 }; self.a_todos(Dice::Hora { hora: self.hora, reloj: self.reloj }); format!("Ahora es de {a}").replace("de dia", "de día") }
             "decir" => { self.avisa(format!("[Servidor] {resto}")); String::new() }
             "echar" | "vetar" => {
                 if a == "vetar" && nombre_valido(resto) { self.vetados.insert(resto.to_lowercase()); let t: String = self.vetados.iter().map(|v| format!("{v}\n")).collect(); let _ = escribir_seguro(&self.a.dir.join("vetados.txt"), t.as_bytes()); }
-                match busca(self, resto) { Some(i) => { self.gente[i].dice(Dice::Adios { t: if a == "vetar" { "Te vetaron de este servidor" } else { "Te echaron del servidor" }.into() }); self.gente[i].fuera = true; format!("{} fuera (venía de {})", self.gente[i].nombre, self.gente[i].ip) } None => if a == "vetar" { format!("{resto} ya no podrá entrar") } else { format!("No hay nadie que se llame {resto}") } }
+                match busca(self, resto) { Some(i) => { self.gente[i].dice(Dice::Adios { t: if a == "vetar" { "Te vetaron de este servidor" } else { "Te echaron del servidor" }.into() }); self.gente[i].fuera = true; format!("{} fuera (venía de {})", self.gente[i].nombre, self.gente[i].cable.ip) } None => if a == "vetar" { format!("{resto} ya no podrá entrar") } else { format!("No hay nadie que se llame {resto}") } }
             }
             "perdonar" => { let q = self.vetados.remove(&resto.to_lowercase()); let t: String = self.vetados.iter().map(|v| format!("{v}\n")).collect(); let _ = escribir_seguro(&self.a.dir.join("vetados.txt"), t.as_bytes()); if q { format!("{resto} puede volver a entrar") } else { format!("{resto} no estaba vetado") } }
             "admin" => { if !nombre_valido(resto) { return "Falta el nombre".into(); } self.a.admins.push(resto.to_lowercase()); self.a.admins.sort(); self.a.admins.dedup(); if self.a.anfitrion.is_none() { let _ = self.a.guardar(); } if let Some(i) = busca(self, resto) { self.gente[i].admin = true; self.gente[i].dice(Dice::Aviso { t: "Ahora eres administrador".into() }); } format!("{resto} es administrador") }
             "pvp" => { self.a.pvp = !resto.starts_with('n'); for s in &mut self.salas { s.fauna.pvp = self.a.pvp; } let t = if self.a.pvp { "Los jugadores ya pueden pegarse" } else { "Los jugadores ya no pueden pegarse" }; self.avisa(t); String::new() }
+            "dificultad" => { let r = resto.to_lowercase().replace('á', "a").replace('í', "i"); let Some(d) = Dificultad::TODAS.iter().find(|d| r.len() > 2 && d.nombre().to_lowercase().replace('á', "a").replace('í', "i") == r) else { return format!("Ahora: {}. Usa /dificultad pacifico, facil, normal, dificil o hardcore", self.a.dif.nombre()) }; self.a.dif = *d; if self.a.anfitrion.is_none() { let _ = self.a.guardar(); } else { self.ficha0.poner("dificultad", *d as u8); } self.a_todos(Dice::Dificultad { n: *d as u8 }); self.avisa(format!("Dificultad: {}", d.nombre())); String::new() }
             "guardar" => { self.guardar(); "Mundo guardado".into() }
             _ => "No conozco esa orden. Prueba con /ayuda".into(),
         }
@@ -324,12 +298,13 @@ impl Servidor {
             if aqui.is_empty() { continue; }
             s.mundo.atender(&aqui.iter().map(|a| a.1).collect::<Vec<_>>(), dt);
             s.mundo.crecer(dt, &mut self.z);
+            s.objetos.actualizar(&s.mundo, dt, true);
             let truenos = std::mem::take(&mut s.mundo.mechas.estallidos);
             for (p, f) in &truenos { s.fauna.sacudir(&s.mundo, *p, *f, &aqui); }
-            let truenos: Vec<Aviso> = truenos.into_iter().map(|(p, fuerza)| Arc::new(Dice::Explota { p, fuerza }.bytes())).collect();
+            let truenos: Vec<Aviso> = truenos.into_iter().map(|(p, fuerza)| aviso(&Dice::Explota { p, fuerza })).collect();
             // a los muertos nadie los persigue
             let vivos: Vec<(u32, Vec3)> = self.gente.iter().filter(|c| c.dim == dim && c.ubicado).map(|c| (c.id, if c.salud > 0.0 { c.p } else { c.p - v3(0.0, 90.0, 0.0) })).collect();
-            s.fauna.noche = !(0.24..0.79).contains(&self.hora) && dim == 0; s.fauna.peligro = self.a.modo == Modo::Supervivencia;
+            s.fauna.noche = !(0.24..0.79).contains(&self.hora) && dim == 0; s.fauna.peligro = self.a.modo == Modo::Supervivencia && self.a.dif != Dificultad::Pacifico; s.fauna.cuantos = self.a.dif.enemigos();
             s.fauna.actualizar(&s.mundo, None, &vivos, dt, 18);
             for c in std::mem::take(&mut s.fauna.huevos) { if s.mundo.leer(c[0], c[1], c[2]) == AIRE && muebles::sostiene(s.mundo.leer(c[0], c[1] - 1, c[2])) && !(-3..=3).any(|x| (-3..=3).any(|z| s.mundo.leer(c[0] + x, c[1], c[2] + z) == HUEVO)) { s.mundo.poner(&[(c, HUEVO)]); } }
             s.fauna.nacidos.clear(); s.fauna.humos.clear();
@@ -339,7 +314,7 @@ impl Servidor {
             // cambios que hizo el propio mundo: agua, lava, siembra, nieve
             let mut v = std::mem::take(s.mundo.cambios.as_mut().unwrap());
             if self.tic % 200 == 0 { let t = self.reloj; s.tocadas.retain(|_, o| t - o.1 < 3.0); }
-            let b = (!v.is_empty()).then(|| { v.truncate(4096); Arc::new(Dice::Puso { v }.bytes()) });
+            let b = (!v.is_empty()).then(|| { v.truncate(4096); aviso(&Dice::Puso { v }) });
             let otros: Vec<DOtro> = self.gente.iter().filter(|c| c.dim == dim && c.ubicado).map(|c| DOtro { id: c.id, p: c.p, v: c.v, giro: c.giro, inc: c.inc, marcas: c.marcas, mano: c.mano, salud: c.salud }).collect();
             for c in self.gente.iter_mut().filter(|c| c.dim == dim) {
                 if let Some(b) = &b { c.di(b); }
@@ -353,6 +328,7 @@ impl Servidor {
                 }
                 if !c.ubicado { continue; }
                 if self.tic % 2 == 0 { c.dice(s.fauna.a_red(c.p)); }
+                if self.tic % 3 == 0 && !(s.objetos.v.is_empty() && c.sin_objetos) { let v: Vec<_> = s.objetos.v.iter().filter(|o| (o.s.caja.pies - c.p).largo() < 48.0).take(400).map(|o| DObjeto { id: o.id, b: o.b, n: o.n, p: o.s.caja.pies, v: o.s.v }).collect(); c.sin_objetos = v.is_empty(); c.dice(Dice::Objetos { v }); }
                 let v = otros.iter().filter(|o| o.id != c.id && (o.p - c.p).largo() < 150.0).cloned().collect(); c.dice(Dice::Otros { v });
             }
             for (id, r) in golpes { if let Some(c) = self.gente.iter_mut().find(|c| c.id == id) { c.dice(Dice::Recibe { dano: r.dano, de: r.de, causa: r.causa.into(), roba: r.roba }); } }
@@ -371,8 +347,6 @@ pub fn cofre_de(l: &str) -> Option<([i32; 3], [Pila; COFRE])> { let (c, t) = l.s
 /// Para la app: modo de un mundo copiado, y partidas propias que se pueden hostear.
 pub fn modo_de(d: &std::path::Path) -> Modo { Modo::de(&Ficha::leer(&d.join("mundo.txt"))) }
 pub fn mundos_propios() -> Vec<(PathBuf, String)> { listar().into_iter().map(|(p, f)| { let n = f.texto("nombre").unwrap_or("Mundo").to_string(); (p, n) }).collect() }
-/// Direcciones de este equipo en la red de la casa.
-pub fn mi_ip() -> Option<Ipv4Addr> { let u = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?; u.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?; match u.local_addr().ok()?.ip() { IpAddr::V4(i) if !i.is_loopback() && !i.is_unspecified() => Some(i), _ => None } }
 /// Modo sin pantalla: para un equipo arrendado. Las órdenes se escriben en la consola.
 pub fn consola(dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
@@ -395,17 +369,18 @@ pub fn consola(dir: PathBuf) {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use std::io::Write;
     struct J { s: TcpStream, rx: Receiver<Dice>, id: u32, ficha: String }
     impl J {
         fn nuevo(puerto: u16, nombre: &str, llave: u64, clave: &str) -> Result<J, String> {
             let mut s = TcpStream::connect(("127.0.0.1", puerto)).unwrap();
-            mandar(&mut s, &Pide::Hola { protocolo: PROTOCOLO, nombre: nombre.into(), llave, clave: clave.into() }.bytes()).unwrap();
+            s.write_all(&Pide::Hola { protocolo: PROTOCOLO, nombre: nombre.into(), llave, clave: clave.into() }.bytes()).unwrap();
             let (id, ficha) = match Dice::leer(&recibir(&mut s, 1 << 20).map_err(|e| e.to_string())?) { Some(Dice::Bienvenido { id, ficha, .. }) => (id, ficha), Some(Dice::Adios { t }) => return Err(t), o => panic!("{o:?}") };
             let (tx, rx) = channel(); let mut r = s.try_clone().unwrap();
             std::thread::spawn(move || while let Ok(b) = recibir(&mut r, 1 << 20) { if tx.send(Dice::leer(&b).expect("mensaje ilegible")).is_err() { break; } });
             Ok(J { s, rx, id, ficha })
         }
-        fn di(&mut self, m: Pide) { mandar(&mut self.s, &m.bytes()).unwrap(); }
+        fn di(&mut self, m: Pide) { self.s.write_all(&m.bytes()).unwrap(); }
         fn yo(&mut self, p: Vec3, marcas: u8) { self.di(Pide::Yo { p, v: Vec3::CERO, giro: 0.0, inc: 0.0, marcas, mano: 0, salud: 20.0 }); }
         fn espera<T>(&self, f: impl Fn(&Dice) -> Option<T>) -> Option<T> { let t = Instant::now(); while t.elapsed().as_secs() < 8 { if let Ok(d) = self.rx.recv_timeout(Duration::from_millis(200)) { if let Some(r) = f(&d) { return Some(r); } } } None }
     }
@@ -441,6 +416,12 @@ mod pruebas {
         x.di(Pide::Chat { t: "/echar Beto".into() });
         assert!(x.espera(|d| if let Dice::Chat { t } = d { t.contains("administradores").then_some(()) } else { None }).is_some());
         x.di(Pide::Cofre { c: q, t: format!("{PAN}:7") }); x.di(Pide::Ficha { t: "x=1\nbolsa=3:4\n".into() });
+        // soltar algo: los dos lo ven y solo uno se lo lleva
+        x.yo(p, 0); y.yo(p, 0); x.di(Pide::Suelta { b: CHORIPAN, n: 3, p: p + v3(0.0, 1.0, 0.0), v: Vec3::CERO });
+        let o = y.espera(|d| if let Dice::Objetos { v } = d { v.iter().find(|o| o.b == CHORIPAN).map(|o| (o.id, o.n)) } else { None }).expect("no se ve en el suelo");
+        assert_eq!(o.1, 3); std::thread::sleep(Duration::from_millis(900));
+        y.di(Pide::Recoge { id: o.0 }); assert_eq!(y.espera(|d| if let Dice::Toma { b, n, .. } = d { Some((*b, *n)) } else { None }), Some((CHORIPAN, 3)));
+        x.di(Pide::Recoge { id: o.0 }); std::thread::sleep(Duration::from_millis(300)); while let Ok(d) = x.rx.try_recv() { assert!(!matches!(d, Dice::Toma { .. }), "lo recogieron dos veces"); }
         // los dos se acuestan de noche y amanece
         m.ordenes.send("noche".into()).unwrap();
         for _ in 0..30 { x.yo(p, 4); y.yo(p, 4); std::thread::sleep(Duration::from_millis(80)); }

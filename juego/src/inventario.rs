@@ -20,6 +20,8 @@ impl Bolsa {
         for q in &mut self.p { if n > 0 && q.is_none() { let k = n.min(MAX); *q = Some((b, k)); n -= k; } }
         n
     }
+    /// ¿Hay lugar para al menos uno?
+    pub fn cabe(&self, b: Bloque) -> bool { self.p.iter().any(|q| q.is_none_or(|q| q.0 == b && q.1 < MAX && !se_gasta(b))) }
     pub fn cuantos(&self, b: Bloque) -> u32 { self.p.iter().flatten().filter(|q| q.0 == b).map(|q| q.1 as u32).sum() }
     pub fn quitar(&mut self, b: Bloque, mut n: u16) -> bool {
         if self.cuantos(b) < n as u32 { return false; }

@@ -1,6 +1,6 @@
 //! Nalcaria: un mundo de cubos original inspirado en los paisajes de Chile, sobre el motor Puelche.
 #![allow(clippy::too_many_arguments)]
-mod aldeas; mod clima; mod vecinos; mod teclas; mod bloques; mod dibujo; mod fauna; mod genera; mod guardado; mod inventario; mod jugador; mod malla; mod mundo; mod partida; mod pantallas; mod sonidos; mod tactil; mod muebles; mod texturas; mod usar; mod actualiza; mod vida; mod utiles; mod enemigos; mod dimension; mod aventura; mod fluidos; mod tronadura; pub mod protocolo; pub mod servidor; mod enlace;
+mod aldeas; mod clima; mod vecinos; mod teclas; mod bloques; mod dibujo; mod fauna; mod genera; mod guardado; mod inventario; mod jugador; mod malla; mod mundo; mod partida; mod pantallas; mod musica; mod sonidos; mod tactil; mod muebles; mod texturas; mod usar; mod actualiza; mod vida; mod utiles; mod enemigos; mod dimension; mod aventura; mod fluidos; mod tronadura; pub mod protocolo; pub mod servidor; mod enlace; mod objetos; mod botin;
 
 use dibujo::*;
 use guardado::Ficha;
@@ -13,12 +13,13 @@ puelche::entrada_android!(iniciar);
 #[derive(Clone)]
 pub struct Opciones { pub radio: f32, pub fov: f32, pub sens: f32, pub general: f32, pub musica: f32, pub efectos: f32, pub sombras: bool, pub auto: bool, pub completa: bool, pub suavizar: bool, pub balanceo: bool, pub nivel: f32,
     /// Solo con pantalla táctil.
-    pub botones: f32, pub zurdo: bool, pub gestos: bool, pub auto_salto: bool, pub vuelo_libre: bool, pub cruceta: bool, pub teclas: teclas::Teclas,
+    pub botones: f32, pub zurdo: bool, pub gestos: bool, pub auto_salto: bool, /// Indicaciones del camino en Supervivencia, y si la bolsa se conserva al morir.
+    pub indicaciones: bool, pub conserva: bool, pub vuelo_libre: bool, pub cruceta: bool, pub teclas: teclas::Teclas,
     /// Multijugador: nombre, llave que prueba que ese nombre es tuyo, y servidores guardados.
     pub apodo: String, pub llave: u64, pub servidores: Vec<String>, pub conectado: bool }
 impl Opciones {
     pub fn de_fabrica(movil: bool) -> Opciones {
-        Opciones { radio: if movil { 7.0 } else { 12.0 }, fov: if movil { 70.0 } else { 75.0 }, sens: 1.0, general: 0.8, musica: 0.55, efectos: 0.9, sombras: true, auto: true, completa: false, suavizar: true, balanceo: true, nivel: if movil { 0.35 } else { 0.6 }, botones: 1.0, zurdo: false, gestos: movil, auto_salto: movil, vuelo_libre: movil, cruceta: false, teclas: Default::default(), apodo: String::new(), llave: 0, servidores: vec![], conectado: false }
+        Opciones { radio: if movil { 7.0 } else { 12.0 }, fov: if movil { 70.0 } else { 75.0 }, sens: 1.0, general: 0.8, musica: 0.55, efectos: 0.9, sombras: true, auto: true, completa: false, suavizar: true, balanceo: true, nivel: if movil { 0.35 } else { 0.6 }, botones: 1.0, indicaciones: true, conserva: false, zurdo: false, gestos: movil, auto_salto: movil, vuelo_libre: movil, cruceta: false, teclas: Default::default(), apodo: String::new(), llave: 0, servidores: vec![], conectado: false }
     }
     fn leer(movil: bool) -> Opciones {
         let d = Self::de_fabrica(movil);
@@ -26,14 +27,14 @@ impl Opciones {
         let n = |k: &str, d: f32, a: f32, b: f32| { let v: f32 = f.num(k, d); if v.is_finite() { v.clamp(a, b) } else { d } };
         Opciones { radio: n("radio", d.radio, 4.0, 24.0), fov: n("fov", d.fov, 50.0, 110.0), sens: n("sensibilidad", 1.0, 0.1, 3.0), general: n("general", 0.8, 0.0, 1.0), musica: n("musica", 0.55, 0.0, 1.0), efectos: n("efectos", 0.9, 0.0, 1.0),
             sombras: f.num("sombras", true), auto: f.num("automatico", true), completa: f.num("completa", false), suavizar: f.num("suavizar", true), balanceo: f.num("balanceo", true), nivel: n("nivel", d.nivel, 0.0, 1.0),
-            botones: n("botones", 1.0, 0.8, 1.3), zurdo: f.num("zurdo", false), gestos: f.num("tocar_mundo", d.gestos), cruceta: f.num("cruceta", false), vuelo_libre: f.num("vuelo_libre", d.vuelo_libre), auto_salto: f.num("salto_automatico", d.auto_salto), teclas: f.texto("teclas").map(teclas::Teclas::de_texto).unwrap_or_default(),
+            botones: n("botones", 1.0, 0.8, 1.3), indicaciones: f.num("indicaciones", true), conserva: f.num("conservar_bolsa", false), zurdo: f.num("zurdo", false), gestos: f.num("tocar_mundo", d.gestos), cruceta: f.num("cruceta", false), vuelo_libre: f.num("vuelo_libre", d.vuelo_libre), auto_salto: f.num("salto_automatico", d.auto_salto), teclas: f.texto("teclas").map(teclas::Teclas::de_texto).unwrap_or_default(),
             apodo: f.texto("apodo").unwrap_or("").into(), servidores: f.texto("servidores").unwrap_or("").split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(), conectado: false,
             llave: match f.num("llave", 0u64) { 0 => { use std::hash::{BuildHasher, Hasher}; std::collections::hash_map::RandomState::new().build_hasher().finish() | 1 } k => k } }
     }
     pub fn guardar(&self) {
         let mut f = Ficha::default();
         for (k, v) in [("radio", self.radio), ("fov", self.fov), ("sensibilidad", self.sens), ("general", self.general), ("musica", self.musica), ("efectos", self.efectos), ("nivel", self.nivel), ("botones", self.botones)] { f.poner(k, v); }
-        for (k, v) in [("sombras", self.sombras), ("automatico", self.auto), ("completa", self.completa), ("suavizar", self.suavizar), ("balanceo", self.balanceo), ("zurdo", self.zurdo), ("tocar_mundo", self.gestos), ("cruceta", self.cruceta), ("vuelo_libre", self.vuelo_libre), ("salto_automatico", self.auto_salto)] { f.poner(k, v); }
+        for (k, v) in [("indicaciones", self.indicaciones), ("conservar_bolsa", self.conserva), ("sombras", self.sombras), ("automatico", self.auto), ("completa", self.completa), ("suavizar", self.suavizar), ("balanceo", self.balanceo), ("zurdo", self.zurdo), ("tocar_mundo", self.gestos), ("cruceta", self.cruceta), ("vuelo_libre", self.vuelo_libre), ("salto_automatico", self.auto_salto)] { f.poner(k, v); }
         f.poner("teclas", self.teclas.a_texto()); f.poner("apodo", &self.apodo); f.poner("llave", self.llave); f.poner("servidores", self.servidores.join(","));
         if let Err(e) = f.guardar(&guardado::raiz().join("opciones.txt")) { eprintln!("No se pudieron guardar las opciones: {e}"); }
     }
@@ -201,7 +202,7 @@ impl App {
         if nueva(Adelante) { self.trote = (self.partida.reloj, self.partida.reloj - self.trote.0 < 0.3); } else if !baja(Adelante) { self.trote.1 = false; }
         let eje = |a, b| baja(b) as i32 as f32 - baja(a) as i32 as f32;
         tactil::Mando { chat: false, punto: None, vuelo_libre: self.op.vuelo_libre, lado: eje(Izquierda, Derecha), frente: eje(Atras, Adelante), salto: baja(Saltar), salto_nuevo: nueva(Saltar), abajo: baja(Agacharse), correr: baja(Correr) || self.trote.1, volar: nueva(Volar),
-            mira: e.mov * s, romper: baja(Romper), romper_nuevo: nueva(Romper), colocar: baja(Colocar), colocar_nuevo: nueva(Colocar), tomar: nueva(Tomar),
+            mira: e.mov * s, romper: baja(Romper), romper_nuevo: nueva(Romper), colocar: baja(Colocar), colocar_nuevo: nueva(Colocar), tomar: nueva(Tomar), soltar: nueva(Soltar) && !e.baja(Tecla::Control), soltar_todo: nueva(Soltar) && e.baja(Tecla::Control),
             casilla: (0..9).find(|i| e.pulsada(Tecla::TODAS[Tecla::N1 as usize + i])), inventario: false, pausa: false, vista: false }
     }
 }

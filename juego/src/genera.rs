@@ -30,7 +30,8 @@ pub struct Punto { pub alto: i32, pub bioma: Bioma, pub temp: f32, pub hum: f32,
 #[derive(Default)]
 pub struct Memo(Option<((i32, i32), Option<Arc<Aldea>>)>);
 /// Versión actual del generador. Las partidas viejas conservan la suya para que el mapa no cambie.
-pub const VERSION: u32 = 2;
+/// 3: aldeas con la separación de Minecraft, baúles con cosas y pirquenes. Cada mundo sigue con la versión con que nació.
+pub const VERSION: u32 = 3;
 
 pub struct Columna { pub b: Bloques, pub tinte: [u16; 256], pub bioma: [Bioma; 256] }
 
@@ -60,17 +61,21 @@ impl Generador {
         let alto = r * 0.92;
         if d < 13.0 { (alto * (1.0 - 13.0 / r).powf(1.7) - (13.0 - d) * 1.3, d < 9.0, k, colada) } else { (alto * k.powf(1.7), false, k, colada) }
     }
+    fn celda(&self) -> i32 { if self.version < 3 { aldeas::CELDA } else { 544 } }
     /// El pueblo de una celda de la grilla, si hay. Solo depende de la semilla.
     pub fn aldea(&self, gx: i32, gz: i32) -> Option<Arc<Aldea>> {
         if self.version < 2 || self.version >= 100 { return None; }
         if let Some(a) = self.aldeas.lock().unwrap().get(&(gx, gz)) { return a.clone(); }
         let h = hash2(self.semilla ^ 0xA1DE, gx, gz);
-        let g = aldeas::CELDA;
-        let en = |s: u32| g * 9 / 20 + (h >> s & 63) as i32 * g / 640;
+        let g = self.celda();
+        // cada 34 trozos de 16 bloques, al azar dentro de su casilla, igual que en Minecraft
+        let en = |s: u32| if self.version < 3 { g * 9 / 20 + (h >> s & 63) as i32 * g / 640 } else { 170 + (h >> s & 63) as i32 * 13 / 4 };
         let (x, z) = (gx * g + en(8), gz * g + en(20));
         let r = (|| {
-            if h % 100 >= 78 { return None; }
+            if self.version < 3 && h % 100 >= 78 { return None; }
             let c = self.crudo(x, z);
+            // en bosques cerrados, salares y hielos no se funda nada
+            if self.version > 2 && matches!(c.bioma, Bioma::SelvaValdiviana | Bioma::BosqueDeLengas | Bioma::CampoDeHielo | Bioma::Salar | Bioma::Arrayanes) { return None; }
             let zona = aldeas::zona_de(c.bioma)?;
             let (mut min, mut max, mut suma) = (999, 0, 0);
             for (dx, dz) in [(0, 0), (-40, -50), (0, -50), (40, -50), (-40, 0), (40, 0), (-40, 50), (0, 50), (40, 50)] { let p = self.crudo(x + dx, z + dz); if p.bioma == Bioma::Volcan { return None; } min = min.min(p.alto); max = max.max(p.alto); suma += p.alto; }
@@ -83,12 +88,12 @@ impl Generador {
         r
     }
     fn aldea_en(&self, x: i32, z: i32, m: &mut Memo) -> Option<Arc<Aldea>> {
-        let c = (x.div_euclid(aldeas::CELDA), z.div_euclid(aldeas::CELDA));
+        let c = (x.div_euclid(self.celda()), z.div_euclid(self.celda()));
         match &m.0 { Some((k, a)) if *k == c => a.clone(), _ => { let a = self.aldea(c.0, c.1); m.0 = Some((c, a.clone())); a } }
     }
     /// Pueblo más cercano a un punto, mirando las celdas vecinas.
     pub fn aldea_cercana(&self, x: i32, z: i32, celdas: i32) -> Option<Arc<Aldea>> {
-        let c = (x.div_euclid(aldeas::CELDA), z.div_euclid(aldeas::CELDA));
+        let c = (x.div_euclid(self.celda()), z.div_euclid(self.celda()));
         (-celdas..=celdas).flat_map(|j| (-celdas..=celdas).map(move |i| (i, j))).filter_map(|(i, j)| self.aldea(c.0 + i, c.1 + j)).min_by_key(|a| { let (dx, dz) = ((a.x - x) as i64, (a.z - z) as i64); dx * dx + dz * dz })
     }
     /// Altura y bioma de un punto del mapa, con los pueblos ya considerados.
@@ -165,6 +170,33 @@ impl Generador {
     /// Las bocas de cueva solo se abren en ciertas zonas, así los bosques no quedan llenos de hoyos.
     fn boca(&self, x: i32, z: i32) -> f32 { self.rio.d2(x as f32 / 70.0 + 300.0, z as f32 / 70.0) }
 
+    /// Pirquén abandonado: una galería chica con vigas, rieles y un baúl en cada punta. Uno por casilla de 112 bloques, a veces.
+    fn pirquen(&self, cx: i32, cz: i32, puntos: &[Punto; 256], b: &mut [Bloque]) {
+        const G: i32 = 112;
+        let (ox, oz) = (cx * 16, cz * 16);
+        for gz in (oz - 30).div_euclid(G)..=(oz + 45).div_euclid(G) { for gx in (ox - 30).div_euclid(G)..=(ox + 45).div_euclid(G) {
+            let h = hash2(self.semilla ^ 0x9149, gx, gz);
+            if h % 100 >= 62 { continue; }
+            let (px, pz, py, de_x) = (gx * G + 30 + (h >> 8 & 31) as i32, gz * G + 30 + (h >> 16 & 31) as i32, 16 + (h >> 24 & 15) as i32, h >> 40 & 1 == 1);
+            let baul = crate::muebles::mueble(crate::muebles::F::Baul, (h >> 44 & 3) as u16);
+            for z in 0..16 { for x in 0..16 {
+                let (dx, dz) = (ox + x - px, oz + z - pz); let (l, w) = if de_x { (dx, dz) } else { (dz, dx) };
+                // la galería principal, y un ramal a cada lado
+                let ramal = (l - 7).abs() <= 1 && (1..=13).contains(&w) || (l + 9).abs() <= 1 && (-11..=-1).contains(&w);
+                if !(l.abs() <= 23 && w.abs() <= 1 || ramal) || puntos[(z * 16 + x) as usize].alto < py + 9 { continue; }
+                let (l, w) = if w.abs() > 1 { (w, if w > 0 { l - 7 } else { l + 9 }) } else { (l, w) };
+                let k = hash2(h, ox + x, oz + z);
+                let i = |y: i32| indice(x as usize, y as usize, z as usize);
+                for y in 0..3 { b[i(py + y)] = AIRE; }
+                if !solido(b[i(py - 1)]) { b[i(py - 1)] = TABLAS_ULMO; } else if k % 5 < 2 { b[i(py - 1)] = RIPIO; }
+                if l.rem_euclid(6) == 3 { if w.abs() == 1 { b[i(py)] = TRONCO_ULMO; b[i(py + 1)] = TRONCO_ULMO; } b[i(py + 2)] = TABLAS_ULMO; }
+                else if w == 0 { if k % 7 > 0 { b[i(py)] = if de_x == (dx.abs() > dz.abs() || dz.abs() <= 1) { RIEL_CRUZADO } else { RIEL }; } if l.rem_euclid(12) == 0 { b[i(py + 2)] = FAROL; } }
+                else if k % 23 == 0 { b[i(py + 2)] = TELARANA; }
+                if w == 1 && (l == 21 || l == -21) { b[i(py)] = crate::muebles::nuevo(baul, (h >> 50 & 3) as u16); }
+                if w == -1 && k % 11 == 0 && py > 4 { b[i(py + 3)] = [VETA_CARBON, VETA_COBRE, VETA_HIERRO, VETA_PLATA, VETA_ORO][[0, 0, 1, 1, 2, 2, 3, 4][(k >> 9 & 7) as usize]]; }
+            } }
+        } }
+    }
     pub fn columna(&self, cx: i32, cz: i32) -> Columna {
         if self.version >= 100 { return crate::dimension::columna(self, cx, cz); }
         let (ox, oz) = (cx * 16, cz * 16);
@@ -286,6 +318,7 @@ impl Generador {
         } }
         self.arboles(cx, cz, &mut b, &mut memo);
         if self.version > 1 { let mut vistos = vec![]; for (x, z) in [(0, 0), (15, 0), (0, 15), (15, 15)] { if let Some(a) = self.aldea_en(ox + x, oz + z, &mut memo) { if !vistos.contains(&(a.x, a.z)) { vistos.push((a.x, a.z)); aldeas::construir(&a, cx, cz, &mut b); } } } }
+        if self.version > 2 { self.pirquen(cx, cz, &puntos, &mut b); }
         // Nieve caída: gruesa donde se junta contra un escalón, delgada en lo plano y sobre los árboles.
         for z in 0..16 { for x in 0..16 {
             let p = &puntos[z * 16 + x];
