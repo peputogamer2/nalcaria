@@ -91,7 +91,7 @@ impl Partida {
             let fin = ojo + atras * 4.3;
             let (a, b) = (v3(ojo.x.min(fin.x), ojo.y.min(fin.y), ojo.z.min(fin.z)), v3(ojo.x.max(fin.x), ojo.y.max(fin.y), ojo.z.max(fin.z)));
             self.mundo.solidos(a - v3(0.3, 0.3, 0.3), b + v3(0.3, 0.3, 0.3), &mut v);
-            let d = v.iter().filter_map(|s| { let e = v3(0.18, 0.18, 0.18); Solido { min: s.min - e, max: s.max + e }.rayo(ojo, atras).map(|h| h.0) }).fold(4.2f32, f32::min).max(0.35);
+            let d = distancia_libre(ojo, atras, 4.2, 0.18, &v).max(0.35);
             c.ojo = ojo + atras * d;
             if self.vista == 2 { c.giro += std::f32::consts::PI; c.inclinacion = -c.inclinacion; }
         }
